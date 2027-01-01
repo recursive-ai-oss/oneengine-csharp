@@ -41,13 +41,13 @@ public sealed partial class InteractivePage
     private AnchorRecord[] _anchors = new AnchorRecord[8];
     private int _anchorCount;
     private int[] _anchorScrollers = new int[8];
-    private int[] _anchorStack = new int[64];
-    private int[] _anchorCursor = new int[64];
-    private bool[] _anchorOpaque = new bool[64];
+    private int[] _anchorStack = new int[8];
+    private int[] _anchorCursor = new int[8];
+    private bool[] _anchorOpaque = new bool[8];
 
     // The part of the viewing region each level of the walk can be seen in: a box that clips narrows it for what it holds.
-    private double[] _anchorTop = new double[64];
-    private double[] _anchorBottom = new double[64];
+    private double[] _anchorTop = new double[8];
+    private double[] _anchorBottom = new double[8];
 
     // Called before the edits of a flush are applied, while the page still shows the old layout.
     private void CaptureAnchors()

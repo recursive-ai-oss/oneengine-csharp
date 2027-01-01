@@ -86,8 +86,8 @@ public sealed partial class BoxTree
     }
 
     private const int MaxTouched = 4096;
-    private int[] _touched = new int[64];
-    private bool[] _touchedByText = new bool[64];
+    private int[] _touched = new int[8];
+    private bool[] _touchedByText = new bool[8];
     private int _touchedCount;
     private bool _touchedOverflow = true;
 
@@ -154,7 +154,7 @@ public sealed partial class BoxTree
     internal int GeometryStamp { get; private set; }
 
     // The ChangeStamp at which each box's style or text was last patched; 0 for never. A box made again by a full build shows in Epoch instead.
-    private int[] _touchStamp = new int[64];
+    private int[] _touchStamp = new int[8];
 
     internal int TouchStampOf(int box) => (uint)box < (uint)_touchStamp.Length ? _touchStamp[box] : 0;
 
@@ -184,10 +184,10 @@ public sealed partial class BoxTree
         _touched[_touchedCount++] = box;
     }
 
-    private byte[] _dirty = new byte[64];
-    private byte[] _hazard = new byte[64];
-    private bool[] _usesBlockSize = new bool[64];
-    private int[] _dirtyList = new int[64];
+    private byte[] _dirty = new byte[8];
+    private byte[] _hazard = new byte[8];
+    private bool[] _usesBlockSize = new bool[8];
+    private int[] _dirtyList = new int[8];
     private int _dirtyCount;
     private int _epoch;
 
@@ -297,7 +297,7 @@ public sealed partial class BoxTree
     private static bool HasBottomEdge(in ComputedValues v) => v.BorderBottomWidth != 0 || v.PaddingBottom.Kind != LengthKind.Px || v.PaddingBottom.Value != 0;
 
     // Where each change is, for every dirty box and without a limit: 0 dirty only because something below it is, 1 it has other children, 2 it changed itself.
-    private byte[] _changed = new byte[64];
+    private byte[] _changed = new byte[8];
 
     internal byte ChangeOf(int box) => box < _changed.Length ? _changed[box] : (byte)0;
 
@@ -426,8 +426,8 @@ public sealed partial class BoxTree
         }
     }
 
-    private int[] _stack = new int[64];
-    private int[] _order = new int[64];
+    private int[] _stack = new int[8];
+    private int[] _order = new int[8];
 
     private void EnsureStack(int size)
     {

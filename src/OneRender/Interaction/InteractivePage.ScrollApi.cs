@@ -1057,7 +1057,7 @@ public sealed partial class InteractivePage
         public double CoverHiY;
     }
 
-    private SnapArea[] _snapAreas = new SnapArea[16];
+    private SnapArea[] _snapAreas = new SnapArea[8];
     private int _snapAreaCount;
 
     private bool AnySnapAreaVisibleAt(double offX, double offY, double portX, double portY, double portW, double portH, double pl, double pr, double pt, double pb, in ScrollRange range)

@@ -19,7 +19,7 @@ public sealed partial class InteractivePage
     private static readonly SelectorList FormSelector = SelectorList.Parse("form");
     private static readonly SelectorList DisabledSelector = SelectorList.Parse(":disabled");
 
-    private Node[] _formScratch = new Node[16];
+    private Node[] _formScratch = new Node[8];
 
     // ------------------------------------------------------------------ queries
 
@@ -446,7 +446,7 @@ public sealed partial class InteractivePage
         return cursor;
     }
 
-    private FormStateChange[] _formChanges = new FormStateChange[32];
+    private FormStateChange[] _formChanges = new FormStateChange[8];
 
     // Passes the state of the controls in the scratch list to the live cascade, as overrides of what their attributes say (null: the
     // attribute again, after a reset). Returns how many elements' styles changed; they are listed in the cascade's changed list.

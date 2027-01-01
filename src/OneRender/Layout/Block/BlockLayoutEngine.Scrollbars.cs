@@ -27,7 +27,7 @@ public sealed partial class BlockLayoutEngine
     private int _sbPass;
     private int[] _sbStamp = [];
     private byte[] _sbWant = [];
-    private int[] _sbTouched = new int[16];
+    private int[] _sbTouched = new int[8];
     private int _sbTouchedCount;
     private byte _sbViewportAtStart;
 

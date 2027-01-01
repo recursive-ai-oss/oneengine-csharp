@@ -24,14 +24,14 @@ public sealed partial class BoxTree
     private int _markStamp;
     private int[] _mark = [];
     private int[] _tgtMark = [];
-    private int[] _tgt = new int[16];
-    private int[] _tgtKey = new int[16];
+    private int[] _tgt = new int[8];
+    private int[] _tgtKey = new int[8];
     private int _tgtCount;
     private int[] _old = new int[64];
     private int _oldCount;
     private int[] _ds = new int[64];
     private int[] _rel = new int[64];
-    private int[] _created = new int[64];
+    private int[] _created = new int[8];
     private int _createdCount;
     private bool _rubyHoisted;
 

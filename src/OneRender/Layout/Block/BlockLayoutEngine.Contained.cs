@@ -22,7 +22,7 @@ public sealed partial class BlockLayoutEngine
     private FragmentTree? _mini;
     private int[] _cStamp = [];
     private int _cStampNo;
-    private int[] _cWalk = new int[64];
+    private int[] _cWalk = new int[8];
 
     /// <summary>Whether a change inside a contained box is laid out on that box alone. Off only to compare timings and results in tests.</summary>
     internal static bool ContainedLayoutEnabled { get => !t_containedLayoutEnabledOff; set => t_containedLayoutEnabledOff = !value; }

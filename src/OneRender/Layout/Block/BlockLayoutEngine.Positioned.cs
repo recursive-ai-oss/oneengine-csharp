@@ -56,7 +56,7 @@ public sealed partial class BlockLayoutEngine
 
     private const int MaxAbsolute = 1 << 22;
 
-    private AbsEntry[] _abs = new AbsEntry[16];
+    private AbsEntry[] _abs = new AbsEntry[8];
     private int _absCount;
     private int _absPre = -1;
     private bool _absForce;
@@ -70,14 +70,14 @@ public sealed partial class BlockLayoutEngine
     private int _vpSource = -1;
     private double _icbW;
     private double _icbH;
-    private double[] _ox = new double[64];
-    private double[] _oy = new double[64];
-    private int[] _cbOf = new int[64];
-    private byte[] _dirty = new byte[64];
-    private int[] _stamp = new int[64];
+    private double[] _ox = new double[8];
+    private double[] _oy = new double[8];
+    private int[] _cbOf = new int[8];
+    private byte[] _dirty = new byte[8];
+    private int[] _stamp = new int[8];
     private int _stampNo;
-    private int[] _walk = new int[64];
-    private int[] _post = new int[64];
+    private int[] _walk = new int[8];
+    private int[] _post = new int[8];
 
     private void BeginPositioning(BoxTree boxes, in LayoutInput input)
     {
