@@ -96,6 +96,17 @@ public class ScrollTimelineTests
         Assert.Equal("50px", Width(page));
     }
 
+    // CSSOM 6.7.2: a shorthand reads as the shortest text its longhands make.
+    [Theory]
+    [InlineData("scroll-timeline:--a inline,--b block", "scroll-timeline", "--a inline, --b")]
+    [InlineData("view-timeline:--a x 1px 2px,--b", "view-timeline", "--a x 1px 2px, --b")]
+    [InlineData("", "scroll-timeline", "none")]
+    public void ATimelineShorthandIsReadFromItsLonghands(string css, string property, string expected)
+    {
+        using var page = Page($"#t{{{css}}}", "<div id=t></div>");
+        Assert.Equal(expected, Css(page, property));
+    }
+
     [Fact]
     public void ScrollIsSampledOncePerFrame()
     {
