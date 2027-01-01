@@ -148,6 +148,9 @@ public sealed partial class StyledTree : IStyleHolder
     /// <summary>The address of the document itself, which is its origin; a <c>base</c> element does not change it.</summary>
     internal string? DocumentAddress { get; set; }
 
+    // The zoom and pan of a root svg; see HtmlPageOptions.SvgView.
+    internal (float Scale, float X, float Y) SvgView { get; set; }
+
     /// <summary>The <c>@position-try</c> rules of the document, or null when it has none.</summary>
     internal PositionTryRules? PositionTryRules { get; set; }
 

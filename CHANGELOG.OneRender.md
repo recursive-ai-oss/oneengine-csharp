@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (zoom and pan of svg documents)
+
+- `InteractivePage.SetSvgViewTransform`, `SvgCurrentScale`, `SvgCurrentTranslateX` and `SvgCurrentTranslateY`: SVG 2 `currentScale` and `currentTranslate` of a document whose root is `svg`.
+
 ### Fixed (pictures nested in svg pictures)
 
 - An SVG used as an image draws a small document with pictures nested four deep inside it, up from three; a deeper one still fails as a whole.
