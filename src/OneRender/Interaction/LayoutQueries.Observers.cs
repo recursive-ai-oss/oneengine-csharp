@@ -325,7 +325,9 @@ public sealed partial class LayoutQueries
         (double barWidth, double barHeight) = ScrollbarBits.ViewportSize(_boxes);
         double gl = _boxes.ViewportGutterLeft, gr = _boxes.ViewportGutterRight;
         double right = (bars & ScrollbarBits.Vertical) != 0 ? Math.Max(barWidth, gr) : gr;
-        return new Rect(gl, 0, Math.Max(0, ViewportWidth - gl - right), Math.Max(0, ViewportHeight - ((bars & ScrollbarBits.Horizontal) != 0 ? barHeight : 0)));
+        double gt = _boxes.ViewportGutterTop;
+        double bottom = (bars & ScrollbarBits.Horizontal) != 0 || gt > 0 ? barHeight : 0;
+        return new Rect(gl, gt, Math.Max(0, ViewportWidth - gl - right), Math.Max(0, ViewportHeight - gt - bottom));
     }
 
     // The scrollport of a clipping box in viewport coordinates: its padding box without the scrollbars' gutters.

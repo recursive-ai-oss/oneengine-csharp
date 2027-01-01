@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (gutters of a vertical root)
+
+- `scrollbar-gutter: stable both-edges` on a root in a vertical writing mode keeps a gutter at the top of the viewport as well as the bottom, for layout and for viewport units.
+
 ### Fixed (scroll size across columns)
 
 - `scrollWidth` and `scrollHeight` of a box split over columns measure its content with the columns laid end to end.
