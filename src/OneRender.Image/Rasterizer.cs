@@ -768,7 +768,11 @@ internal sealed partial class Rasterizer : IDisposable
         Path merged;
         try
         {
-            merged = PathBoolean.Intersect(_clip.Path, devPath, IntersectionRule.NonZero, evenOdd ? IntersectionRule.EvenOdd : IntersectionRule.NonZero);
+            // A clip wholly inside the current one is used as it is: intersecting would move its edge by rounding.
+            IntersectionRule rule = evenOdd ? IntersectionRule.EvenOdd : IntersectionRule.NonZero;
+            merged = !evenOdd && Inside(devPath.Bounds, _clip.Path.Bounds) && PathBoolean.Subtract(devPath, _clip.Path).IsEmpty
+                ? devPath
+                : PathBoolean.Intersect(_clip.Path, devPath, IntersectionRule.NonZero, rule);
         }
         catch (OneImage.ImageLimitException)
         {
@@ -778,6 +782,9 @@ internal sealed partial class Rasterizer : IDisposable
 
         _clip = new ClipState(merged, false, default, merged.IsEmpty);
     }
+
+    private static bool Inside(System.Drawing.RectangleF inner, System.Drawing.RectangleF outer) =>
+        outer.Contains(inner);
 
     private static ClipState EmptyClip => new(Path.Empty, true, default, true);
 
