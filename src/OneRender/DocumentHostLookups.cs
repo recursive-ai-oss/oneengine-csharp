@@ -133,7 +133,9 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
         return resolver is not null && resolver.TryGetDocument(Resolve(address), out html);
     }
 
-    private string Resolve(string address) => _chosen?.Contains(address) == true ? address : ResourceAddress.Resolve(baseUrl, address);
+    // A dangling address is asked of the host as one that names nothing.
+    private string Resolve(string address) => _chosen?.Contains(address) == true ? address
+        : ResourceAddress.IsDangling(address, baseUrl) ? "data:," : ResourceAddress.Resolve(baseUrl, address);
 
     // A data: address is its own absolute form: it goes to the host as it came, without a copy of the whole picture.
     private ReadOnlySpan<char> Resolve(ReadOnlySpan<char> address) =>

@@ -26,6 +26,49 @@ public static class ResourceAddress
         return reference;
     }
 
+    // Whether an address may not be loaded because markup may have run into it ("dangling markup"): as written it has a "<" and a tab or a
+    // line break, and it is for HTTP. Observed browser behaviour; data: and other schemes are let be, and so is a same-document fragment.
+    // Resolving loses how an address was written, so every place that loads one asks this of the whole address as written, before resolving
+    // it or taking its fragment off.
+    internal static bool IsDangling(string written, string? baseAddress)
+    {
+        if (!written.Contains('<', StringComparison.Ordinal) || written.AsSpan().IndexOfAny('\t', '\n', '\r') < 0 || written[0] == '#')
+        {
+            return false;
+        }
+
+        // A relative address takes the base's scheme; with none known it is the document's, which may be HTTP.
+        string? scheme = SchemeOf(written) ?? (baseAddress is null ? null : SchemeOf(baseAddress));
+        return scheme is null or "http" or "https" or "ws" or "wss";
+    }
+
+    // The scheme a URL parser would read, which drops tabs and line breaks anywhere and controls and spaces in front; null for a relative address.
+    private static string? SchemeOf(string address)
+    {
+        var scheme = new StringBuilder();
+        foreach (char c in address)
+        {
+            if (c is '\t' or '\n' or '\r' || (c <= ' ' && scheme.Length == 0))
+            {
+                continue;
+            }
+
+            if (c == ':')
+            {
+                return scheme.Length == 0 ? null : scheme.ToString();
+            }
+
+            if (!(char.IsAsciiLetter(c) || (scheme.Length > 0 && (char.IsAsciiDigit(c) || c is '+' or '-' or '.'))))
+            {
+                return null;
+            }
+
+            scheme.Append(char.ToLowerInvariant(c));
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Decodes a <c>data:</c> address (RFC 2397, base64 or percent-encoded) into its bytes, so a host's resource resolver can answer a
     /// document's inline images without a lookup of its own.

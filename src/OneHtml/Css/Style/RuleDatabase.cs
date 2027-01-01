@@ -2009,6 +2009,10 @@ internal sealed partial class RuleGatherer
         }
     }
 
+    // The address of a sheet to ask the host for; null also for one with dangling markup, which is asked of it as written.
+    private static string? ResolveSheetUrl(string? baseUrl, string href) =>
+        OneRender.ResourceAddress.IsDangling(href, baseUrl) ? null : ResolveUrl(baseUrl, href);
+
     private static string? ResolveUrl(string? baseUrl, string href)
     {
         href = href.Trim();
@@ -2678,7 +2682,7 @@ internal sealed partial class RuleGatherer
                 continue;
             }
 
-            string? url = PseudoAttributes.Get(data, "href") is { } href ? ResolveUrl(_baseUrl, href) : null;
+            string? url = PseudoAttributes.Get(data, "href") is { } href ? ResolveSheetUrl(_baseUrl, href) : null;
             try
             {
                 Source(frames, ParseResource(resource, url, PseudoAttributes.Get(data, "charset")), n, url);
@@ -2827,7 +2831,7 @@ internal sealed partial class RuleGatherer
         {
             // The host has the sheet for this link (it arrived, or was set through CSSOM): no resolver call, and a URL that cannot be
             // resolved only means relative references inside it have no base.
-            string? ownUrl = ResolveUrl(_baseUrl, href);
+            string? ownUrl = ResolveSheetUrl(_baseUrl, href);
             try
             {
                 Source(frames, ParseResource(arrived, ownUrl, e.GetAttribute("charset")), e, ownUrl);
@@ -2840,7 +2844,7 @@ internal sealed partial class RuleGatherer
             return;
         }
 
-        string? url = ResolveUrl(_baseUrl, href);
+        string? url = ResolveSheetUrl(_baseUrl, href);
         if (url is null)
         {
             Report(StyleDiagnosticKind.MissingStylesheet, "The href \"" + href + "\" cannot be resolved to an absolute URL.");
@@ -4235,7 +4239,7 @@ internal sealed partial class RuleGatherer
         }
 
         string? baseUrl = f.Sheet.Url ?? _baseUrl;
-        string? url = ResolveUrl(baseUrl, ir.Url);
+        string? url = ResolveSheetUrl(baseUrl, ir.Url);
         if (url is null)
         {
             Report(StyleDiagnosticKind.MissingStylesheet, "The @import URL \"" + Truncate(ir.Url) + "\" cannot be resolved to an absolute URL.");

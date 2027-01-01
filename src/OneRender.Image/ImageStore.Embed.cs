@@ -87,6 +87,13 @@ public sealed partial class ImageStore
             return true;
         }
 
+        // The value is as it stands in the markup, where a "<" is a character reference.
+        if (OneRender.ResourceAddress.IsDangling(System.Net.WebUtility.HtmlDecode(value.ToString()), _baseUrl))
+        {
+            complete = false;
+            return true;
+        }
+
         int hash = value.IndexOf('#');
         string address = (hash < 0 ? value : value[..hash]).ToString().Replace("&amp;", "&", StringComparison.Ordinal);
         byte[]? bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(address);

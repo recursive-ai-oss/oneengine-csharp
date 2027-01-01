@@ -597,6 +597,11 @@ public sealed partial class HtmlFrontEnd
     // copied elements make to further files are relative to the file they stand in.
     private string? CopyFileTarget(IResourceResolver resolver, int idx, string? from, string href, bool dark, StringBuilder copies, ref int files, int depth)
     {
+        if (ResourceAddress.IsDangling(href, from ?? _tree.DocumentBaseUrl))
+        {
+            return null;
+        }
+
         int hash = href.IndexOf('#', StringComparison.Ordinal);
         string reference = (hash < 0 ? href : href[..hash]).Trim();
         if (from is not null)
@@ -648,7 +653,7 @@ public sealed partial class HtmlFrontEnd
 
             if (n.LocalName == "image")
             {
-                copy = WithReference(copy, inner, ResourceAddress.Resolve(address, inner));
+                copy = WithReference(copy, inner, ResourceAddress.IsDangling(inner, address) ? "data:," : ResourceAddress.Resolve(address, inner));
             }
             else if (files < MaxSvgCopies && IsFileReference(inner) && CopyFileTarget(resolver, idx, address, inner, dark, copies, ref files, depth + 1) is { } further)
             {
@@ -829,6 +834,11 @@ public sealed partial class HtmlFrontEnd
     private string? SpriteAddress(string reference)
     {
         if (reference.Length == 0 || reference.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (ResourceAddress.IsDangling(reference, _tree.DocumentBaseUrl))
         {
             return null;
         }

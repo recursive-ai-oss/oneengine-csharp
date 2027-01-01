@@ -62,6 +62,12 @@ internal static class SvgImageRefs
             return string.Empty;
         }
 
+        // Dangling markup is judged on the whole address; the "<" stands here as a character reference.
+        if (ResourceAddress.IsDangling(System.Net.WebUtility.HtmlDecode(value.ToString()), null))
+        {
+            return string.Empty;
+        }
+
         int hash = value.IndexOf('#');
         return (hash < 0 ? value : value[..hash]).ToString().Replace("&amp;", "&", StringComparison.Ordinal);
     }

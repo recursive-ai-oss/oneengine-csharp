@@ -665,7 +665,7 @@ internal sealed class NestedFrames
             else
             {
                 string absolute = ResourceAddress.Resolve(parent.BaseUrl, address);
-                if (parent.Replaced is { } resolver && resolver.TryGetDocument(absolute, out string? text) && text is not null)
+                if (!ResourceAddress.IsDangling(src!, parent.BaseUrl) && parent.Replaced is { } resolver && resolver.TryGetDocument(absolute, out string? text) && text is not null)
                 {
                     html = text;
                     baseUrl = absolute;
