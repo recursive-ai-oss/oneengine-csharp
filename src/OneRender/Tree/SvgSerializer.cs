@@ -10,7 +10,7 @@ namespace OneRender.Tree;
 /// Writes an inline <c>&lt;svg&gt;</c> element and its subtree as XML so the SVG renderer can read it. The walk is iterative
 /// and bounded by a node count and a size, so a hostile document costs a bounded amount of work.
 /// </summary>
-internal static class SvgSerializer
+internal static partial class SvgSerializer
 {
     /// <summary>The most nodes one inline svg may have.</summary>
     public const int MaxNodes = 20_000;
@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null, Func<Node, ComputedStyle>? cascade = null, Func<Node, string?>? retarget = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null, Func<Node, ComputedStyle>? cascade = null, Func<Node, string?>? retarget = null, string? shadowColor = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -43,6 +43,12 @@ internal static class SvgSerializer
             if (rootChildFilter is not null && n.Kind == NodeKind.Element && n.Index != root.Index && n.Parent.Index == root.Index && !rootChildFilter(n))
             {
                 // A piece of the drawing: the root's other children belong to another piece (see HtmlFrontEnd.Foreign.cs).
+                goto advance;
+            }
+
+            // A shadow's copy repeats what is painted, not the sheets inside it.
+            if (shadowColor is not null && n.Kind == NodeKind.Element && n.LocalName == "style")
+            {
                 goto advance;
             }
 
@@ -115,6 +121,19 @@ internal static class SvgSerializer
                     }
 
                     goto advance;
+                }
+
+                // A text with unblurred shadows is written once per shadow ahead of itself.
+                bool shadowsCopied = false;
+                if (shadowColor is null && !unsized && cascaded is not null && n.Index != rootIndex
+                    && ShadowCopies(n, cascaded, styles, dark, lengths) is { } shadows)
+                {
+                    int before = sb.Length;
+                    shadowsCopied = AppendShadowCopies(sb, n, shadows, styles, rootColor, dark, lengths, cascade, animated, smil);
+                    if (!shadowsCopied)
+                    {
+                        sb.Length = before;
+                    }
                 }
 
                 sb.Append('<').Append(n.LocalName);
@@ -200,7 +219,7 @@ internal static class SvgSerializer
                 bool styled = false;
                 if (cascaded is not null)
                 {
-                    styled = AppendCascadedStyle(sb, cascaded, n, n.Index == rootIndex, rootColor, dark, shapeClip, offsetTransform is null ? null : "transform-origin:0 0", dropOwnTransform: boxed || cssTransformDeclared, boxed: boxed, dropOwnOrigin: originApplied, lengths: lengths, visited: visitedStyle?.Invoke(n), animated: overrides, dropMask: maskUrl is not null);
+                    styled = AppendCascadedStyle(sb, cascaded, n, n.Index == rootIndex, rootColor, dark, shapeClip, Trailer(offsetTransform, shadowColor is not null ? ShadowPaint(n, styles, shadowColor) : shadowsCopied ? "text-shadow:none" : null), dropOwnTransform: boxed || cssTransformDeclared, boxed: boxed, dropOwnOrigin: originApplied, lengths: lengths, visited: visitedStyle?.Invoke(n), animated: overrides, dropMask: maskUrl is not null);
                 }
 
                 // Filter Effects 1 §15.1: a displacement map fed a tainted map passes its input through, which is what a scale of 0 does.
@@ -222,6 +241,17 @@ internal static class SvgSerializer
 
                 foreach (Attr a in n.Attributes)
                 {
+                    // The mark of the copies written here is never taken from the document.
+                    if (a.QualifiedName == HtmlFrontEnd.SvgCopyMarker)
+                    {
+                        continue;
+                    }
+
+                    if (shadowColor is not null && a.QualifiedName == "id")
+                    {
+                        continue;
+                    }
+
                     if (noDisplacement && a.QualifiedName == "scale")
                     {
                         continue;
@@ -354,7 +384,7 @@ internal static class SvgSerializer
                     foreach ((string name, string value) in added)
                     {
                         if (n.HasAttribute(name) || (name == "href" && n.HasAttribute("xlink:href")) || (geometry is not null && IsOverridden(geometry, name))
-                            || !IsAttributeName(name) || (name == "transform" && (cssTransformDeclared || !SvgTransformSyntax.IsValid(value))))
+                            || !IsAttributeName(name) || name == HtmlFrontEnd.SvgCopyMarker || (name == "transform" && (cssTransformDeclared || !SvgTransformSyntax.IsValid(value))))
                         {
                             continue;
                         }

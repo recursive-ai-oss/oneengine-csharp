@@ -730,10 +730,28 @@ public sealed partial class DisplayList
         FinishPush(_count - 1);
     }
 
-    private bool InsideProjection() => _top >= 0 && StateOf(_top).Has3D;
+    /// <summary>The most projections inside one another; each is a layer of its own to a rasterizer.</summary>
+    internal const int MaxNestedProjections = 4;
 
-    /// <summary>True inside an open projected (perspective) transform, where a further perspective is dropped and the matrix is stored as a planar one.</summary>
-    internal bool IsInsideProjection => InsideProjection();
+    /// <summary>True inside that many open projections, where a further perspective is dropped and the matrix is stored as a planar one.</summary>
+    internal bool DropsPerspective => _top >= 0 && StateOf(_top).Projections >= MaxNestedProjections;
+
+    // The bounds of an item in the plane that holds the item <paramref name="outer"/>'s content: through every projection between them.
+    internal RectF BoundsInPlane(int index, int outer)
+    {
+        RectF r = _items[index].Rel;
+        for (int a = _items[index].Parent; a > outer && !r.IsEmpty; a = _items[a].Parent)
+        {
+            if (_items[a].Kind == ItemKind.PushTransform3D)
+            {
+                ref readonly PushState state = ref StateOf(a);
+                var through = new PushState { Has3D = true, Outer = state.Up };
+                r = Project(in r, in through);
+            }
+        }
+
+        return r;
+    }
 }
 
 public readonly partial struct DisplayItem

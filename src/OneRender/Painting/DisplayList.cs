@@ -24,7 +24,7 @@ public sealed partial class DisplayList
     public const int FormatMajor = 1;
 
     /// <summary>Minor version of the format this library writes. Higher minors only add item kinds and fields.</summary>
-    public const int FormatMinor = 10;
+    public const int FormatMinor = 11;
 
     private const int FlagInset = 1;
     private const int FlagTiled = 2;
@@ -1000,14 +1000,15 @@ public sealed partial class DisplayList
     /// as an ordinary 2D transform: the 2D part of the matrix divided by <c>M44</c>. A matrix with perspective is stored whole
     /// (<see cref="ItemKind.PushTransform3D"/>, format 1.2): the content is drawn flat, then projected with
     /// <c>x' = (x*M11 + y*M21 + M41) / w</c>, <c>y' = (x*M12 + y*M22 + M42) / w</c>, <c>w = x*M14 + y*M24 + M44</c>.
-    /// Inside another projection the perspective is dropped (the list does not nest projections).
+    /// A projection may stand inside another (format 1.11): its content is projected onto the outer plane, which the outer projection
+    /// then maps. Inside four of them the perspective of a further one is dropped.
     /// </summary>
     /// <param name="id">The item's stable id.</param>
     /// <param name="matrix">The 3D transform in CSS pixels (row-vector convention, as <see cref="Matrix4x4"/>).</param>
     public void PushTransform3D(ItemId id, in Matrix4x4 matrix)
     {
         float w = matrix.M44;
-        if ((matrix.M14 == 0f && matrix.M24 == 0f) || InsideProjection())
+        if ((matrix.M14 == 0f && matrix.M24 == 0f) || DropsPerspective)
         {
             if (!float.IsFinite(w) || w <= 0f)
             {
@@ -1465,6 +1466,9 @@ public sealed partial class DisplayList
         public ulong Ctx;
         public Matrix4x4 Outer;
         public bool Has3D;
+        public int Projections;
+        // Maps the plane of the innermost projection to the plane around it.
+        public Matrix4x4 Up;
         public float Expand;
     }
 

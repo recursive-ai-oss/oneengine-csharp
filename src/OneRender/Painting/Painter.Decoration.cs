@@ -1098,12 +1098,19 @@ public sealed partial class Painter
 
     // Masking 1 §6.5: no-clip lets a layer paint past every box. Only the canvas can show it, and a small tile repeated over a larger area
     // would pass the tile limit before it reached the box, so the area is the canvas around the box, at most 1024 px past it.
-    private RectF MaskNoClipArea(in BoxGeometry g)
+    private RectF MaskNoClipArea(int f, in BoxGeometry g)
     {
         const float Reach = 1024f;
         RectF b = g.Border;
         var area = new RectF(b.X - Reach, b.Y - Reach, b.Width + (2 * Reach), b.Height + (2 * Reach));
-        RectF seen = RectF.Intersect(area, RectF.Union(_canvasRect, b));
+        RectF canvas = _canvasRect;
+        if (_boxes.TryForeignFrame(_tree.BoxOf(f), out BoxTree.ForeignFrame ff))
+        {
+            // A foreignObject's content is painted in its own coordinates, where the canvas starts before the object's corner.
+            canvas = RectF.Union(canvas, new RectF(canvas.X + C(ff.OriginX), canvas.Y + C(ff.OriginY), canvas.Width, canvas.Height));
+        }
+
+        RectF seen = RectF.Intersect(area, RectF.Union(canvas, b));
         return seen.IsEmpty ? area : seen;
     }
 
@@ -1404,7 +1411,7 @@ public sealed partial class Painter
         else if (clipKind == BackgroundBoxKind.NoClip)
         {
             // Masking 1 §6.5: no-clip lets the layer paint beyond every box; the masked content bounds what is seen of it.
-            clipRect = MaskNoClipArea(in g);
+            clipRect = MaskNoClipArea(f, in g);
             clipRadii = CornerRadii.Zero;
         }
         else
@@ -1438,6 +1445,11 @@ public sealed partial class Painter
         }
 
         ClipBoxOf(originKind == BackgroundBoxKind.Text ? BackgroundBoxKind.PaddingBox : originKind, f, in v, in g, out RectF origin, out _);
+        if (_layerOrigin is { } layerArea)
+        {
+            origin = layerArea;
+        }
+
         // CSS Transforms 1 §3: under a transform of its own or an ancestor's, a fixed background behaves as scroll.
         bool fixedToViewport = attach == BackgroundAttachmentKind.Fixed && _vw > 0 && _vh > 0 && (canvas || !IsTransformed(f));
         if (fixedToViewport)

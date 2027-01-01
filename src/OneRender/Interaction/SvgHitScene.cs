@@ -1024,7 +1024,7 @@ internal sealed partial class SvgHitScene
     {
         for (int a = i; a >= 0; a = _nodes[a].Parent)
         {
-            if (_nodes[a].Name == "defs" && Attr(a, HtmlFrontEnd.SvgCopyMarker) is not null)
+            if (_nodes[a].Name is "defs" or "g" && Attr(a, HtmlFrontEnd.SvgCopyMarker) is not null)
             {
                 return true;
             }
