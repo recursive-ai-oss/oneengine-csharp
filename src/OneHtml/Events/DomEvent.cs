@@ -197,6 +197,44 @@ public class DomEvent
 
     internal PathItem[] PathArray => _path;
 
+    // Whether anything Adopted would move is a node of the document.
+    internal bool Holds(MutableDocument document)
+    {
+        bool In(EventTargetRef t) => t.IsNode && t.Node.Document == document;
+
+        if (In(Target) || In(CurrentTarget) || In(RelatedTarget) || In(ActivationTarget) || In(OriginalTarget))
+        {
+            return true;
+        }
+
+        for (int i = 0; i < _pathCount; i++)
+        {
+            ref PathItem item = ref _path[i];
+            if (In(item.Invocation) || In(item.ShadowAdjusted) || In(item.Related))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < _touchPaths.Length; i++)
+        {
+            if (In(_touchPaths[i]))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < TouchTargetCount; i++)
+        {
+            if (In(GetTouchTarget(i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // DOM "adopt" keeps a node's identity; here it gets a new handle, so what a dispatch holds is moved to the new one.
     internal void Adopted(Dictionary<MutableNode, MutableNode> moved)
     {

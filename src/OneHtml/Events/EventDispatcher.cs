@@ -30,6 +30,18 @@ public static class EventDispatcher
             return;
         }
 
+        // A listener that brings in what another document parsed adopts a whole tree that no dispatch has anything of: no table then.
+        bool held = false;
+        foreach (DomEvent e in events)
+        {
+            held |= e.Holds(from);
+        }
+
+        if (!held)
+        {
+            return;
+        }
+
         var moved = new Dictionary<MutableNode, MutableNode>(pairs.Count);
         foreach ((int old, int now) in pairs)
         {
@@ -516,7 +528,8 @@ public static class EventDispatcher
 
                 if (!ReferenceEquals(l.Type, type))
                 {
-                    if (l.Type != type)
+                    // Most are other names: a target can have listeners for every event there is, and the lengths tell most apart.
+                    if (l.Type.Length != type.Length || l.Type != type)
                     {
                         continue;
                     }
