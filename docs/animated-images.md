@@ -11,7 +11,7 @@ GIF (GIF89a: frame disposal and blending, per-frame delays, the NETSCAPE2.0 loop
 
 ## Timing, as Chrome does it
 
-- A frame that asks for 20 ms or less shows for 100 ms (measured in Chrome: 0, 10 and 20 ms files all change every 100 ms; 50 ms plays as written).
+- A frame that asks for 10 ms or less shows for 100 ms (measured in Chrome: 0 and 10 ms files change every 100 ms; 20 and 50 ms play as written).
 - GIF: the NETSCAPE2.0 value counts repeats after the first play, so 0 is forever and N plays N + 1 times; a file without the block plays once. WebP: the ANIM loop count is the number of plays, 0 forever.
 - A finished animation rests on its last frame.
 - Time passes only while the image is on screen: an image outside the viewport, or one nothing draws, waits where it was and resumes from that frame, without catching up. The painter reports which image handles each paint and each `PatchScroll` drew and which of them meet the viewport (`IImageSource.NoteImageVisibility`). An image an ancestor's clip hides counts as out of view.
