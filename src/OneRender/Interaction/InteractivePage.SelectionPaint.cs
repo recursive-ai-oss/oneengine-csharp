@@ -57,6 +57,7 @@ public sealed partial class InteractivePage
 
         v.HasSelectionRange = true;
         v.Highlights = _highlightOf ??= HighlightOf;
+        v.SvgSelection = _svgSelectionOf ??= SvgSelectionStyle;
         return true;
     }
 
@@ -114,6 +115,25 @@ public sealed partial class InteractivePage
         }
 
         return false;
+    }
+
+    private Func<int, string?>? _svgSelectionOf;
+
+    // SVG text is painted with fill and stroke; a rule's color stands for the fill where it names none. Paints that fetch something are left out.
+    private string? SvgSelectionStyle(int source)
+    {
+        ComputedStyle selection = HighlightStyle(InSnapshot(_page.Document.GetNode(source)), "::selection");
+        string? css = null;
+        foreach (string name in (ReadOnlySpan<string>)["fill", "stroke", "stroke-width"])
+        {
+            string property = name == "fill" && !selection.IsDeclared("fill") ? "color" : name;
+            if (selection.IsDeclared(property) && selection.GetValue(property) is { } value && !value.Text.Contains("url(", StringComparison.OrdinalIgnoreCase))
+            {
+                css += name + ":" + value.Text.Trim() + " !important;";
+            }
+        }
+
+        return css;
     }
 
     private SelectionHighlight HighlightOf(StyledNode styled)
