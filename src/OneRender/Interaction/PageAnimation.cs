@@ -159,6 +159,7 @@ public sealed class PageAnimation
     }
 
     /// <summary>The start time in ms on the timeline, NaN when unresolved. Setting it follows §4.4.5.</summary>
+    /// <remarks>For a CSS animation or transition, reading it applies pending style changes first, as <see cref="PlayState"/> does.</remarks>
     public double StartTime
     {
         get
@@ -213,6 +214,7 @@ public sealed class PageAnimation
     }
 
     /// <summary>True while a play or pause task waits for the next frame.</summary>
+    /// <remarks>For a CSS animation or transition, reading it applies pending style changes first, as <see cref="PlayState"/> does.</remarks>
     public bool Pending
     {
         get
