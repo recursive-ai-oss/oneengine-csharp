@@ -58,6 +58,11 @@ internal static class StyleTableHosts
         if (vertical && root.ScrollbarGutter != ScrollbarGutterKind.Auto && root.OverflowX != OverflowKind.Clip)
         {
             bottom = ScrollbarBits.Height(in viewport);
+            if (root.ScrollbarGutter == ScrollbarGutterKind.StableBothEdges)
+            {
+                // The gutter is mirrored at the other inline edge, the top one.
+                bottom *= 2;
+            }
         }
 
         return (left + right, bottom);

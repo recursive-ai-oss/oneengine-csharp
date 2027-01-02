@@ -15,6 +15,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A grid item in a row of fixed height, or one limited by `max-height`, no longer grows by what a break pushed down.
 - The margin of a fieldset's last child that a column break cuts is truncated.
 
+### Fixed (grid heights)
+
+- A grid track holding a table with percentage columns is sized to the table's min-content width, not to an unbounded width.
+- In a vertical writing mode, a replaced grid item with a percentage maximum size no longer holds its track at its natural size.
+- A grid whose `min-height` is above its `max-height` sizes its flexible rows to the minimum.
+
+### Fixed (gutters of a vertical root)
+
+- `scrollbar-gutter: stable both-edges` on a root in a vertical writing mode keeps a gutter at the top of the viewport as well as the bottom, for layout and for viewport units.
+
+### Fixed (scroll size across columns)
+
+- `scrollWidth` and `scrollHeight` of a box split over columns measure its content with the columns laid end to end.
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).

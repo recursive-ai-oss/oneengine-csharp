@@ -468,11 +468,13 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
                 _out.SetBorderBox(rootFrag, new Rect(icb.AvailableWidth - rootMargins.Right - rb.Width, rb.Y, rb.Width, rb.Height));
             }
 
+            bool rootUpward = false;
             if (!rootFrag.IsNull && !_out.DeferRootMap && boxes.Root.Values.OwnFrame != FlowFrame.HorizontalTb)
             {
                 // CSS Writing Modes 4 §7: a root whose lines run upward starts at the bottom of the initial containing block, as a right-to-left
                 // one starts at its right.
                 ScrollRange.Origin(in boxes.Root.Values, flexContainer: false, out _, out bool upward);
+                rootUpward = upward;
                 if (upward)
                 {
                     Rect rb = _out.BorderBoxOf(rootFrag.Index);
@@ -480,11 +482,13 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
                 }
             }
 
-            if (boxes.ViewportGutterLeft > 0 && !rootFrag.IsNull)
+            if ((boxes.ViewportGutterLeft > 0 || boxes.ViewportGutterTop > 0) && !rootFrag.IsNull)
             {
                 // scrollbar-gutter: both-edges keeps the start edge's gutter free as well (CSS Overflow 4 §3).
                 Rect rb = _out.BorderBoxOf(rootFrag.Index);
-                _out.SetBorderBox(rootFrag, new Rect(rb.X + boxes.ViewportGutterLeft, rb.Y, rb.Width, rb.Height));
+                // Set from the margin rather than added to, since a reused root fragment still has the last layout's place.
+                double y = boxes.ViewportGutterTop > 0 ? boxes.ViewportGutterTop + (rootUpward ? rb.Y : rootMargins.Top) : rb.Y;
+                _out.SetBorderBox(rootFrag, new Rect(rb.X + boxes.ViewportGutterLeft, y, rb.Width, rb.Height));
             }
         }
 
