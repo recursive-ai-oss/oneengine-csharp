@@ -41,7 +41,7 @@ public sealed partial class InteractivePage : IEffectSight
                 return double.PositiveInfinity;
             }
 
-            if (HasPendingChanges || _page.Scroll.Remembered.PendingStateChanges > 0 || _smoothCount > 0 || _carryPatch || _carryOutcome != InputOutcome.None || TimelinesStale)
+            if (_focusFixupDue || HasPendingChanges || _page.Scroll.Remembered.PendingStateChanges > 0 || _smoothCount > 0 || _carryPatch || _carryOutcome != InputOutcome.None || TimelinesStale)
             {
                 return now;
             }

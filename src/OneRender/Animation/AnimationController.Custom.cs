@@ -327,8 +327,7 @@ internal sealed partial class AnimationController
         ConsiderCustom(e, name, beforeText, afterText, durationMs, delayMs, easing, allowDiscrete, running, runningIndex, now);
     }
 
-    // A property no box draws (those of SVG 2 and a few others). Outside a drawing only getComputedStyle() shows it, so its transitions are
-    // followed where the list names it, not under all.
+    // A property no box draws (those of SVG 2 and a few others). Outside a drawing only getComputedStyle() shows it.
     private static bool IsBoxText(string name) => SvgValues.IsName(name) && !Properties.TryGet(name, out _);
 
     private static string BoxText(ComputedStyle? cascade, string name, in ComputedValues v)
@@ -339,7 +338,7 @@ internal sealed partial class AnimationController
         }
 
         double fontSize = v.Zoom > 0 ? v.FontSize / v.Zoom : v.FontSize;
-        return cascade.GetValue(name)?.Text is { } text ? SvgValues.Normalize(name, text, null, fontSize, v.Color, v.DarkScheme) : SvgValues.Initial(name);
+        return cascade.GetValue(name)?.Text is { } text ? SvgValues.Normalize(name, text, null, fontSize, v.Color, v.DarkScheme, keepSpace: true) : SvgValues.Initial(name);
     }
 
     private void UpdateBoxTextTransitions(ElementEffects e, ComputedStyle was, ComputedStyle? cascade, in ComputedValues before, in ComputedValues after, double now)
@@ -348,6 +347,11 @@ internal sealed partial class AnimationController
         for (int k = 0; k < targets.Length; k++)
         {
             TransitionTarget t = targets[k];
+            if (t.Kind == TransitionTargetKind.All)
+            {
+                UpdateBoxTextUnderAll(e, was, cascade, in before, in after, k, now);
+            }
+
             if (t.Kind != TransitionTargetKind.Unknown || !IsBoxText(t.Name) || NamedLater(targets, k))
             {
                 continue;
@@ -355,6 +359,43 @@ internal sealed partial class AnimationController
 
             ConsiderListed(e, t.Name, BoxText(was, t.Name, in before), BoxText(cascade, t.Name, in after), k, in after, now);
         }
+    }
+
+    // CSS Transitions 1 section 2.1: all takes in these too, unless a later entry names one. Only a changed declared value is written
+    // out, so that a restyle which leaves them alone builds no strings.
+    private void UpdateBoxTextUnderAll(ElementEffects e, ComputedStyle was, ComputedStyle? cascade, in ComputedValues before, in ComputedValues after, int entry, double now)
+    {
+        if (cascade is null || ReferenceEquals(was, cascade))
+        {
+            return;
+        }
+
+        for (int list = 0; list < 2; list++)
+        {
+            foreach (string name in list == 0 ? SvgValues.Names : SvgValues.TextNames)
+            {
+                if (IsBoxText(name) && !ListedAfter(after.TransitionProperty, entry, name)
+                    && !string.Equals(was.GetValue(name)?.Text, cascade.GetValue(name)?.Text, StringComparison.Ordinal))
+                {
+                    ConsiderListed(e, name, BoxText(was, name, in before), BoxText(cascade, name, in after), entry, in after, now);
+                }
+            }
+        }
+    }
+
+    // Whether an entry after this one names the property or is another all.
+    private static bool ListedAfter(TransitionTarget[] targets, int index, string name)
+    {
+        for (int k = index + 1; k < targets.Length; k++)
+        {
+            if (targets[k].Kind == TransitionTargetKind.All
+                || (targets[k].Kind == TransitionTargetKind.Unknown && string.Equals(targets[k].Name, name, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether a later entry of the list names the same property and so decides its timing.
@@ -702,7 +743,7 @@ internal sealed partial class AnimationController
             if (inherit)
             {
                 RecursiveAI.OneHtml.Node parent = node.IsNull ? default : node.Parent;
-                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null, CurrentColorOf(e));
+                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null, CurrentColorOf(e), !e.Svg);
             }
 
             if (text.Equals("initial", StringComparison.OrdinalIgnoreCase) || text.Equals("unset", StringComparison.OrdinalIgnoreCase))
@@ -735,7 +776,7 @@ internal sealed partial class AnimationController
                     fontSize = style.Zoom > 0 ? style.FontSize / style.Zoom : style.FontSize;
                 }
 
-                text = SvgValues.Normalize(track.Name, text, null, fontSize, CurrentColorOf(e), false);
+                text = SvgValues.Normalize(track.Name, text, null, fontSize, CurrentColorOf(e), false, !e.Svg);
             }
 
             return track.Composites[index] == AnimationComposite.Replace ? text : SvgValues.Add(track.Name, underlying, text);
@@ -864,7 +905,7 @@ internal sealed partial class AnimationController
             if (own.Length == 0 && track.Name[0] != '-' && !node.IsNull)
             {
                 // Outside a drawing the cascade alone has the element's value.
-                own = SvgValues.Underlying(track.Name, _styles.GetStyle(node).GetValue(track.Name)?.Text, CurrentColorOf(e));
+                own = SvgValues.Underlying(track.Name, _styles.GetStyle(node).GetValue(track.Name)?.Text, CurrentColorOf(e), !e.Svg);
             }
         }
 

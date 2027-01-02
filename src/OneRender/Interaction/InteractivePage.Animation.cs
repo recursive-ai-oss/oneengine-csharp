@@ -54,7 +54,7 @@ public sealed partial class InteractivePage
     private bool TimelinesStale => _page.Motion is { } m && (m.ProgressCount > 0 || m.TriggeredCount > 0 || m.ScriptTimelines.Count > 0) && _timelinesReadAt != TimelinesReadFrom;
 
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _scrollHoverPending || _hoverAfterQuery || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
+    public bool IsAnimating => _focusFixupDue || _scrollHoverPending || _hoverAfterQuery || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -95,6 +95,15 @@ public sealed partial class InteractivePage
             _hoverAfterQuery = false;
             SettleDetachedHover();
             hover |= RefreshHover() | FlushStates(cancellationToken);
+        }
+
+        if (_focusFixupDue)
+        {
+            _focusFixupDue = false;
+            if (!_focused.IsNull && !IsFocusableNode(_focused))
+            {
+                hover |= SetFocus(default, FocusReason.Script, false) | FlushStates(cancellationToken);
+            }
         }
 
         if (_scrollHoverPending)
@@ -165,8 +174,20 @@ public sealed partial class InteractivePage
         StartWaitingAnimations();
         if (_page.Motion is { HasPendingWork: true } motion)
         {
+            // What starts here takes its start from a progress timeline, which the frame may have read before the page last scrolled.
+            if (TimelinesStale)
+            {
+                RefreshTimelineKeys();
+                motion.UpdateTimelines();
+            }
+
             motion.RunPendingTasks();
             motion.RunMicrotasks();
+            // Such an animation starts part of the way along, so its effect shows from now on.
+            if (motion.ProgressCount > 0)
+            {
+                ShowMotion(motion);
+            }
         }
 
         if (_page.Styled.Frames is { } frames)

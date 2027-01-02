@@ -50,10 +50,14 @@ public class SvgFocusTests
         Assert.Equal(id, Focused(p));
     }
 
-    [Theory] // SVG 2 section 5: a paint server or filter is never rendered, so it takes no focus
+    [Theory] // SVG 2 section 5: a paint server, filter or descriptive element is never rendered, so it takes no focus
     [InlineData("linearGradient")]
     [InlineData("radialGradient")]
     [InlineData("filter")]
+    [InlineData("desc")]
+    [InlineData("metadata")]
+    [InlineData("title")]
+    [InlineData("style")]
     public void ANeverRenderedElementTakesNoFocus(string name)
     {
         InteractivePage p = Page("<svg><" + name + " id=x tabindex=0></" + name + "></svg>");

@@ -264,7 +264,8 @@ internal static class FocusRules
     {
         for (Node a = n; a.IsElement && a.Namespace == ElementNamespace.Svg; a = a.Parent)
         {
-            if (a.LocalName is "defs" or "symbol" or "clipPath" or "mask" or "marker" or "pattern" or "linearGradient" or "radialGradient" or "filter" || hidden?.Invoke(a, a.Index == n.Index) == true)
+            if (a.LocalName is "defs" or "symbol" or "clipPath" or "mask" or "marker" or "pattern" or "linearGradient" or "radialGradient" or "filter"
+                or "desc" or "metadata" or "title" or "script" or "style" || hidden?.Invoke(a, a.Index == n.Index) == true)
             {
                 return false;
             }

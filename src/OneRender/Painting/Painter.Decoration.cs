@@ -1193,6 +1193,13 @@ public sealed partial class Painter
 
         if (radii.IsZero)
         {
+            // Borders of the background's own color can bleed nothing else into their edges, and the fill stays whole: two halves of one
+            // color that meet on a pixel boundary's inside, as on a box moved by a fraction of a pixel, would not add up to a solid pixel.
+            if (SolidBordersOf(in v, v.BackgroundColor))
+            {
+                return;
+            }
+
             rect = g.Padding;
             return;
         }
@@ -1236,6 +1243,11 @@ public sealed partial class Painter
         static bool OpaqueSolid(BorderStyleKind s, ColorValue c) =>
             s is BorderStyleKind.Solid or BorderStyleKind.Inset or BorderStyleKind.Outset && (c.IsCurrentColor || c.A >= 1f);
     }
+
+    private static bool SolidBordersOf(in ComputedValues v, ColorValue color) =>
+        v.BorderTopStyle == BorderStyleKind.Solid && v.BorderRightStyle == BorderStyleKind.Solid && v.BorderBottomStyle == BorderStyleKind.Solid
+        && v.BorderLeftStyle == BorderStyleKind.Solid && v.BorderTopColor.Equals(color) && v.BorderRightColor.Equals(color)
+        && v.BorderBottomColor.Equals(color) && v.BorderLeftColor.Equals(color);
 
     private static void ClipBoxOf(BackgroundBoxKind k, in BoxGeometry g, out RectF rect, out CornerRadii radii)
     {
@@ -2691,8 +2703,10 @@ public sealed partial class Painter
             }
 
             EnclosedExtent(f, out RectF? extent);
+            // The light ring goes under the dark one and reaches into it, so the corners the rounded dark ring leaves open are light whatever
+            // lies below, as in Chrome (a selection highlight reaches a pixel past an inline box).
+            DrawOutlineRing(f, 2, edge + 1, 2, pal.FocusOuter, BorderStyle.Solid, radii, 2, null, extent);
             DrawOutlineRing(f, 1, edge, 2, ringColor, BorderStyle.Solid, radii, 2, null, extent);
-            DrawOutlineRing(f, 2, edge + 1, 1, pal.FocusOuter, BorderStyle.Solid, radii, 2, null, extent);
             return;
         }
 

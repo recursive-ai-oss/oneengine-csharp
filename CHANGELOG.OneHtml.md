@@ -4,9 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline functions)
+
+- `view()` no longer takes an axis between its two insets, and `timeline-trigger-source` checks the arguments of `scroll()` and `view()`.
 ### Fixed (longhands the columns shorthand leaves out)
 
 - `columns` sets the longhands it leaves out to `auto`, not `initial`.
+### Added (`Content-Language` for XML and incremental parsing)
+
+- A host can give the transport's `Content-Language` to `IncrementalParserOptions.ContentLanguage` and to new overloads of `MutableDocument.ParseXml` and the `XmlDocumentParser` constructor, as it already could to `ParseOptions`.
+
 ### Fixed (`reading-order` math)
 
 - The computed value of `reading-order` rounds a math function to an integer.

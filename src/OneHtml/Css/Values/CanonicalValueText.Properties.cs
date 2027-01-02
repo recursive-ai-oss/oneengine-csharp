@@ -96,7 +96,7 @@ internal static partial class CanonicalValueText
             case "text-indent": return TextIndent(items);
             case "offset-rotate": return OffsetRotate(items);
             case "rotate": return Rotate(items);
-            case "clip-path": return ShapeAndBox(items, "border-box");
+            case "clip-path" or "offset-path": return ShapeAndBox(items, "border-box");
             case "shape-outside": return ShapeAndBox(items, "margin-box");
             case "scale": return Scale(items);
             case "opacity" or "shape-image-threshold" or "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity":
@@ -110,6 +110,8 @@ internal static partial class CanonicalValueText
             case "flex-wrap": return FlexWrap(items);
             case "paint-order": return PaintOrder(items);
             case "grid-auto-flow": return GridAutoFlow(items);
+            // SVG 2 section 13.5.6: the dashes are a comma-separated list, also when written with spaces.
+            case "stroke-dasharray": return string.Join(", ", items.FindAll(x => !x.IsComma).ConvertAll(x => x.Text));
             case "flex": return Flex(items);
             case "columns": return Columns(items);
             case "overflow-clip-margin": return OverflowClipMargin(items);

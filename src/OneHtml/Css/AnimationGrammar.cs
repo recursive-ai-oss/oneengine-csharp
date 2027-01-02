@@ -24,7 +24,7 @@ internal static class AnimationGrammar
     private static readonly FrozenSet<string> Longhands = ValueKinds.Set(
         "transition-property", "transition-duration", "transition-delay", "transition-timing-function", "transition-behavior",
         "animation-name", "animation-duration", "animation-delay", "animation-timing-function", "animation-iteration-count",
-        "animation-direction", "animation-fill-mode", "animation-play-state", "animation-timeline", "animation-composition");
+        "animation-direction", "animation-fill-mode", "animation-play-state", "animation-timeline", "animation-composition", "timeline-trigger-source");
 
     public static bool Handles(string name) => Longhands.Contains(name);
 
@@ -310,7 +310,7 @@ internal static class AnimationGrammar
                 return SingleKeyword(it, PlayStates);
             case "animation-composition":
                 return SingleKeyword(it, Compositions);
-            case "animation-timeline":
+            case "animation-timeline" or "timeline-trigger-source":
                 return Timeline(it);
             default:
                 return true;
@@ -379,7 +379,7 @@ internal static class AnimationGrammar
         if (it.IsFunction(i, "view"))
         {
             // [ <axis> || <'view-timeline-inset'> ]?: an optional axis and up to two insets, each auto or a length-percentage.
-            bool axis = false;
+            bool axis = false, closed = false;
             int insets = 0;
             int j = inner.SkipWs(inner.From);
             while (j < inner.To)
@@ -387,12 +387,14 @@ internal static class AnimationGrammar
                 if (inner.Kind(j) == CssTokenKind.Ident && !axis && ValueKinds.In(Axes, inner.Name(j, out _)))
                 {
                     axis = true;
+                    // The two insets are one value: an axis does not stand between them.
+                    closed = insets > 0;
                     j = inner.SkipWs(j + 1);
                     continue;
                 }
 
                 int next = ValueKinds.LengthPercentage(inner, j, allowAuto: true);
-                if (next < 0 || ++insets > 2)
+                if (next < 0 || closed || ++insets > 2)
                 {
                     return false;
                 }

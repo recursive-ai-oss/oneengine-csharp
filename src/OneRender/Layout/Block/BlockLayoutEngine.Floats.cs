@@ -40,6 +40,9 @@ public sealed partial class BlockLayoutEngine : IFloatMover
         public double MaxBottomRight;
         public double MaxBottom;
 
+        // A float was moved to a later column than the one its place in the flow is in.
+        public bool ColumnPushed;
+
         // The outer bottom of the latest initial letter. Later left floats and letters go below it rather than beside it, and `clear` does
         // not see it (measured against Chrome 156, css-inline initial-letter float and short-paragraph tests).
         public double LetterBottom;
@@ -141,6 +144,43 @@ public sealed partial class BlockLayoutEngine : IFloatMover
         ClearKind.Both => Math.Max(s.MaxBottomLeft, s.MaxBottomRight),
         _ => double.NegativeInfinity,
     };
+
+    // CSS Break 3 section 5.1: content that overflows a box of a set height runs on as a parallel flow, so a float of it can stand in a later
+    // column than the boxes that follow. Clearance only passes the floats of the column the box is in and those before. A float moved on because
+    // it did not fit is still part of the flow the box follows.
+    private double ClearEdgeInColumn(int pi, ClearKind clear, double y)
+    {
+        ref BfcState s = ref _bfcs[_bsp - 1];
+        double edge = ClearEdge(in s, clear);
+        int j = pi;
+        while (j > 0 && (_frames[j].Flags & (FrameFlags.Bfc | FrameFlags.Flex | FrameFlags.Multicol)) == 0)
+        {
+            j--;
+        }
+
+        ref Frame m = ref _frames[j];
+        if ((m.Flags & FrameFlags.Multicol) == 0 || s.ColumnPushed || !(m.SpecH >= 1) || _boxes.Make(m.Box).Values.ColumnFill != ColumnFillKind.Auto)
+        {
+            return edge;
+        }
+
+        double end = (Math.Floor((y + Fragmenter.Eps) / m.SpecH) + 1) * m.SpecH;
+        if (edge <= end)
+        {
+            return edge;
+        }
+
+        edge = double.NegativeInfinity;
+        for (int i = s.FloatBase; i < _floatCount && _floats[i].Top < end - Fragmenter.Eps; i++)
+        {
+            if (clear == ClearKind.Both || (clear == ClearKind.Left) == _floats[i].IsLeft)
+            {
+                edge = Math.Max(edge, _floats[i].Bottom);
+            }
+        }
+
+        return edge;
+    }
 
     private void Cap(ref BfcState s, string why)
     {
@@ -502,6 +542,7 @@ public sealed partial class BlockLayoutEngine : IFloatMover
                     // have a fixed height moves to the top of the next column; what follows it in the flow stays in the column it was in.
                     if (fits && ColumnPush(in r, y, h, out double pushed))
                     {
+                        s.ColumnPushed = true;
                         y = pushed;
                         continue;
                     }

@@ -30,4 +30,14 @@ public class TimelineShorthandTests
     [InlineData("view-timeline", ",")]
     public void A_value_outside_the_grammar_is_invalid(string shorthand, string value) =>
         Assert.Equal(ShorthandStatus.Invalid, Shorthands.Expand(shorthand, CssTree.ParseComponentValueList(value).Values).Status);
+
+    // Scroll-driven Animations 1: view() takes its two insets as one value, and neither function takes other names.
+    [Theory]
+    [InlineData("animation-timeline", "view(1px y 3px)", false)]
+    [InlineData("animation-timeline", "view(1px 3px y)", true)]
+    [InlineData("timeline-trigger-source", "scroll(abc)", false)]
+    [InlineData("timeline-trigger-source", "view(1px 2px 3px)", false)]
+    [InlineData("timeline-trigger-source", "--a, scroll(x root)", true)]
+    public void The_arguments_of_timeline_functions_are_checked(string property, string value, bool valid) =>
+        Assert.Equal(valid, DeclarationSupport.IsSupported(property, CssTree.ParseComponentValueList(value).Values));
 }

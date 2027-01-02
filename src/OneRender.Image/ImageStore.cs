@@ -742,9 +742,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     // The frames of an animated image, their display times and how many times they play. Time only runs while the image is on screen.
     private sealed class Animation
     {
-        // A frame whose file asks for this much or less shows for ClampedDelayMs instead, as in browsers (measured: 0, 10 and 20 ms all play
-        // at 100 ms, 50 ms plays as written); GIF writers leave 0 or 1 centisecond for "as fast as possible".
-        private const double MinimumDelayMs = 20;
+        // A frame whose file asks for this much or less shows for ClampedDelayMs instead, as in browsers (measured: 0 and 10 ms files change
+        // every 100 ms; 20 and 50 ms play as written); GIF writers leave 0 or 1 centisecond for "as fast as possible".
+        private const double MinimumDelayMs = 10;
         private const double ClampedDelayMs = 100;
 
         private readonly double[] _ends;

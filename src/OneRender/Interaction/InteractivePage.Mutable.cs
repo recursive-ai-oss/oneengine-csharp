@@ -972,7 +972,8 @@ public sealed partial class InteractivePage
         UpdateAllSnapTargets();
         SettleDetachedHover();
         outcome |= RefreshHover();
-        if (!_focused.IsNull && !IsFocusableNode(_focused))
+        // One that a style of :focus stopped from being rendered loses the focus at the next frame, not at the next edit.
+        if (!_focused.IsNull && !_focusFixupDue && !IsFocusableNode(_focused))
         {
             outcome |= SetFocus(default, FocusReason.Script, false);
         }

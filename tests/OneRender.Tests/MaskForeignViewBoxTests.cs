@@ -19,4 +19,18 @@ public class MaskForeignViewBoxTests
         Assert.Equal(255, img.Pixels[(((110 * img.Width) + 110) * 4) + 0]);
         Assert.Equal(0, img.Pixels[(((95 * img.Width) + 95) * 4) + 0]);
     }
+
+    // CSS Masking 1 section 5: the clip-path of a group holds for the HTML in it, in the group's user space.
+    [Theory]
+    [InlineData("10,10 60,10 60,60 10,60", 40, true)]
+    [InlineData("10,10 60,10 60,60 10,60", 140, false)]
+    [InlineData("10,10 60,60", 40, false)]
+    public void AGroupsClipPathHoldsForTheObjectInIt(string points, int at, bool shown)
+    {
+        string html = "<!DOCTYPE html><style>body{margin:0;background:#fff}svg{display:block}div{background:green;width:100px;height:100px}</style>"
+            + "<svg width=200 height=200><clipPath id=c><polygon points='" + points + "'/></clipPath>"
+            + "<g clip-path='url(#c)' transform='scale(2)'><foreignObject width=100 height=100><div></div></foreignObject></g></svg>";
+        RgbaImage img = HtmlRender.ToImage(html, new HtmlRenderOptions { Width = 200, Height = 200 });
+        Assert.Equal(shown ? 0 : 255, img.Pixels[(((at * img.Width) + at) * 4) + 0]);
+    }
 }

@@ -4,6 +4,58 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (scroll-driven animations)
+
+- A view timeline effect that ends where the scroll range starts, part of the way through the timeline, is over there.
+- An infinite iteration duration on a progress timeline fills the timeline like an automatic one.
+- An animation that becomes ready at the end of a frame reads its progress timeline as the page is scrolled then, and shows from there.
+- Reversing at a playback rate of 0 on a progress timeline holds no time.
+- A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
+- Setting the target of a script animation makes no style change event.
+- A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
+### Fixed (top scrollbar gutter of a vertical root)
+
+- Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
+
+### Fixed (counter styles named by ::part() rules)
+
+- A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+### Fixed (uppercase Georgian)
+
+- `text-transform: uppercase` leaves Georgian Mkhedruli letters as written, as browsers do, instead of turning them into Mtavruli, in layout and in the accessibility facts.
+
+### Fixed (`:focus { display: none }`)
+
+- An element whose `:focus` style stops it from being rendered loses focus at the next frame, with `blur`.
+
+### Fixed (corners of the focus ring)
+
+- The light outer ring of an `auto` outline reaches under the dark one, so the corners of the ring no longer show what is painted below, such as a selection highlight.
+
+### Fixed (SVG documents in `object` and `embed`)
+
+- An `object` or `embed` that a frame host shows an SVG document in takes that document's natural size instead of 300 by 150. The size is read when the host calls `InvalidateFrame`.
+
+### Fixed (Shift+End at the end of a line)
+
+- Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
+### Fixed (forced breaks after flex and grid items)
+
+- A `break-after` on any item of a flex line or grid row, not only the last, breaks after the line (CSS Flexible Box Layout 1 section 10).
+
+### Fixed (floats in columns)
+
+- A `break-inside: avoid` float taller than a column starts the next column and carries on through the ones after it instead of overflowing one (CSS Fragmentation 3 section 4.4).
+- Clearance in `column-fill: auto` columns of a set height does not pass floats that stand in a later column, in the overflow of a set-height box (section 5.1).
+
+### Fixed (columns on pages)
+
+- Balanced columns on pages are no taller than the room left on the page and continue on the next one, so `break-inside: avoid` boxes in them are kept whole (CSS Multi-column Layout 1 section 7.1). Balanced columns grow to hold their tallest unbreakable-by-request box.
+
+### Fixed (positioned boxes pulled above their containing block in columns)
+
+- An unbreakable positioned box whose top offset puts it before the column its containing block starts in is placed in the column where it starts.
+
 ### Added (style images still loading)
 
 - A host can say that an image or SVG file is still on its way (`IImageSource.IsImagePending`, `IResourceResolver.IsSvgPending`, both false by default). Until `ImageAvailable`, an element with a pending `mask-image` layer is not painted, a pending `clip-path` file is an empty path, and other pictures paint as missing ones without a diagnostic.
@@ -220,7 +272,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (shape-outside)
 
-- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+- A float shape edge within two hundredths of a pixel of a sixteenth is taken to be there, so a shape drawn with curves places text where the same basic shape does; other edges stay where the shape puts them.
 
 ### Fixed (align-content on table parts)
 

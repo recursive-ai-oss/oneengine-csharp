@@ -175,7 +175,8 @@ internal sealed partial class StyleComputer
             }
         }
 
-        string boxText = haveBox ? " " + CoordBoxWords[(int)box] : string.Empty;
+        // Motion Path 1 section 2.1: border-box is the default beside a path, so it is left out.
+        string boxText = haveBox && box != GeometryBox.BorderBox ? " " + CoordBoxWords[(int)box] : string.Empty;
         if (!haveFn)
         {
             spec = new OffsetPathSpec(OffsetPathKind.Box, CoordBoxWords[(int)box]) { Box = box };
