@@ -228,8 +228,39 @@ public sealed partial class HtmlPage
             return PseudoChange.Rebuild;
         }
 
+        if (ComparePickerIcon(st, styles, node, element) == PseudoChange.Rebuild)
+        {
+            return PseudoChange.Rebuild;
+        }
+
         bool listStyled = own.ListStyleTypeIsString || own.ListStyleType != "none" || !own.ListStyleImage.Equals(ImageSpec.None);
         return own.Display.IsListItem ? Compare(st, styles, element, PseudoElementKind.Marker, marker, attributesChanged, listStyled) : PseudoChange.None;
+    }
+
+    // The icon of a select with base appearance is a box of its own that a restyle does not reach: any change of its rules builds it again.
+    private static PseudoChange ComparePickerIcon(StyledTree st, StyleSource styles, int node, Node element)
+    {
+        if (!st.TagNameOf(node).Equals("select", StringComparison.Ordinal) || st.Styles[st.StyleOf(node)].Control != ControlKind.None)
+        {
+            return PseudoChange.None;
+        }
+
+        int icon = -1;
+        for (int c = st.FirstChildOf(node); c >= 0; c = st.NextSiblingOf(c))
+        {
+            if (st.PseudoOf(c) == PseudoElementKind.PickerIcon)
+            {
+                icon = c;
+            }
+        }
+
+        ComputedStyle? now = styles.GetPseudoStyle(element, PseudoElementKind.PickerIcon);
+        if (icon >= 0)
+        {
+            return now is not null && st.ComputedSourceOf(icon) is { } then && then.ValueEquals(now) ? PseudoChange.None : PseudoChange.Rebuild;
+        }
+
+        return now is null || now.Display.Kind == DisplayKind.None || now.GetPropertyValue("content") is "none" or "normal" ? PseudoChange.None : PseudoChange.Rebuild;
     }
 
     private static PseudoChange Compare(StyledTree st, StyleSource styles, Node element, PseudoElementKind kind, int box, bool attributesChanged, bool listStyled = false)

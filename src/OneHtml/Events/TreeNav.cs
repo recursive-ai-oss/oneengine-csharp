@@ -513,6 +513,35 @@ public static class ShadowDom
     public static Node NextSequentialFocus(Node root, Node start, bool forward, Func<Node, bool>? isFocusable, FormStateOverrides? formState) =>
         root.IsNull || start.IsNull ? default : FocusAlgo<Node, SnapshotNav>.NextSequential(root, start, forward, isFocusable ?? IsFocusableByMarkup, PopoverTest(formState), StoredInvokers(root));
 
+    /// <summary>
+    /// The invoker a showing popover was shown from, when the host of the working document keeps invokers
+    /// (<see cref="Mutation.MutableDocument.SetPopoverInvoker"/>).
+    /// </summary>
+    /// <param name="popover">An element of a snapshot.</param>
+    /// <param name="invoker">The kept invoker, or the null node when the popover was shown from nothing.</param>
+    /// <returns>False when no host keeps invokers for the document.</returns>
+    public static bool TryGetKeptPopoverInvoker(Node popover, out Node invoker)
+    {
+        invoker = default;
+        if (popover.IsNull || popover.Document?.Working is not { Source.KeepsPopoverInvokers: true })
+        {
+            return false;
+        }
+
+        if (StoredInvokers(popover.Document.Root) is { } pairs)
+        {
+            foreach ((Node p, Node i) in pairs)
+            {
+                if (p.Equals(popover))
+                {
+                    invoker = i;
+                }
+            }
+        }
+
+        return true;
+    }
+
     // A snapshot of a working document whose host keeps popover invokers: the popovers showing in that document now, with their invokers.
     private static List<(Node Popover, Node Invoker)>? StoredInvokers(Node root)
     {

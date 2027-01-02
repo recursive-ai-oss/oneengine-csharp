@@ -77,6 +77,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - An inline svg that changes is written again with only the changed elements worked out anew; the tags of the others are taken over from the last writing. The markup is the same.
 
+- The picker of a select with base appearance opens and closes on mousedown, and a press dragged to an option picks it on release.
+- `<select multiple size=1>` with base appearance opens a picker whose options toggle.
+- A picker with interactive content besides its options takes the focus on its first and is tabbed through like a dialog.
+- `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
+- A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
+- A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
+- Opening a picker scrolls the focused option into view, and Page Up and Page Down page by what is in sight. A mouse picks an option on mouseup, before the click; a canceled one picks nothing. Rules of `:open` that change the picker's appearance close it.
+- A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
@@ -167,6 +175,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (SVG images of no size)
 
 - An SVG image whose root states a width and a height of zero loads, with that natural size; a size given by the page shows what it holds.
+### Fixed (customizable select)
+
+- The picker of a select with base appearance opens and closes on mousedown, and a press dragged to an option picks it on release.
+- `<select multiple size=1>` with base appearance opens a picker whose options toggle.
+- A picker with interactive content besides its options takes the focus on its first and is tabbed through like a dialog.
+- `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
+- A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
+- A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
+- A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 
 ### Fixed (container conditions on resize)
 

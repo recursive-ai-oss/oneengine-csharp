@@ -153,7 +153,7 @@ public sealed partial class HtmlPage
             {
                 Stylesheet t = info.Sheet;
                 if (info.Origin == StyleOrigin.Author && (t.Mentions("before") || t.Mentions("after")
-                    || t.Mentions("marker") || t.Mentions("counter") || t.Mentions("-webkit-scrollbar")))
+                    || t.Mentions("marker") || t.Mentions("picker-icon") || t.Mentions("counter") || t.Mentions("-webkit-scrollbar")))
                 {
                     _generatedPseudoRules = true;
                     break;
