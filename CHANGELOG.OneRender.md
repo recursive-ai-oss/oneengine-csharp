@@ -31,6 +31,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (negative margins beside a float)
 
 - A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
+### Fixed (kerning into ruby bases)
+
+- The text before a ruby column kerns with the start of its first base, as across any other inline box boundary (CSS Ruby Layout 1 section 3.4).
+
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
 - Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).

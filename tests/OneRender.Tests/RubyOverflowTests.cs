@@ -35,6 +35,17 @@ public class RubyOverflowTests
         Assert.Equal(height, rows);
     }
 
+    [Theory]
+    [InlineData("XYZ <ruby><rb>ABC</rb><rb>DEF</rb></ruby> XYZ")]
+    [InlineData("XYZ <ruby><rb><span>ABC</span></rb><rb>DEF</rb></ruby> XYZ")]
+    public void TheTextBeforeAColumnKernsWithItsFirstBase(string body)
+    {
+        // A space kerns with the A after it in this font, ruby or not.
+        string Boxed(string inner) => "<div id=t style=display:inline-block>" + inner + "</div>";
+        double plain = Measure(Boxed("XYZ ABCDEF XYZ"), "t", width: true, font: "Liberation Serif");
+        Assert.Equal(plain, Measure(Boxed(body), "t", width: true, font: "Liberation Serif"), 0.05);
+    }
+
     [Fact]
     public void AVerticalColumnOverhangsSpacesAsAHorizontalOneDoes()
     {
