@@ -26,7 +26,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (`:focus { display: none }`)
 
-- An element whose `:focus` style stops it from being rendered loses focus at the next frame, with `blur`.
+- An element whose `:focus` style stops it from being rendered loses focus one frame later, with `blur`; the first frame shows it as that style says.
 
 ### Fixed (corners of the focus ring)
 
