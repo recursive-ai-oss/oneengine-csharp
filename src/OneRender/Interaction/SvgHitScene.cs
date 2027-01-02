@@ -1182,6 +1182,11 @@ internal sealed partial class SvgHitScene
     /// <summary>Where a <c>foreignObject</c> sits: the transform from its user space (before its x and y) to the content box, and its viewport in that space.</summary>
     internal readonly record struct ForeignPlacement(M Ctm, double X, double Y, double Width, double Height, double ViewportWidth, double ViewportHeight)
     {
+        /// <summary>The id of the nearest <c>clipPath</c> that an ancestor of the object is clipped by, and that ancestor's user space.</summary>
+        public string? ClipId { get; init; }
+
+        public M ClipCtm { get; init; }
+
         /// <summary>The bounds of the viewport rectangle in the content box.</summary>
         public void Bounds(out double x, out double y, out double width, out double height)
         {
@@ -1381,6 +1386,15 @@ internal sealed partial class SvgHitScene
                 if (f.UseTarget.IsNull && !_nodes[el].Dom.IsNull)
                 {
                     (_foreign ??= [])[_nodes[el].Dom.Index] = new ForeignPlacement(ctm, Len(Attr(el, "x"), vpW, 0), Len(Attr(el, "y"), vpH, 0), Math.Max(0, Len(Attr(el, "width"), vpW, 0)), Math.Max(0, Len(Attr(el, "height"), vpH, 0)), vpW, vpH);
+                    // The object's own clip-path is its box's; what clips the groups around it is handed on.
+                    for (int c = p.Clip; c >= 0; c = _clipRefs[c].Parent)
+                    {
+                        if (_clipRefs[c].RefEl != _nodes[el].Dom.Index && _clipRefs[c].ClipEl >= 0)
+                        {
+                            _foreign[_nodes[el].Dom.Index] = _foreign[_nodes[el].Dom.Index] with { ClipId = Attr(_clipRefs[c].ClipEl, "id"), ClipCtm = _clipRefs[c].Ctm };
+                            break;
+                        }
+                    }
                 }
 
                 return;
