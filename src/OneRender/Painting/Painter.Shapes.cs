@@ -135,11 +135,11 @@ public sealed partial class Painter
     }
 
     // shape(): drawn by the geometry offset-path uses, in the reference box's space, then moved to the box (CSS Shapes 2 §3.2).
-    internal static void BuildShapeFunction(ClipPathSpec cp, RectF r, PathBuffer scratch, PathBuffer dst)
+    internal static void BuildShapeFunction(ClipPathSpec cp, RectF r, PathBuffer scratch, PathBuffer dst, double radiiW = double.NaN, double radiiH = double.NaN)
     {
         scratch.Clear();
         ShapeEnds startEnds = (cp.From.X.FromEnd ? ShapeEnds.X : ShapeEnds.None) | (cp.From.Y.FromEnd ? ShapeEnds.Y : ShapeEnds.None);
-        OffsetMotion.BuildShape(cp.From.X.Offset, cp.From.Y.Offset, startEnds, cp.Commands, r.Width, r.Height, scratch);
+        OffsetMotion.BuildShape(cp.From.X.Offset, cp.From.Y.Offset, startEnds, cp.Commands, r.Width, r.Height, scratch, radiiW, radiiH);
         ReadOnlySpan<byte> verbs = scratch.Verbs;
         ReadOnlySpan<float> co = scratch.Coords;
         float ox = r.X, oy = r.Y;

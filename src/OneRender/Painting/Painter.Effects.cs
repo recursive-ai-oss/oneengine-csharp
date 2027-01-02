@@ -929,7 +929,8 @@ public sealed partial class Painter
                     bool shaped = cp.Shape == ShapeKind.ShapeFunction;
                     if (shaped)
                     {
-                        BuildShapeFunction(cp, r, _scratchPath, _fxPath);
+                        (double rw, double rh) = LaidOutSize(f, cp.Box, r);
+                        BuildShapeFunction(cp, r, _scratchPath, _fxPath, rw, rh);
                     }
 
                     if ((!shaped && (cp.UsedPathData is null || !PathDataParser.Parse(cp.UsedPathData, _fxPath, r.X, r.Y, out _))) || _fxPath.VerbCount == 0)
@@ -946,6 +947,30 @@ public sealed partial class Painter
 
         _scopes++;
         return true;
+    }
+
+    // The reference box as laid out, before its edges are snapped to pixels: what border-radius percentages are resolved against too.
+    // A box that is not the element's own (a margin box, a view box, the whole of a sliced one) keeps the size given.
+    private (double Width, double Height) LaidOutSize(int f, GeometryBox box, RectF drawn)
+    {
+        Rect bb = _tree.BorderBoxOf(f);
+        double w = bb.Width, h = bb.Height;
+        if (box is GeometryBox.PaddingBox or GeometryBox.ContentBox or GeometryBox.FillBox)
+        {
+            var border = _tree.BorderOf(f);
+            w -= border.Horizontal;
+            h -= border.Vertical;
+            if (box != GeometryBox.PaddingBox)
+            {
+                var padding = _tree.PaddingOf(f);
+                w -= padding.Horizontal;
+                h -= padding.Vertical;
+            }
+        }
+
+        return box is GeometryBox.MarginBox or GeometryBox.ViewBox || Math.Abs(w - drawn.Width) >= 1 || Math.Abs(h - drawn.Height) >= 1
+            ? (drawn.Width, drawn.Height)
+            : (Math.Max(0, w), Math.Max(0, h));
     }
 
     // Masking 1 §5.1: url(#id) to a <clipPath> of an inline svg. The shapes were flattened to one path when the document was read.

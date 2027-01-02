@@ -31,7 +31,7 @@ internal sealed partial class Rasterizer
 
     // Fills in the layer part of the saved frame and swaps in a fresh canvas. Nothing: the content has no pixels to show.
     // TooMuchWork: the render's effect budget cannot pay the layer's pixels at the given weight; no frame is saved.
-    private LayerStart BeginLayer(int index, in DisplayItem it, ItemKind kind, bool projection, long weight, out int skipTo, float planeDpr = 0f, in Matrix3x2 toPlane = default)
+    private LayerStart BeginLayer(int index, in DisplayItem it, ItemKind kind, bool projection, long weight, out int skipTo, float planeDpr = 0f, in Matrix3x2 toPlane = default, RectI? within = null, bool withHead = false)
     {
         skipTo = it.MatchIndex;
         if (_clip.IsEmpty)
@@ -51,8 +51,15 @@ internal sealed partial class Rasterizer
             _dpr = planeDpr;
         }
 
-        RectI region = RegionOf(index, it.MatchIndex, projection, planeDpr > 0f, toPlane);
+        RectI region = RegionOf(index, it.MatchIndex, projection, planeDpr > 0f, toPlane, withHead);
         _dpr = outerDpr;
+        if (within is { } w)
+        {
+            int x = Math.Max(region.X, w.X), y = Math.Max(region.Y, w.Y);
+            int right = Math.Min(region.X + region.Width, w.X + w.Width), bottom = Math.Min(region.Y + region.Height, w.Y + w.Height);
+            region = right <= x || bottom <= y ? default : new RectI(x, y, right - x, bottom - y);
+        }
+
         if (region.IsEmpty)
         {
             return LayerStart.Nothing;
@@ -123,7 +130,7 @@ internal sealed partial class Rasterizer
     }
 
     // The pixels (in the current target) that the items of [index + 1, match) can touch.
-    private RectI RegionOf(int index, int match, bool projection, bool newPlane = false, in Matrix3x2 toPlane = default)
+    private RectI RegionOf(int index, int match, bool projection, bool newPlane = false, in Matrix3x2 toPlane = default, bool withHead = false)
     {
         float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
 
@@ -153,7 +160,7 @@ internal sealed partial class Rasterizer
 
         // What is drawn through a perspective inside the layer is recorded flat, in its own plane; where it lands is in the items' bounds.
         int projectedEnd = 0;
-        for (int j = index + 1; j < match; j++)
+        for (int j = withHead ? index : index + 1; j < match; j++)
         {
             DisplayItem inner = _list[j];
             if (inner.Kind == ItemKind.PushTransform3D && !_in3D && !projection)

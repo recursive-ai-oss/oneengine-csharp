@@ -53,7 +53,7 @@ internal sealed partial class Rasterizer : IDisposable
     private bool _plane;
     private Matrix3x2 _planeInv;
     private int[]? _blendPrefix;
-    private const int StackSize = DisplayListLimits.MaxNestingDepth + 1;
+    private const int StackSize = DisplayListLimits.MaxNestingDepth + 1 + MaxGroupClips;
 
     // The frame stack of the last drawing on this thread, kept for the next: a viewer draws many small regions, each with its own
     // rasterizer. Taken while in use, so a drawing started from inside another (by an image resolver) makes its own.
@@ -110,6 +110,7 @@ internal sealed partial class Rasterizer : IDisposable
         public Matrix3x2 PlaneInv;
         public bool IsPlane;
         public PlaneDepth Depth;
+        public bool GroupClip;
     }
 
     // A clip in device pixels. Rectangles are kept as rectangles so that nested rectangular clips need no path booleans.
@@ -177,7 +178,7 @@ internal sealed partial class Rasterizer : IDisposable
         while (_sp > 0)
         {
             Frame f = _stack[--_sp];
-            if (f.Kind is ItemKind.PushGroup or ItemKind.PushFilter or ItemKind.PushMask or ItemKind.PushMaskLayer or ItemKind.PushTransform3D)
+            if (f.GroupClip || f.Kind is ItemKind.PushGroup or ItemKind.PushFilter or ItemKind.PushMask or ItemKind.PushMaskLayer or ItemKind.PushTransform3D)
             {
                 _target.Dispose();
                 _target = f.Target;
@@ -346,7 +347,7 @@ internal sealed partial class Rasterizer : IDisposable
 
                 break;
             case ItemKind.FillRoundedRect:
-                if (Visible(it) && PayForPaint(it))
+                if (Visible(it) && PayForPaint(it) && !TryFillUnderClip(i, in it))
                 {
                     Brush b = MakeBrush(it);
                     DrawPath(b, Unturned(Shapes.RoundedRect(it.Rect, it.Radii), it.Rect, it.Radii), IntersectionRule.NonZero);
@@ -354,7 +355,7 @@ internal sealed partial class Rasterizer : IDisposable
 
                 break;
             case ItemKind.FillPath:
-                if (Visible(it) && PayForPaint(it))
+                if (Visible(it) && PayForPaint(it) && !TryFillUnderClip(i, in it))
                 {
                     Brush b = MakeBrush(it);
                     DrawPath(b, Shapes.FromItem(it), it.FillRule == FillRule.EvenOdd ? IntersectionRule.EvenOdd : IntersectionRule.NonZero);
@@ -362,7 +363,7 @@ internal sealed partial class Rasterizer : IDisposable
 
                 break;
             case ItemKind.Border:
-                if (Visible(it))
+                if (Visible(it) && !RingOutsideClip(i, in it))
                 {
                     DrawBorder(it);
                 }
@@ -418,7 +419,7 @@ internal sealed partial class Rasterizer : IDisposable
 
                 break;
             case ItemKind.PopClip:
-                Restore();
+                PopClip();
                 break;
             case ItemKind.PopTransform:
                 if (_sp > 0 && _stack[_sp - 1].Kind == ItemKind.PushTransform3D)
