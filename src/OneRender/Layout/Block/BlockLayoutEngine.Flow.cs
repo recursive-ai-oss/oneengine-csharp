@@ -1835,7 +1835,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
-        if (v.AlignContent == AlignKind.Normal || v.Control != Forms.ControlKind.None || v.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid || _boxes.Make(t.Box).Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
+        if (v.AlignContent == AlignKind.Normal || v.Control != Forms.ControlKind.None || v.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid || _boxes.Make(t.Box).Context is not (FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.TableCaption))
         {
             return;
         }

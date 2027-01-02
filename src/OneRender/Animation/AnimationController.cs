@@ -1233,6 +1233,7 @@ internal sealed partial class AnimationController : IStyleHolder
 
     private void FinishRecalc(StyledTree tree, ElementEffects e, int node, bool hadRow, double now)
     {
+        tree.ColorAnimations = this;
         if (e.IsEmpty)
         {
             if (e.Svg && tree.SvgStateOf(node) is { } gone)

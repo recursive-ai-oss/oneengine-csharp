@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (margins of row flex items across breaks)
+
+- A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
+
+### Fixed (ruby under a tall atomic inline)
+
+- An under annotation goes below an atomic inline in the base that reaches below the base text, and the line holds both (CSS Ruby 1 section 3.6).
+
+### Fixed (unbreakable floats inside a formatting context root)
+
+- A float with `break-inside: avoid` that does not fit its column moves to the next one also when it sits inside a `display: flow-root` that ends with it; the root and the boxes around it continue there (CSS Fragmentation 3 section 5.1).
+
 ### Fixed (animating anchor sizes)
 
 - Animations and transitions of a width or height written with `anchor-size()` interpolate instead of switching.
@@ -19,6 +31,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (sticky boxes in single-axis scrollers)
 
 - The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (visited links and animations)
+
+- Animations and transitions run on the unvisited style of a visited link, so that computed values, animation and transition events and `GetAnimations` are the same for visited and unvisited links (Selectors 4 section 8.3). The `:visited` colors are applied only while painting.
+- A descendant of a visited link no longer inherits the visited color in what script reads.
+- The `:visited` colors of an inline svg are no longer in the markup the page keeps, and accessibility facts read the unvisited colors.
+- On a visited link whose `:visited` color differs, a transition of that color paints the target `:visited` color at once.
+
 ### Fixed (hover during boundary events)
 
 - The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.
@@ -28,6 +47,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
 - A box positioned by a scroller above an opacity group is no longer scrolled twice.
 - An absolutely positioned box inside a sticky inline box moves and stacks with it, in painting, hit testing and the geometry APIs.
+### Fixed (fieldsets and framesets)
+
+- A fieldset with `display: list-item` no longer counts in `list-item` on a page that uses counters, as on one that does not, so removing the counter properties leaves the same numbers as a fresh load.
+- A frameset that has no frames is not painted.
+
+### Fixed (outline offsets)
+
+- A computed `outline-offset` is a whole number of device pixels, at least one when it is not 0, also while animating.
+
+### Fixed (conic gradient stops)
+
+- A conic gradient stop position written as math on percentages, such as `calc(100% / 2)`, computes to a percentage, not to degrees.
+
+### Fixed (shape-outside)
+
+- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+
+### Fixed (align-content on table parts)
+
+- A table caption aligns its content with `align-content`.
+- A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
 
 ### Fixed (container conditions on resize)
 

@@ -434,7 +434,7 @@ public sealed partial class Painter
         // and the items are copied here. Ids come out the same either way.
         InteractivePage? own = ReferenceEquals(live?.Page, child) ? live : null;
         Painter? painted = null;
-        if (own is not null && !PaintsFramesAfresh && !options.Tags && Observer is null)
+        if (own is not null && !PaintsFramesAfresh && !UnvisitedOnly && !options.Tags && Observer is null)
         {
             painted = own.PaintAsFrame(_list, salt, in options, _token);
         }
@@ -443,6 +443,7 @@ public sealed partial class Painter
         {
             painted = _childPainter ??= new Painter();
             painted.PaintsFramesAfresh = PaintsFramesAfresh;
+            painted.UnvisitedOnly = UnvisitedOnly;
             painted.PaintNested(child.Fragments, _list, in options, salt, _token);
         }
 

@@ -77,6 +77,7 @@ public sealed partial class HtmlFrontEnd
         if (foreign is null || foreign.Count == 0)
         {
             _tree.SetPaintSource(idx, null);
+            _tree.SetVisitedPiece(idx, null);
             return;
         }
 
@@ -104,20 +105,28 @@ public sealed partial class HtmlFrontEnd
 
         ComputedValues sv = _tree.Styles[style];
         SvgLengthEnv lengths = SvgLengthsOf(_tree, style);
-        string? Piece(int after, int upTo)
+        string? Piece(int after, int upTo, Func<Node, ComputedStyle?>? visited)
         {
             var percent = new List<SvgPercentTransform>();
-            string? piece = WithSvgReferences(svg, idx, SvgSerializer.Serialize(svg, _svgText, styles, sv.Color, sv.DarkScheme, motion, percent, lengths: lengths, visitedStyle: VisitedSvgStyles(svg, styles), cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(idx, sv.ImageOrientationNone),
+            string? piece = WithSvgReferences(svg, idx, SvgSerializer.Serialize(svg, _svgText, styles, sv.Color, sv.DarkScheme, motion, percent, lengths: lengths, visitedStyle: visited, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(idx, sv.ImageOrientationNone),
                 rootChildFilter: n => IsSvgDefinition(n.LocalName) || (order.TryGetValue(n.Index, out int k) && k > after && k <= upTo)), styles, sv.DarkScheme);
             SvgPercentTransforms.Attach(piece, percent);
             return piece;
         }
 
-        _tree.SetPaintSource(idx, Piece(-1, tops[0]));
+        Func<Node, ComputedStyle?>? visitedStyle = VisitedSvgStyles(svg, styles);
+        string? Visited(int after, int upTo, string? unvisited) =>
+            visitedStyle is not null && Piece(after, upTo, visitedStyle) is { } drawn && !SvgPercentTransforms.Same(drawn, unvisited) ? drawn : null;
+
+        string? first = Piece(-1, tops[0], null);
+        _tree.SetPaintSource(idx, first);
+        _tree.SetVisitedPiece(idx, Visited(-1, tops[0], first));
         for (int i = 0; i < tops.Length; i++)
         {
             int upTo = i + 1 < tops.Length ? tops[i + 1] : int.MaxValue;
-            _tree.SetForeignTail(foreign[i].Index, upTo > tops[i] ? Piece(tops[i], upTo) : null);
+            string? tail = upTo > tops[i] ? Piece(tops[i], upTo, null) : null;
+            _tree.SetForeignTail(foreign[i].Index, tail);
+            _tree.SetVisitedTail(foreign[i].Index, tail is null ? null : Visited(tops[i], upTo, tail));
         }
     }
 
