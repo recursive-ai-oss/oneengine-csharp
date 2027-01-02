@@ -84,6 +84,20 @@ public class ShapeOutsideTests
         Assert.Equal(90, LineStart("shape-outside:circle(50px at 50px 50px)"), 0.3);
     }
 
+    // A circle drawn with curves differs from circle() by hundredths of a pixel, which moves no text.
+    [Theory]
+    [InlineData(40)]
+    [InlineData(60)]
+    [InlineData(80)]
+    [InlineData(120)]
+    public void ACircleOfCurvesPlacesTheLineWhereACircleDoes(int below)
+    {
+        const string Path = "path('M 45 55 C 69.8528 55 90 75.1472 90 100 C 90 124.8528 69.8528 145 45 145 C 20.1472 145 0 124.8528 0 100 C 0 75.1472 20.1472 55 45 55 Z')";
+        const string Size = "width:200px;height:200px;shape-outside:";
+        string padding = $"#t{{padding-top:{below}px}}";
+        Assert.Equal(LineStart(Size + "circle(45px at 45px 100px)", padding), LineStart(Size + Path, padding));
+    }
+
     [Fact]
     public void AnInsetShapeIsClippedToItsEdges()
     {

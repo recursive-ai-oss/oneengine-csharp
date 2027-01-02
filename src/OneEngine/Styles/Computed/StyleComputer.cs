@@ -738,6 +738,8 @@ internal sealed partial class StyleComputer
         return Math.Max(1.0, Math.Floor((width * dpr) + 1e-4)) / dpr;
     }
 
+    internal static double SnapOffset(double offset, double dpr) => offset < 0 ? -SnapBorderWidth(-offset, dpr) : SnapBorderWidth(offset, dpr);
+
     /// <summary>
     /// When set, border and outline widths come out as written whatever the style (no zero for a none style, no device-pixel snapping): a
     /// keyframe is computed without the element's border styles, and the widths are resolved against the element's styles when sampled.
@@ -802,6 +804,12 @@ internal sealed partial class StyleComputer
             _r.BorderRightWidth = VisibleBorder(_r.BorderRightStyle) ? SnapBorderWidth(_rawBorderWidth[1], dpr) : 0;
             _r.BorderBottomWidth = VisibleBorder(_r.BorderBottomStyle) ? SnapBorderWidth(_rawBorderWidth[2], dpr) : 0;
             _r.BorderLeftWidth = VisibleBorder(_r.BorderLeftStyle) ? SnapBorderWidth(_rawBorderWidth[3], dpr) : 0;
+        }
+
+        // CSS Values 4, "snap a length as a line width": an outline offset is snapped that way on either side of zero.
+        if (!KeepWidthsUnresolved)
+        {
+            _r.OutlineOffset = SnapOffset(_r.OutlineOffset, dpr);
         }
 
         _r.Ext.OutlineWidthDeclared = _r.OutlineWidth;

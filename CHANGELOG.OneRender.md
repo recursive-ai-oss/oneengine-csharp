@@ -40,6 +40,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
 - A box positioned by a scroller above an opacity group is no longer scrolled twice.
 - An absolutely positioned box inside a sticky inline box moves and stacks with it, in painting, hit testing and the geometry APIs.
+### Fixed (fieldsets and framesets)
+
+- A fieldset with `display: list-item` no longer counts in `list-item` on a page that uses counters, as on one that does not, so removing the counter properties leaves the same numbers as a fresh load.
+- A frameset that has no frames is not painted.
+
+### Fixed (outline offsets)
+
+- A computed `outline-offset` is a whole number of device pixels, at least one when it is not 0, also while animating.
+
+### Fixed (conic gradient stops)
+
+- A conic gradient stop position written as math on percentages, such as `calc(100% / 2)`, computes to a percentage, not to degrees.
+
+### Fixed (shape-outside)
+
+- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+
+### Fixed (align-content on table parts)
+
+- A table caption aligns its content with `align-content`.
+- A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
 
 ### Fixed (container conditions on resize)
 

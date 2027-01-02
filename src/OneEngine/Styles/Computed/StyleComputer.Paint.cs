@@ -1545,6 +1545,10 @@ internal sealed partial class StyleComputer
             {
                 l = new Length(LengthKind.Number, rad);
             }
+            else if (conic && p.Kind == ComponentValueKind.Function && TryLengthPart(p, LengthAllow.Percent, out l) && l.Kind == LengthKind.Percent)
+            {
+                // Math on percentages alone computes to a percentage.
+            }
             else if (conic && p.Kind == ComponentValueKind.Function && CssQuantity.TryParse(ListOf(p), QuantityKinds.Angle | QuantityKinds.Percentage, out CssQuantity math))
             {
                 // CSS Images 4 section 3.3: an <angle-percentage>, where 100% is one turn.
