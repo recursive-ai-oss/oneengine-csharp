@@ -1435,7 +1435,7 @@ public sealed partial class HtmlFrontEnd
                 return false;
             }
 
-            CounterStyles.UserSet? user = _gcConfigured ? _gc!.UserFor(el.Dom) : null;
+            CounterStyles.UserSet? user = _gcConfigured ? _gc!.UserForList(el.Dom) : null;
             int mode = (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0);
             if (user is not null)
             {
@@ -1472,7 +1472,7 @@ public sealed partial class HtmlFrontEnd
     // Keeps the counter styles of a list item in a shadow tree for the painter and inline layout, which have no DOM.
     private void TakeItemCounterStyles(int idx, LayoutNode element)
     {
-        CounterStyles.UserSet? set = !_styles.IsNull && _styles.HasScopedCounterStyles ? Generated().UserFor(element.Dom) : null;
+        CounterStyles.UserSet? set = !_styles.IsNull && _styles.HasScopedCounterStyles ? Generated().UserForList(element.Dom) : null;
         _tree.SetItemCounterStyles(idx, set);
     }
 
@@ -1672,7 +1672,7 @@ public sealed partial class HtmlFrontEnd
                 return MarkerKind.None;
             }
 
-            CounterStyles.UserSet? own = _gcConfigured ? _gc!.UserFor(element.Dom) : null;
+            CounterStyles.UserSet? own = _gcConfigured ? _gc!.UserForList(element.Dom) : null;
             if (own is { } modes)
             {
                 modes.Mode = (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0);
@@ -1686,7 +1686,7 @@ public sealed partial class HtmlFrontEnd
                 "disc" => "• ",
                 "circle" => "◦ ",
                 "square" => "▪ ",
-                _ => CounterStyles.Prefix(type, own) + (counted ? Generated().Evaluate("counter(list-item, " + type + ")", element, false, "auto") : OrdinalText(_listOrdinal, type, (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0), own)) + CounterStyles.Suffix(type, own),
+                _ => CounterStyles.Prefix(type, own) + (counted ? Generated().Evaluate("counter(list-item, " + type + ")", element, false, "auto", counterScope: _gcConfigured ? _gc!.ListStyleScope(element.Dom) : default) : OrdinalText(_listOrdinal, type, (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0), own)) + CounterStyles.Suffix(type, own),
             };
         }
 
