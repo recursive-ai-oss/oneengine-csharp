@@ -715,7 +715,11 @@ internal static partial class ComputedValueText
             case PropertyId.TransitionTimingFunction: return Join(v.TransitionTimingFunction, static e => e.Text);
             case PropertyId.TransitionBehavior: return Join(v.TransitionBehavior, static b => b ? "allow-discrete" : "normal");
             case PropertyId.AnimationName: return Join(v.AnimationName, static n => n is null ? "none" : StyleComputer.AnimationNameText(n));
-            case PropertyId.AnimationDuration: return Join(v.AnimationDuration, static d => double.IsNaN(d) ? "0s" : Seconds(d));
+            case PropertyId.AnimationDuration:
+                // CSS Animations 2 section 3.2: an auto duration reads 0s while the only timeline is the document's, as in Chrome.
+                return TimelineText(PropertyId.AnimationTimeline, v.Timelines ?? TimelineStyle.Initial) == "auto"
+                    ? Join(v.AnimationDuration, static d => double.IsNaN(d) ? "0s" : Seconds(d))
+                    : Join(v.AnimationDuration, static d => double.IsNaN(d) ? "auto" : Seconds(d));
             case PropertyId.AnimationDelay: return Join(v.AnimationDelay, static d => Seconds(d));
             case PropertyId.AnimationTimingFunction: return Join(v.AnimationTimingFunction, static e => e.Text);
             case PropertyId.AnimationIterationCount: return Join(v.AnimationIterationCount, static c => double.IsPositiveInfinity(c) ? "infinite" : CssText.Number(c));

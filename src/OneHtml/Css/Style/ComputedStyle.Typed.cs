@@ -832,12 +832,13 @@ public sealed partial class ComputedStyle
                 {
                     // A list of animation or transition values is written with a comma and a space between the items, whatever the author wrote, a duration
                     // or delay in the canonical unit of times, seconds (CSS Values 4 section 7.2), and a timing function in its canonical form. An `auto`
-                    // animation duration reads 0s, as in Chrome (CSS Animations 1 section 3.8).
+                    // animation duration reads 0s while the only timeline is the document's, as in Chrome (CSS Animations 2 section 3.2).
                     bool times = name is "animation-delay" or "animation-duration" or "transition-delay" or "transition-duration";
                     bool timing = name.EndsWith("-timing-function", StringComparison.Ordinal);
                     if ((times && text != "0s") || timing || text.IndexOf(',', StringComparison.Ordinal) > 0)
                     {
-                        text = string.Join(", ", SplitLayers(text).Select(item => times ? (item == "auto" ? "0s" : InSeconds(item)) : timing ? CanonicalTiming(item) : item));
+                        bool keepAuto = name == "animation-duration" && text.Contains("auto", StringComparison.Ordinal) && GetComputedValue("animation-timeline") != "auto";
+                        text = string.Join(", ", SplitLayers(text).Select(item => times ? (item == "auto" ? (keepAuto ? item : "0s") : InSeconds(item)) : timing ? CanonicalTiming(item) : item));
                     }
                 }
 
