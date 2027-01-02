@@ -176,6 +176,9 @@ internal sealed partial class Fragmenter
     // The lowest bottom edge of in-flow boxes that overflow their parent block, in strip coordinates: balanced columns hold it too.
     private double _overflowReach;
 
+    // The lowest bottom edge of a box among that overflow that asks not to be broken inside.
+    private double _overflowKeptReach;
+
     // The highest place from which the flow's last content, overflowing its box, offers breaks between its own boxes.
     private double _trailingFrom = double.PositiveInfinity;
     private Walk[] _walk = new Walk[32];
@@ -317,6 +320,7 @@ internal sealed partial class Fragmenter
         _flN = 0;
         _floatReach.Clear();
         _overflowReach = 0;
+        _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
         _spanTmpN = 0;
         _repeats.Clear();
@@ -1039,6 +1043,11 @@ internal sealed partial class Fragmenter
             if ((box.Flags & BoxTraits.OutOfFlow) != 0 || box.Values.Position == PositionKind.Relative || box.Kind == BoxKind.Marker)
             {
                 return;
+            }
+
+            if (AvoidInside(box.Values.BreakInside))
+            {
+                _overflowKeptReach = Math.Max(_overflowKeptReach, bottom);
             }
         }
         else if (kind != FragmentKind.Line)

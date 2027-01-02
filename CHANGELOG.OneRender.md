@@ -70,6 +70,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - An annotation under a ruby base holding an image or an inline block starts at the bottom of that box, also when it is aligned to the top or middle of the line, and an annotation of boxes only adds no room for text below them.
 
+- In filled columns of a set height, a box with `break-inside: avoid` that overflows a shorter block moves to the next column instead of being cut at the foot of the column.
+
 ### Fixed (repeated table headers and footers in columns)
 
 - Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.

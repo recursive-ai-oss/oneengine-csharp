@@ -1346,7 +1346,9 @@ internal sealed partial class Fragmenter
             if (kE2 > p.KEnd && (cBot > physicalEnd + Eps || kS2 > p.KEnd))
             {
                 var pv = default(AFrame);
-                if (_kind == FragmentationKind.Column && _rH >= 1 && _rH < 1e29 && physicalEnd > YeV(p.KEnd, in p) + Eps && cTop < _trailingFrom - Eps)
+                // A box that must stay whole and does not fit there goes on to the next column instead.
+                if (_kind == FragmentationKind.Column && _rH >= 1 && _rH < 1e29 && physicalEnd > YeV(p.KEnd, in p) + Eps && cTop < _trailingFrom - Eps
+                    && !(cBot > physicalEnd + Eps && cBot - cTop <= _rH + Eps && !box.IsNull && AvoidInside(box.Values.BreakInside)))
                 {
                     // Break 3 section 5.1 and Multicol 1 section 5: when a break was taken early (before a box that must not split), what
                     // overflows the parent continues in the column's own physical space, and then in the columns that follow it.
