@@ -1494,12 +1494,14 @@ public sealed partial class MutableDocument
 
         List<MutableNode> q = _ceStack[^1];
         _ceStack.RemoveAt(_ceStack.Count - 1);
+        (_ceInvoking ??= []).Add(q);
         try
         {
             CeInvoke(q);
         }
         finally
         {
+            _ceInvoking.RemoveAt(_ceInvoking.Count - 1);
             q.Clear();
             _cePool!.Push(q);
         }
@@ -1520,12 +1522,14 @@ public sealed partial class MutableDocument
             return;
         }
 
+        (_ceInvoking ??= []).Add(q);
         try
         {
             CeInvoke(q);
         }
         finally
         {
+            _ceInvoking.RemoveAt(_ceInvoking.Count - 1);
             q.Clear();
             _ceBackupFlag = false;
         }

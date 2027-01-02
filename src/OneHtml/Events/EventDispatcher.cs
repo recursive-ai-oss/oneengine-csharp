@@ -22,6 +22,18 @@ public static class EventDispatcher
     [ThreadStatic]
     private static List<DomEvent>? t_dispatching;
 
+    // Every node the dispatches under way on this thread refer to.
+    internal static void CollectHeld(ref MutableDocument.HeldRoots held)
+    {
+        if (t_dispatching is { } events)
+        {
+            foreach (DomEvent e in events)
+            {
+                e.CollectHeld(ref held);
+            }
+        }
+    }
+
     // Nodes were adopted, perhaps by a listener: the dispatches under way go on with the new handles.
     internal static void Adopted(MutableDocument from, List<(int Old, int New)> pairs, MutableDocument to)
     {

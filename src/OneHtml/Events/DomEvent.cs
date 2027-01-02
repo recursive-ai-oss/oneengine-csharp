@@ -235,6 +235,40 @@ public class DomEvent
         return false;
     }
 
+    internal void CollectHeld(ref MutableDocument.HeldRoots held)
+    {
+        static void Add(ref MutableDocument.HeldRoots held, EventTargetRef t)
+        {
+            if (t.IsNode)
+            {
+                held.Add(t.Node);
+            }
+        }
+
+        Add(ref held, Target);
+        Add(ref held, CurrentTarget);
+        Add(ref held, RelatedTarget);
+        Add(ref held, ActivationTarget);
+        Add(ref held, OriginalTarget);
+        for (int i = 0; i < _pathCount; i++)
+        {
+            ref PathItem item = ref _path[i];
+            Add(ref held, item.Invocation);
+            Add(ref held, item.ShadowAdjusted);
+            Add(ref held, item.Related);
+        }
+
+        foreach (EventTargetRef t in _touchPaths)
+        {
+            Add(ref held, t);
+        }
+
+        for (int i = 0; i < TouchTargetCount; i++)
+        {
+            Add(ref held, GetTouchTarget(i));
+        }
+    }
+
     // DOM "adopt" keeps a node's identity; here it gets a new handle, so what a dispatch holds is moved to the new one.
     internal void Adopted(Dictionary<MutableNode, MutableNode> moved)
     {
