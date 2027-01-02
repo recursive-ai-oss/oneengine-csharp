@@ -2329,7 +2329,10 @@ public sealed partial class Painter
             }
 
             pos[m] = p;
-            _stopColor[m] = s.Color;
+
+            // A color-mix() or relative color over currentcolor is computed here, so that it chooses the interpolation space below like the
+            // same color written out (CSS Color 4 section 12.1).
+            _stopColor[m] = s.Color.IsFunctionOfCurrentColor ? s.Color.Resolve(new ColorValue(cur.R, cur.G, cur.B, cur.A)) : s.Color;
             m++;
         }
 
