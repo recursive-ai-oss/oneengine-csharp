@@ -55,7 +55,7 @@ public sealed partial class LayoutQueries
 
         DisplayList list = _occlusionList ??= new DisplayList();
         // Frames are not painted into the list, since their items could not be told from the page's own; the hit test below finds them.
-        (_occlusionPainter ??= new Painter()).Paint(_fragments, list, new PaintOptions(_html.Options.ViewportWidth, _html.Options.ViewportHeight) { Scroll = _scroll, Images = _html.Options.Images, Fonts = _html.Options.Fonts, DevicePixelRatio = _html.Options.DevicePixelRatio, Form = _html.Form, FormTheme = _html.Options.FormTheme }, cancellationToken);
+        (_occlusionPainter ??= new Painter { UnvisitedOnly = true }).Paint(_fragments, list, new PaintOptions(_html.Options.ViewportWidth, _html.Options.ViewportHeight) { Scroll = _scroll, Images = _html.Options.Images, Fonts = _html.Options.Fonts, DevicePixelRatio = _html.Options.DevicePixelRatio, Form = _html.Form, FormTheme = _html.Options.FormTheme }, cancellationToken);
         bool own = false, covered = false, pierced = false;
         for (int i = 0; i < list.Count; i++)
         {

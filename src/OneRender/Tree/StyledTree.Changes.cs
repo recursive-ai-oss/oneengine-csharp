@@ -405,6 +405,7 @@ public sealed partial class StyledTree
         }
 
         MarkSvgStyles(table);
+        MarkVisitedStyles(table);
     }
 
     private void FreeSlot(int n)

@@ -56,9 +56,15 @@ public class GapDecorationValueTests
                 + "<a href='x'><div id=a style='text-decoration:none'>x</div></a></body></html>",
             new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
         p.SetVisitedLinks(_ => true);
-        ref readonly ComputedValues v = ref p.Page.Styled.FindBySource(Ix.Id(p, "a").Index).Values;
-        Assert.Equal(ColorOf(p, "yellow"), v.ColumnRules.Colors.First);
-        Assert.Equal(ColorOf(p, "blue"), v.ColumnRules.Colors.Get(1, 2));
+        // The style queries read stays unvisited; the visited rule colors are what the box paints with.
+        var styled = p.Page.Styled.FindBySource(Ix.Id(p, "a").Index);
+        Assert.Equal(ColorOf(p, "red"), styled.Values.ColumnRules.Colors.First);
+        using (p.Page.Boxes.BeginVisitedPaint())
+        {
+            ref readonly ComputedValues v = ref p.Page.Boxes.PrincipalBox(styled).Values;
+            Assert.Equal(ColorOf(p, "yellow"), v.ColumnRules.Colors.First);
+            Assert.Equal(ColorOf(p, "blue"), v.ColumnRules.Colors.Get(1, 2));
+        }
     }
 
     private static ColorValue ColorOf(InteractivePage p, string name)

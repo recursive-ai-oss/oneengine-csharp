@@ -729,7 +729,6 @@ internal sealed partial class AnimationController
         ComponentValueList fontSize = CssTree.ParseComponentValueList(CssText.Px(e.Base.FontSize)).Values;
         ComponentValueList lineHeight = CssTree.ParseComponentValueList(e.Base.LineHeight.ToCss()).Values;
         ComputedStyle? cascade = CascadeStyleOf(tree, node);
-        ComputedStyle? visited = VisitedCascadeOf(tree, node);
         var source = new KeyframeSource();
         int count = frames.Length;
         int pc = Properties.Count;
@@ -792,7 +791,7 @@ internal sealed partial class AnimationController
         for (int p = 0; p < pc; p++)
         {
             var id = (PropertyId)p;
-            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || (cascade is not null && IsImportantWinner(cascade, visited, id)) || (marker && !MarkerTakes(id));
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || (cascade is not null && IsImportantWinner(cascade, id)) || (marker && !MarkerTakes(id));
         }
 
         if (plan.Ranged)
@@ -801,7 +800,7 @@ internal sealed partial class AnimationController
         }
 
         BuildTracks(inst, plan);
-        NoteImportance(inst, plan, cascade, visited);
+        NoteImportance(inst, plan, cascade);
         inst.Ranged = plan.Ranged ? plan : null;
         List<CustomFrame>? custom = null;
         for (int b = 0; b < count; b++)
