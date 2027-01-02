@@ -3985,7 +3985,7 @@ internal sealed partial class StyleEngine
         bool any = inherited.Tainted is not null;
         foreach (StyleValue w in winners.Values)
         {
-            any |= w.NeedsAttrs;
+            any |= w.NeedsAttrs || w.Tainted;
         }
 
         return !any ? null : inherited.Tainted is null ? [] : new HashSet<string>(inherited.Tainted, StringComparer.Ordinal);
@@ -4005,18 +4005,18 @@ internal sealed partial class StyleEngine
         bool shared = cyclic is null && parent is not null && _custom.Capacity != 0 && (names.Length != 0 || registry is { NonInheriting.Length: > 0 });
         for (int i = 0; shared && i < values.Length; i++)
         {
-            shared = !values[i].NeedsAttrs;
+            shared = !values[i].NeedsAttrs && !values[i].Tainted;
         }
 
         if (!shared)
         {
-            return registry is null ? BuildCustom(parent, names, values) : BuildCustomRegistered(registry, parent, names, values, ids, vals, cyclic, out used);
+            return Noted(registry is null ? BuildCustom(parent, names, values) : BuildCustomRegistered(registry, parent, names, values, ids, vals, cyclic, out used));
         }
 
         var key = new CustomKey(parent!.Custom, names, values, valuesHash);
         if (_custom.TryGet(key, out (CustomProps Result, LengthContext? Context) known) && (known.Context is null || known.Context == RegisteredContext(parent, ids, vals)))
         {
-            return known.Result;
+            return Noted(known.Result);
         }
 
         int reads = EnvironmentVariables.Reads;
@@ -4026,7 +4026,17 @@ internal sealed partial class StyleEngine
             _custom.Set(key, (built, used));
         }
 
-        return built;
+        return Noted(built);
+    }
+
+    private CustomProps Noted(CustomProps props)
+    {
+        if (props.Tainted is { Count: > 0 })
+        {
+            Basis.MadeTaint = true;
+        }
+
+        return props;
     }
 
     // What a registered property's value is computed against on this element.
@@ -4355,6 +4365,9 @@ internal enum StructureNeeds : byte
 /// <summary>The media and registration state computed values are read against. It holds no document, rules or caches.</summary>
 internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? registry, StyleContext context, byte pageSchemes)
 {
+    // Set once any element computed with these has a custom property holding attr() text, and never cleared.
+    public bool MadeTaint { get; set; }
+
     /// <summary>The page's supported color schemes (<see cref="PageColorScheme"/>).</summary>
     public byte PageSchemes { get; } = pageSchemes;
 

@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (`reading-order` math)
 
 - The computed value of `reading-order` rounds a math function to an integer.
+### Fixed (attr() text in keyframes)
+
+- A keyframe value for a standard property that puts `attr()` text into a URL is invalid, as the same declaration in a rule is (CSS Values 5 section 8.7.2).
 
 ### Fixed (unmatched brackets in custom properties)
 
