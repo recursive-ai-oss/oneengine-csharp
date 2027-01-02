@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (animations on ::marker)
+
+- Animations of a property that does not apply to `::marker`, such as `opacity`, have no effect there.
+
 ### Fixed (counter styles in shadow trees)
 
 - `@counter-style` rules in a shadow tree apply to the lists and counters of that tree. Names are tree-scoped: a tree sees its own rules, then those around it, and a rule's `fallback` and `extends` are looked up in the tree it is in.

@@ -465,10 +465,11 @@ internal sealed partial class AnimationController
             plan.Known[b] = plan.Offsets[b];
         }
 
+        bool marker = tree.KindOf(node) == (byte)StyledNodeKind.Marker;
         for (int p = 0; p < Properties.Count; p++)
         {
             var id = (PropertyId)p;
-            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, visited, id);
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, visited, id) || (marker && !MarkerTakes(id));
         }
 
         if (plan.Ranged)
@@ -488,6 +489,15 @@ internal sealed partial class AnimationController
     // CSS Cascade 4 §6.4.1: important declarations of the author, user and user-agent origins beat animations, so an animation does
     // not drive a property whose winning declaration is !important.
     // A visited link also paints the colors of its :visited rules (Selectors 4 §8.3), so an important one there holds the color too.
+    // CSS Pseudo-Elements 4 section 4.1: only some properties apply to ::marker, and an animation of another does nothing there.
+    private static bool MarkerTakes(PropertyId id)
+    {
+        string name = Properties.NameOf(id);
+        return name is "color" or "content" or "direction" or "unicode-bidi" or "line-height" or "letter-spacing" or "word-spacing" or "tab-size" or "hyphens"
+            or "line-break" or "word-break" or "overflow-wrap" or "quotes"
+            || name.StartsWith("font", StringComparison.Ordinal) || name.StartsWith("text-", StringComparison.Ordinal) || name.StartsWith("white-space", StringComparison.Ordinal);
+    }
+
     private static bool IsImportantWinner(ComputedStyle cascade, ComputedStyle? visited, PropertyId id) =>
         cascade.GetSource(Properties.NameOf(id)) is { IsImportant: true }
         || (visited is not null && PaintsFromVisited(id) && visited.GetSource(Properties.NameOf(id)) is { IsImportant: true });
