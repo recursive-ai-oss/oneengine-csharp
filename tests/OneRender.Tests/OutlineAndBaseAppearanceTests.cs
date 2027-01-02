@@ -32,6 +32,20 @@ public class OutlineAndBaseAppearanceTests
         Assert.Equal((0, 128, 0), At(px, 52, 52));
     }
 
+    // CSS Values 4, "snap a length as a line width": whole device pixels, at least one, with the sign kept.
+    [Theory]
+    [InlineData("2.5px", "2px")]
+    [InlineData("-2.5px", "-2px")]
+    [InlineData("0.5px", "1px")]
+    [InlineData("-0.5px", "-1px")]
+    [InlineData("0px", "0px")]
+    public void AnOutlineOffsetIsSnappedLikeALineWidth(string written, string computed)
+    {
+        InteractivePage p = Ix.Page($"<div id=a style='outline:1px solid;outline-offset:{written}'></div><style>@keyframes k{{from,to{{outline-offset:{written}}}}}</style><div id=b style='animation:k 10s'></div>", 100, 60);
+        Assert.Equal(computed, p.GetResolvedValue(Ix.Id(p, "a"), "outline-offset"));
+        Assert.Equal(computed, p.GetResolvedValue(Ix.Id(p, "b"), "outline-offset"));
+    }
+
     [Fact]
     public void InsetIsAComputedOutlineOffsetOfTheBuilderFrontEnd()
     {

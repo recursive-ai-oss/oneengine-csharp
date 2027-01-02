@@ -52,6 +52,18 @@ public class CounterMutationTests
         AssertSameAsFresh(p, md, "move back");
     }
 
+    // A fieldset counts nothing by itself, whether the page keeps counters or numbers its lists without them.
+    [Fact]
+    public void AListItemFieldsetCountsNothingOnceTheCountersAreGone()
+    {
+        (InteractivePage p, MutableDocument md) = Load(
+            ".f{display:list-item}",
+            "<ol><li></li><li id=a style='counter-increment:list-item 3'></li><fieldset id=b class=f style='counter-set:list-item 42'></fieldset><li></li></ol>");
+        Find(md, "a").SetAttribute("style", "");
+        Find(md, "b").SetAttribute("style", "");
+        AssertSameAsFresh(p, md, "counters removed");
+    }
+
     private const string Items = "<div id=list><p>a</p><p>b</p><p>c</p><p id=d>d</p></div><div id=other><p>x</p></div><p id=total></p>";
 
     [Theory]

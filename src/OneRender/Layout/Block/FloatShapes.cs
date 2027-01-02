@@ -94,8 +94,9 @@ internal sealed class FloatShape
             hi = Math.Floor(hi + 0.5);
         }
 
-        lo = Math.Max(lo, 0);
-        hi = Math.Min(hi, Width);
+        // Sixteenths of a pixel: what curves and their chords differ by does not move the text beside them.
+        lo = Math.Max(Math.Floor((lo * 16) + 0.5) / 16, 0);
+        hi = Math.Min(Math.Floor((hi * 16) + 0.5) / 16, Width);
         return lo <= hi;
     }
 

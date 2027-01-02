@@ -40,7 +40,8 @@ public sealed partial class HtmlFrontEnd
             int border = FrameBorderWidth(element);
             v.ColumnGap = v.RowGap = new Length(LengthKind.Px, border);
             v.OverflowX = v.OverflowY = OverflowKind.Hidden;
-            if (border > 0)
+            // The colour is that of the borders between frames, so a frameset that has none is not painted at all (observed in Chrome 156).
+            if (border > 0 && HoldsFrames(element))
             {
                 v.BackgroundColor = FrameBorderColor(element);
             }
@@ -67,6 +68,20 @@ public sealed partial class HtmlFrontEnd
         }
 
         _tree.ReplaceStyle(idx, _tree.Styles.Derive(_tree.StyleOf(idx), in v));
+    }
+
+    private static bool HoldsFrames(LayoutNode frameset)
+    {
+        int walked = 0;
+        for (LayoutNode c = frameset.FirstChild; !c.IsNull && walked < MaxFrameChildren; c = c.NextSibling, walked++)
+        {
+            if (c.LocalName is "frame" or "frameset")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The frame and frameset children that get a rectangle, found once for each frameset: counting the siblings before every child would

@@ -85,6 +85,13 @@ public class FramesetTests
     }
 
     [Fact]
+    public void AFramesetWithoutFramesPaintsNothing()
+    {
+        var image = HtmlRender.ToImage("<!DOCTYPE html><frameset style='overflow:scroll'></frameset>", new HtmlRenderOptions { Width = 40, Height = 40 });
+        Assert.Equal(HtmlRender.ToImage("<!DOCTYPE html>", new HtmlRenderOptions { Width = 40, Height = 40 }).Pixels, image.Pixels);
+    }
+
+    [Fact]
     public void HugeListsAndManyChildrenStayBounded()
     {
         string cols = string.Concat(System.Linq.Enumerable.Repeat("1*,", 200000));
