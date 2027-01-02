@@ -857,7 +857,7 @@ public sealed partial class HtmlFrontEnd
             changed = true;
         }
 
-        ReadOnlySpan<char> src = AttributeSpan(element, "src");
+        ReadOnlySpan<char> src = ImageSourceOf(element, ReplacedKind.Image);
         bool shows = v.ContentImage.Kind != ImageSourceKind.None
             || (!src.IsEmpty && _tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _));
         if (!shows && !v.Display.IsNone)
