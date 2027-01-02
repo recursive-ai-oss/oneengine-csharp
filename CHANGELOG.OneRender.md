@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (container conditions on resize)
+
+- Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).

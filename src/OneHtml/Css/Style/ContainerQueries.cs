@@ -133,14 +133,18 @@ internal sealed class ContainerCondition
 /// <summary>What a style computation needs to answer container queries: the caller's sizes and the styles of ancestors, which are computed before their descendants.</summary>
 internal sealed class ContainerEnv
 {
-    public ContainerEnv(Document document, ContainerSizes sizes, Func<int, ComputedStyle?> styleOf)
+    public ContainerEnv(Document document, ContainerSizes sizes, Func<int, ComputedStyle?> styleOf, MediaFeatures media)
     {
+        Media = media;
         Document = document;
         Sizes = sizes;
         StyleOf = styleOf;
     }
 
     public Document Document { get; }
+
+    // The viewport of this pass. A style kept from before a resize still holds the old one.
+    public MediaFeatures Media { get; }
 
     public ContainerSizes Sizes { get; }
 
@@ -1258,7 +1262,7 @@ internal static class ContainerEvaluator
         }
 
         TokenRange r = TokenRange.Parse(text);
-        LengthContext lc = style.LengthContextFor(style.FontSizePx);
+        LengthContext lc = style.LengthContextFor(style.FontSizePx) with { ViewportWidth = env.Media.Width, ViewportHeight = env.Media.Height };
         // Container units in a condition are those of the query container itself (CSS Conditional 5 §7): its ancestors answer them.
         if (StyleEngine.ContainerBoxAbove(env.ParentElement(container), env) is { } box)
         {
