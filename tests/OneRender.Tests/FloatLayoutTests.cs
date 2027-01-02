@@ -75,6 +75,34 @@ public class FloatLayoutTests
     private static string Fl(string id, string side, double w, double h, string extra = "") =>
         "<div id=" + id + " style='float:" + side + ";width:" + w + "px;height:" + h + "px;" + extra + "'></div>";
 
+    [Theory]
+    [InlineData(-20, 0)]
+    [InlineData(-30, 40)]
+    public void AContextRootWhoseNegativeMarginsExceedTheRoomBesideAFloatGoesBelowIt(int margin, int top)
+    {
+        // 25px are free beside the float. An auto width is at least what the negative margins add (CSS2 §10.3.3).
+        Lay l = Run(
+            "<div style='width:50px'>" + Fl("f", "right", 25, 40) + "<div id=b style='display:flow-root;height:10px;margin-left:" + margin + "px'></div></div>");
+        Assert.Equal(top, l["b"].Y, 3);
+    }
+
+    [Theory]
+    [InlineData("block")]
+    [InlineData("flow")]
+    [InlineData("table")]
+    [InlineData("table-row")]
+    [InlineData("ruby-base")]
+    [InlineData("run-in")]
+    public void AButtonIsABlockLevelFlowRootWhateverFlowOrTableDisplayItHas(string display)
+    {
+        // HTML rendering, the button element: beside the float rather than under it, and as wide as its content.
+        Lay l = Run(Fl("f", "left", 100, 100) + "<button id=b style='display:" + display + ";border:0;padding:0'><div style='float:left;width:50px;height:30px'></div></button>");
+        Assert.Equal(100, l["b"].X, 3);
+        Assert.Equal(0, l["b"].Y, 3);
+        Assert.Equal(50, l["b"].Width, 3);
+        Assert.Equal(30, l["b"].Height, 3);
+    }
+
     // ---- CSS2 §9.5.1: the placement rules ----
 
     [Fact]

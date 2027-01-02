@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (buttons with other display values)
+
+- A button that is not a flex or grid container is a flow root also with `display: block`, `flow`, `run-in` or a ruby or table value, so it sits beside floats and keeps its content's floats and margins inside.
+
+### Fixed (negative margins beside a float)
+
+- A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
+
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
