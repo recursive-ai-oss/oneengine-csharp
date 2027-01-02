@@ -496,13 +496,15 @@ internal sealed partial class AnimationController : IStyleHolder
         SortEvents();
     }
 
-    // Whether the element or something under it has a CSS animation, or a transition or animation running: an element built again where
-    // it stands would not have them.
+    // Whether the element or something under it has a CSS animation, or a transition or animation running, or a pseudo-element that may
+    // start a transition: an element built again where it stands would not have them, and a pseudo-element built again has no style to
+    // start one from.
     internal bool MovesUnder(StyledTree tree, int node)
     {
         for (int i = node; i >= 0;)
         {
             if (IsAnimatable(tree.KindOf(i)) && (tree.Styles[tree.StyleOf(i)].HasAnimations
+                || ((StyledNodeKind)tree.KindOf(i) is StyledNodeKind.Before or StyledNodeKind.After && HasTransitionsConfigured(in tree.Styles[tree.StyleOf(i)]))
                 || (_effects.TryGetValue(KeyOf(tree, i), out ElementEffects? e) && (e.Transitions.Count > 0 || e.Animations.Count > 0))))
             {
                 return true;
