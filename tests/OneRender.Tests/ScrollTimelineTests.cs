@@ -697,6 +697,17 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal("150px", Width(page, "u"));
     }
 
+    // A foreignObject is a subject by its own rectangle, turned as the svg turns it.
+    [Fact]
+    public void AForeignObjectIsTheSubjectOfAViewTimeline()
+    {
+        using var page = Page("@keyframes w{from{stroke-width:1px}to{stroke-width:3px}}#t{animation:w linear both;animation-timeline:view()}svg{display:block}",
+            "<div id=s><div style='height:200px'></div><svg width=100 height=100><foreignObject id=t x=50 width=100 height=5 transform='rotate(90,50,0)'><div></div></foreignObject></svg><div style='height:400px'></div></div>");
+        Scroll(page, 200);
+        PageTimeline timeline = page.GetAnimations()[0].Timeline!;
+        Assert.Equal(50, timeline.CurrentTime, 3);
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();
