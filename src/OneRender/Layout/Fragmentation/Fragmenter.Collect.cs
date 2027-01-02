@@ -84,6 +84,9 @@ internal sealed partial class Fragmenter
         /// <summary>The candidate added for the start of the current flex line, or -1.</summary>
         public int LineCand;
 
+        /// <summary>The forced breaks asked for after the items of the current flex line or grid row.</summary>
+        public BreakBits LineAfter;
+
         /// <summary>When the children are walked in block order instead of tree order (reversed flex containers): the next and the end position in the order pool.</summary>
         public int OrderPos;
         public int OrderEnd;
@@ -1383,6 +1386,9 @@ internal sealed partial class Fragmenter
 
         // Break 3 section 3: a break between siblings is a break inside the parent, so a sibling that starts below the parent's own bottom edge
         // (overflow of a box shorter than its children) offers none; the parent is cut before it or not at all.
+        BreakBits lineAfter = _walk[wi].LineAfter;
+        BreakBits itemAfter = _walk[wi].Overlapping ? ChainBits(c, false, out _) & ForcedMask : BreakBits.None;
+        _walk[wi].LineAfter |= itemAfter;
         if (_walk[wi].PrevFrag >= 0 && !overflowing)
         {
             if (!_walk[wi].Overlapping || cTop >= _walk[wi].PrevBottom - Eps)
@@ -1422,6 +1428,16 @@ internal sealed partial class Fragmenter
                     _c[_cn - 1].Ys = Math.Min(_c[_cn - 1].Ys, gapTop);
                 }
 
+                if (lineAfter != BreakBits.None && _cn > before)
+                {
+                    // Flexbox section 10 and Break 3 section 3.1: a break-after on any item of a line is a break after the line.
+                    ref BreakCandidate after = ref _c[_cn - 1];
+                    after.Bits |= lineAfter;
+                    after.Forced = true;
+                    after.Level = 0;
+                }
+
+                _walk[wi].LineAfter = itemAfter;
                 _walk[wi].LineCand = _cn - 1;
             }
             else if (_walk[wi].LineCand >= 0)

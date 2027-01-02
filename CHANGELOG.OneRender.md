@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (forced breaks after flex and grid items)
+
+- A `break-after` on any item of a flex line or grid row, not only the last, breaks after the line (CSS Flexible Box Layout 1 section 10).
+
 ### Fixed (floats in columns)
 
 - A `break-inside: avoid` float taller than a column starts the next column and carries on through the ones after it instead of overflowing one (CSS Fragmentation 3 section 4.4).
