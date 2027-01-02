@@ -19,7 +19,7 @@ public sealed record XmlParseError(string Message, int Line, int Column, int Off
 // Nothing recurses on the input: open elements, entity replacement text and the namespace scope are explicit stacks, and every size is
 // bounded by MutableDocumentOptions before the work it guards. A well-formedness error is a private exception caught by the caller, which
 // builds the error document.
-internal sealed class XmlParser
+internal sealed class XmlParser : MutableDocument.IAdoptionListener
 {
     private sealed class Failure(string message, int offset) : Exception(message)
     {
@@ -149,7 +149,73 @@ internal sealed class XmlParser
     }
 
     /// <summary>A parser of <paramref name="text"/> into the empty XML document <paramref name="document"/> that <see cref="Step"/> runs.</summary>
-    internal static XmlParser ForSteps(MutableDocument document, string text) => new(document, Normalize(text), default, false) { _stopAtScripts = true };
+    internal static XmlParser ForSteps(MutableDocument document, string text)
+    {
+        var parser = new XmlParser(document, Normalize(text), default, false) { _stopAtScripts = true };
+        document.ParserAttach(parser);
+        return parser;
+    }
+
+    // The documents, other than the parser's, that open elements have been adopted into.
+    private List<MutableDocument>? _away;
+
+    /// <summary>Commits what was read into the documents that open elements were adopted into.</summary>
+    internal void CommitAdopted()
+    {
+        foreach (MutableDocument document in _away ?? [])
+        {
+            document.Commit();
+        }
+    }
+
+    // A script adopted nodes the parser holds: it goes on into the copies (HTML 13.2.6 holds elements, not places).
+    public bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs)
+    {
+        Dictionary<int, int>? made = null;
+        bool known = false;
+        for (int i = 0; i < _open.Count; i++)
+        {
+            Open open = _open[i];
+            bool node = ReferenceEquals(open.Node.Document, from), target = ReferenceEquals(open.Target.Document, from);
+            if (!node && !target)
+            {
+                continue;
+            }
+
+            if (made is null)
+            {
+                made = new Dictionary<int, int>(pairs.Count);
+                foreach ((int old, int copy) in pairs)
+                {
+                    made[old] = copy;
+                }
+            }
+
+            if (node && made.TryGetValue(open.Node.Slot, out int n))
+            {
+                open.Node = to.Make(n);
+                known = true;
+            }
+
+            if (target && made.TryGetValue(open.Target.Slot, out int t))
+            {
+                open.Target = to.Make(t);
+                known = true;
+            }
+
+            _open[i] = open;
+        }
+
+        if (known && !ReferenceEquals(to, _d) && !(_away ??= []).Contains(to))
+        {
+            _away.Add(to);
+        }
+
+        return known;
+    }
+
+    // The node document of what is being read into, which makes the nodes that go there (HTML 13.2.6.1).
+    private MutableDocument Into => Parent.Document!;
 
     /// <summary>Reads on to the end of the next script element, which is returned, or to the end of the document (the null node).</summary>
     internal XmlParseError? Step(out MutableNode script)
@@ -624,7 +690,7 @@ internal sealed class XmlParser
 
         CheckChars(_t.AsSpan(start, idx - start), start);
         FlushText();
-        parent.AppendChild(_d.CreateComment(_t.Substring(start, idx - start)));
+        parent.AppendChild(parent.Document!.CreateComment(_t.Substring(start, idx - start)));
         _p = idx + 3;
     }
 
@@ -668,7 +734,7 @@ internal sealed class XmlParser
         }
 
         FlushText();
-        parent.AppendChild(_d.CreateProcessingInstruction(target, data));
+        parent.AppendChild(parent.Document!.CreateProcessingInstruction(target, data));
     }
 
     // XML 1.0 2.8: doctypedecl. The internal subset is read for its general entities; element, attribute-list and notation declarations are
@@ -1219,7 +1285,7 @@ internal sealed class XmlParser
 
         _attrNames.Clear();
         FlushText();
-        MutableDocument document = _d;
+        MutableDocument document = Into;
         MutableNode el;
         if (!_fragment && uri == XmlNames.Html && document.ParserHasRegistry && (isValue is not null || MutableDocument.IsValidCustomName(local)))
         {
@@ -1232,6 +1298,7 @@ internal sealed class XmlParser
             document.CeXmlElementCreated(el, Parent);
         }
 
+        // A constructor may have adopted the parent: the element goes into the node as it now is.
         el = Parent.AppendChild(el);
         if (empty)
         {
@@ -1477,7 +1544,7 @@ internal sealed class XmlParser
 
         string s = _text.ToString();
         _text.Clear();
-        Parent.AppendChild(_d.CreateTextNode(s));
+        Parent.AppendChild(Into.CreateTextNode(s));
     }
 
     private void AppendText(ReadOnlySpan<char> s)
@@ -1613,7 +1680,7 @@ internal sealed class XmlParser
 
         CheckChars(_t.AsSpan(start, end - start), start);
         FlushText();
-        MutableNode n = _d.CreateCDataSection(_t.Substring(start, end - start));
+        MutableNode n = Into.ParserCData(_t.Substring(start, end - start));
         Parent.AppendChild(n);
         _p = end + 3;
     }

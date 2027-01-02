@@ -61,6 +61,22 @@ public class XmlDocumentTests
     }
 
     [Fact]
+    public void TheStepParserGoesOnIntoARootThatAScriptAdopted()
+    {
+        var parser = new XmlDocumentParser(
+            "<html xmlns='http://www.w3.org/1999/xhtml'><body><script/><div id='a'>PASS<!--c--><![CDATA[d]]><?p q?></div></body></html>",
+            "application/xhtml+xml");
+        Assert.True(parser.ParseToNextScript(out _));
+        MutableDocument other = MutableDocument.CreateHtmlDocument(null);
+        MutableNode root = other.Root.LastChild.AppendChild(parser.Document.DocumentElement);
+        Assert.False(parser.ParseToNextScript(out _));
+        Assert.Null(parser.Error);
+        Assert.Equal("PASSd", other.GetElementById("a").TextContent);
+        Assert.Same(other, root.Document);
+        Assert.True(parser.Document.DocumentElement.IsNull);
+    }
+
+    [Fact]
     public void TheStepParserReportsWhereItStopped()
     {
         var parser = new XmlDocumentParser("<a><script/></b>");

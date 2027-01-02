@@ -47,6 +47,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (rollback cycles)
 
 - `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
+### Fixed (XML parser after adoption)
+
+- The step-wise XML parser goes on into elements that a script adopted into another document while they were open.
+
 ### Fixed (custom elements from the XML parser)
 
 - The step-wise XML parser creates HTML custom elements and elements with `is` by "create an element for a token", so customized built-ins upgrade.

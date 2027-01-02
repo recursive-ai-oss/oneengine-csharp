@@ -27,15 +27,21 @@ public sealed partial class MutableDocument
     /// <summary>The document's compatibility mode (what <c>document.compatMode</c> reports): set by the parser from the doctype (or its absence), and by <c>DocumentInput.Open</c> to no-quirks. A document made from a parsed <see cref="Document"/> starts with that document's mode.</summary>
     public QuirksMode Mode => _mode;
 
-    // The parsers that hold handles to nodes of this document, told when one is adopted away. Weak: a dropped parser is not kept alive.
-    private List<WeakReference<TreeBuilder>>? _parsers;
+    // A parser that holds handles to nodes. True when one of the adopted nodes was among them.
+    internal interface IAdoptionListener
+    {
+        bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs);
+    }
 
-    internal void ParserAttach(TreeBuilder parser)
+    // The parsers that hold handles to nodes of this document, told when one is adopted away. Weak: a dropped parser is not kept alive.
+    private List<WeakReference<IAdoptionListener>>? _parsers;
+
+    internal void ParserAttach(IAdoptionListener parser)
     {
         _parsers ??= [];
         for (int i = _parsers.Count - 1; i >= 0; i--)
         {
-            if (!_parsers[i].TryGetTarget(out TreeBuilder? held))
+            if (!_parsers[i].TryGetTarget(out IAdoptionListener? held))
             {
                 _parsers.RemoveAt(i);
             }
@@ -45,7 +51,7 @@ public sealed partial class MutableDocument
             }
         }
 
-        _parsers.Add(new WeakReference<TreeBuilder>(parser));
+        _parsers.Add(new WeakReference<IAdoptionListener>(parser));
     }
 
     // Called while src still has the originals.
@@ -56,9 +62,9 @@ public sealed partial class MutableDocument
             return;
         }
 
-        foreach (WeakReference<TreeBuilder> held in parsers)
+        foreach (WeakReference<IAdoptionListener> held in parsers)
         {
-            if (held.TryGetTarget(out TreeBuilder? parser) && parser.NodesAdopted(src, this, pairs))
+            if (held.TryGetTarget(out IAdoptionListener? parser) && parser.NodesAdopted(src, this, pairs))
             {
                 ParserAttach(parser);
             }

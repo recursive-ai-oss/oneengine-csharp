@@ -76,6 +76,7 @@ public sealed class XmlDocumentParser
         }
 
         Document.Commit();
+        _parser.CommitAdopted();
         return !script.IsNull;
     }
 }

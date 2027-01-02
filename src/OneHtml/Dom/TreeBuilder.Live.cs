@@ -25,7 +25,7 @@ internal enum LiveStatus
 // original, and tells the parsers that know the node (NodesAdopted). The parser goes on into the copy (HTML 13.2.6
 // holds elements, not places), and makes what goes into it in that node's document (13.2.6.1, "create an element for a
 // token"). So every operation on a node is asked of DocOf(its mirror), which is the parser's own document nearly always.
-internal sealed partial class TreeBuilder
+internal sealed partial class TreeBuilder : MutableDocument.IAdoptionListener
 {
     private readonly MutableDocument? _doc;
     private ulong[] _liveKeys = [];
@@ -127,7 +127,7 @@ internal sealed partial class TreeBuilder
     /// <paramref name="from"/> is about to free the nodes it gave to <paramref name="to"/>: the parser's handles follow them. True when the
     /// parser knew one of them.
     /// </summary>
-    internal bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs)
+    public bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs)
     {
         bool known = false;
         foreach ((int old, int made) in pairs)
