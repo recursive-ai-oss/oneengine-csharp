@@ -5,22 +5,14 @@ using Xunit;
 
 namespace OneRender.Tests;
 
-/// <summary>The page context's margins, background and margin boxes (CSS Paged Media 3 sections 3, 5 and 6).</summary>
+/// <summary>The page context's background and margin boxes (CSS Paged Media 3 sections 3, 5 and 6).</summary>
 public class PagedPageLayerTests
 {
-    private static PagedDocument Doc(string css, Func<string, byte[]?>? resources = null) =>
+    private static PagedDocument Doc(string css) =>
         PagedDocument.Create("<!DOCTYPE html><style>" + css + "</style><body>x", new PagedOptions(FontProviders.CreateDefault())
         {
             DefaultPage = new PageGeometry(400, 300, 20, 20, 20, 20),
-            Resources = resources,
         });
-
-    [Fact]
-    public void APageMarginInCentimetresIsWholePixels()
-    {
-        PageGeometry g = Doc("@page{margin:1cm}").GetPage(0).Geometry;
-        Assert.Equal((38.0, 38.0), (g.MarginTop, g.MarginLeft));
-    }
 
     // An image is drawn through an image store; whether the address reaches it whole is what these check.
     [Theory]

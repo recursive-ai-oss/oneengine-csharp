@@ -371,7 +371,7 @@ internal sealed partial class Fragmenter
                 // Multicol 1 section 7: balancing spreads all the content over the columns, what overflows a box of a set height included
                 // (it is fragmented too, CSS Break 3 section 5.1), so the flow to be cut ends where that overflow does, whether the columns
                 // have a height to fill or are as tall as that flow.
-                if (last && !wrap && !inp.Nested)
+                if (last && !wrap && !inp.Nested && (inp.Balance || double.IsNaN(inp.Height) || double.IsInfinity(inp.Height)))
                 {
                     ce = Math.Max(ce, _overflowReach);
                 }

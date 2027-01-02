@@ -170,7 +170,9 @@ internal sealed partial class Fragmenter
             double d = bd - ps;
             if (Math.Abs(d) > Eps)
             {
+                _gapCutsOverflow = true;
                 cs += OpenGap(node, default, ye + cs, ys + cs, d);
+                _gapCutsOverflow = false;
             }
         }
 

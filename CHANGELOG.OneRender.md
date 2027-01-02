@@ -4,9 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-### Fixed (page margins and page-margin boxes)
+### Fixed (page backgrounds and page-margin boxes)
 
-- `@page` margins are whole CSS px (a 1cm margin is 38px), so print output lines up with boxes placed inside the page.
 - A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
 - An image in a margin box's `content` is drawn.
 - A centre margin box with no neighbours takes the whole side.
@@ -16,7 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An auto-height multi-column container inside one that balances its columns balances its own, also with `column-fill: auto`.
 - A float with a percentage width takes that width from its line, so one that does not fit beside the content goes below it.
 - A size-contained float after lines only can move to the next column whole, margins included.
-- Content overflowing a box of a set height keeps its unbreakable boxes whole in columns, inside absolutely positioned boxes too.
+- Inside an absolutely positioned box, content that overflows a box of a set height keeps its unbreakable boxes whole in columns.
 
 ### Fixed (repeated table headers and footers in columns)
 

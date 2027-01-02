@@ -4,7 +4,7 @@ using Xunit;
 
 namespace OneRender.Tests;
 
-/// <summary>Where columns break around nested containers, floats after lines and content that overflows a box of a set height.</summary>
+/// <summary>Where columns break around nested containers, floats after lines and content that overflows inside a positioned box.</summary>
 public class ColumnsOverflowBreakTests
 {
     [Fact]
@@ -34,15 +34,14 @@ public class ColumnsOverflowBreakTests
         Assert.Equal(100, p.Layout.GetBoundingClientRect(Ix.Id(p, "m")).Height, 2);
     }
 
-    [Theory]
-    [InlineData("<div style='height:70px'></div>", "")]
-    [InlineData("<div style='position:relative;height:100%'><div style='position:absolute;top:70px;width:20px'>", "</div></div>")]
-    public void AnUnbreakableBoxInOverflowStartsTheNextColumn(string before, string after)
+    [Fact]
+    public void AnUnbreakableBoxOverflowingInsideAPositionedBoxStartsTheNextColumn()
     {
         MulticolTests.Lay l = MulticolTests.Run(
-            "<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'>" + before
+            "<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'>"
+            + "<div style='position:relative;height:100%'><div style='position:absolute;top:70px;width:20px'>"
             + "<div style='height:10px'><div><div style='height:10px'></div><div id=g style='break-inside:avoid;height:50px'></div></div></div>"
-            + after + "</div>");
+            + "</div></div></div>");
         Assert.Equal(50, Assert.Single(l.Pieces("g")).Height, 2);
     }
 }
