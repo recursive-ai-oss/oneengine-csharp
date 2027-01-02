@@ -792,9 +792,21 @@ internal sealed partial class StyleComputer
         return true;
     }
 
-    private static bool CursorNumber(ComponentValue part, out double value)
+    // A hotspot coordinate is a <number> (CSS UI 4 section 6.1), which may be a math function.
+    private bool CursorNumber(ComponentValue part, out double value)
     {
         value = 0;
+        if (part.Kind == ComponentValueKind.Function)
+        {
+            if (!TryLengthPart(part, LengthAllow.Number, out Length math) || math.Kind != LengthKind.Number)
+            {
+                return false;
+            }
+
+            value = math.Value;
+            return double.IsFinite(value);
+        }
+
         if (part.Kind != ComponentValueKind.Token || part.Token.Kind != CssTokenKind.Number)
         {
             return false;

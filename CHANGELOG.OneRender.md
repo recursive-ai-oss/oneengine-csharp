@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (math in cursor hotspots)
+
+- A `cursor` image hotspot written with math functions is accepted and computes to numbers.
+
 ### Fixed (empty generated grids)
 
 - A `::before` or `::after` grid container with `content: ''` holds a grid item, so its tracks take room and count as overflow.
