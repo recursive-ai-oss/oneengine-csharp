@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Editing;
 
@@ -52,7 +53,27 @@ public sealed partial class MutableDocument
     }
     private bool _dirty;
 
+    // The last parent a walk below climbed to, and its answer, for the transaction: what a node that has not been touched answers does not
+    // change within one, and the children of one parent are asked about one after the other.
+    private int _walkedFrom;
+    private int _walkedTxn;
+    private bool _walkedAttached;
+
     private bool BaseAttachedWalk(int x)
+    {
+        int from = -1;
+        bool attached = BaseAttachedClimb(x, ref from);
+        if (from >= 0)
+        {
+            _walkedFrom = from;
+            _walkedTxn = _txn;
+            _walkedAttached = attached;
+        }
+
+        return attached;
+    }
+
+    private bool BaseAttachedClimb(int x, ref int from)
     {
         while (true)
         {
@@ -88,6 +109,16 @@ public sealed partial class MutableDocument
                 }
 
                 return false;
+            }
+
+            if (p == _walkedFrom && _walkedTxn == _txn && (uint)p < (uint)_baseAt.Length && _baseAt[p] == NotTouched)
+            {
+                return _walkedAttached;
+            }
+
+            if (from < 0)
+            {
+                from = p;
             }
 
             x = p;
@@ -571,6 +602,7 @@ public sealed partial class MutableDocument
         _parent[n] = -1;
         _prev[n] = -1;
         _next[n] = -1;
+        _unlinks++;
         _dirty = true;
         if (fromTemplate)
         {
@@ -1125,7 +1157,30 @@ public sealed partial class MutableDocument
         return _next[n];
     }
 
+    // A parent found to be in the document (low half) and the count of unlinks when it was (high half): it stays there until a node is taken
+    // out of a parent. One field, so that threads reading a document side by side see the two together.
+    private long _connected = -1;
+    private int _unlinks;
+
     internal bool IsConnectedSlot(int slot)
+    {
+        int parent = _parent[slot];
+        long known = ((long)_unlinks << 32) | (uint)parent;
+        if (parent >= 0 && Volatile.Read(ref _connected) == known)
+        {
+            return true;
+        }
+
+        bool connected = ClimbsToDocument(slot);
+        if (connected && parent >= 0)
+        {
+            Volatile.Write(ref _connected, known);
+        }
+
+        return connected;
+    }
+
+    private bool ClimbsToDocument(int slot)
     {
         int x = slot;
         int steps = 0;
