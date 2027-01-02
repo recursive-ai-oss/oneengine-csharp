@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (repeated table headers and footers in columns)
+
+- Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
+- A first row taller than the column stays below the repeated header and overflows.
+- A table in a multi-column container that is itself in columns repeats its header and footer; the first row of inner columns decides whether they are small enough.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).

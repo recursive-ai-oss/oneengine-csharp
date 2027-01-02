@@ -199,13 +199,19 @@ internal sealed partial class Fragmenter
 
     // A table whose header or footer group a page break repeats (CSS 2 §17.5.2.2, CSS Tables 3 §9.1): the group is copied to the top
     // (header) or bottom (footer) of every page the table continues on, so its height is reserved there like a cloned border.
-    private struct RepeatRecord
+    internal struct RepeatRecord
     {
         public int Box;
         public int Header;
         public double HeaderReserve;
         public int Footer;
         public double FooterReserve;
+
+        // The table's top in the strip and its height, and where its grid (the row groups, between the captions) starts and ends below that top.
+        public double Top;
+        public double Height;
+        public double GridTop;
+        public double GridBottom;
     }
 
     private readonly List<RepeatRecord> _repeats = [];
@@ -388,6 +394,7 @@ internal sealed partial class Fragmenter
             Visit(top, c);
         }
 
+        ReleaseRepeatRoomOutsideGrids();
         if (!sub)
         {
             ComputeOofExtent(root, -contentTop);
@@ -678,7 +685,7 @@ internal sealed partial class Fragmenter
             w.CloneBottom = parent.CloneBottom + (clone ? border.Bottom + pad.Bottom : 0);
         }
 
-        if (!isRoot && box.Context == FormattingContext.Table && !v.IsMulticol && (_kind == FragmentationKind.Page || (!w.InClipOrMulticol && !_collectNested)))
+        if (!isRoot && box.Context == FormattingContext.Table && !v.IsMulticol && (_kind == FragmentationKind.Page || !w.InClipOrMulticol))
         {
             NoteRepeats(frag, box, ref w);
             if (_kind == FragmentationKind.Page)
@@ -798,6 +805,7 @@ internal sealed partial class Fragmenter
         double headerReserve = 0, footerReserve = 0;
         double prevBottom = double.NaN;
         double outer = w.CloneTop + w.CloneBottom;
+        double gridTop = double.PositiveInfinity, gridBottom = 0;
         for (int g = _t.FirstChildOf(table); g >= 0; g = _t.NextSiblingOf(g))
         {
             if ((FragmentKind)_t.KindOf(g) != FragmentKind.Box)
@@ -826,6 +834,12 @@ internal sealed partial class Fragmenter
                 footerReserve = r.Height + (double.IsNaN(prevBottom) ? 0 : Math.Max(0, r.Y - prevBottom));
             }
 
+            if (gb.Context is not (FormattingContext.TableCaption or FormattingContext.TableColumnGroup or FormattingContext.TableColumn))
+            {
+                gridTop = Math.Min(gridTop, r.Y);
+                gridBottom = Math.Max(gridBottom, r.Bottom);
+            }
+
             if (gb.Context is not (FormattingContext.TableFooterGroup or FormattingContext.TableCaption))
             {
                 // Anonymous row groups wrap content that is not a row, so any box of the table's grid counts.
@@ -840,7 +854,50 @@ internal sealed partial class Fragmenter
 
         w.CloneTop += headerReserve;
         w.CloneBottom += footerReserve;
-        _repeats.Add(new RepeatRecord { Box = box.Index, Header = header, HeaderReserve = headerReserve, Footer = footer, FooterReserve = footerReserve });
+        _repeats.Add(new RepeatRecord
+        {
+            Box = box.Index, Header = header, HeaderReserve = headerReserve, Footer = footer, FooterReserve = footerReserve,
+            Top = w.Top, Height = _t.BorderBoxOf(table).Height, GridTop = double.IsPositiveInfinity(gridTop) ? 0 : gridTop, GridBottom = gridBottom,
+        });
+    }
+
+    // CSS Tables 3 section 2: captions lie outside the table grid, so a fragmentainer that starts or ends among them repeats no header
+    // or footer and keeps no room for one. A fragmentainer that starts at the table's own header needs no copy of it either.
+    private void ReleaseRepeatRoomOutsideGrids()
+    {
+        foreach (RepeatRecord rec in _repeats)
+        {
+            double top = rec.Top - Eps, bottom = rec.Top + rec.Height + Eps;
+            double gridTop = rec.Top + rec.GridTop + Eps, gridBottom = rec.Top + rec.GridBottom - Eps;
+            for (int i = 0; i < _cn; i++)
+            {
+                ref BreakCandidate c = ref _c[i];
+                if (c.Ys < top || c.Ye > bottom)
+                {
+                    continue;
+                }
+
+                if (c.Ys <= gridTop || c.Ys >= gridBottom)
+                {
+                    c.CloneTop = Math.Max(0, c.CloneTop - rec.HeaderReserve);
+                }
+
+                if (c.Ye <= gridTop || c.Ye >= gridBottom)
+                {
+                    c.CloneBottom = Math.Max(0, c.CloneBottom - rec.FooterReserve);
+                }
+            }
+
+            for (int i = 0; i < _fn; i++)
+            {
+                ref Filler f = ref _fillers[i];
+                if ((f.Top >= top && f.Bottom <= gridTop) || (f.Top >= gridBottom && f.Bottom <= bottom))
+                {
+                    f.CloneTop = Math.Max(0, f.CloneTop - rec.HeaderReserve);
+                    f.CloneBottom = Math.Max(0, f.CloneBottom - rec.FooterReserve);
+                }
+            }
+        }
     }
 
     // outer is the room that tables and cloned boxes around this table already take in every fragmentainer. A table nested in them repeats a
@@ -1854,7 +1911,7 @@ internal sealed partial class Fragmenter
 
         // A first row that no page can hold below a repeated header gains nothing from a break after the header: the next page starts
         // with the same header. It stays where it is and overflows (CSS Break 3 section 4.4: progress must be made).
-        if (!forced && _kind == FragmentationKind.Page && HeaderLeavesNoRoom(w.PrevFrag, c))
+        if (!forced && HeaderLeavesNoRoom(w.PrevFrag, c))
         {
             return;
         }
@@ -1875,7 +1932,9 @@ internal sealed partial class Fragmenter
             next = row;
         }
 
-        return !FitsAPage(_t.BorderBoxOf(header).Height + _t.BorderBoxOf(next).Height);
+        double together = _t.BorderBoxOf(header).Height + _t.BorderBoxOf(next).Height;
+        // Columns that are balanced have no height to hold the row against yet.
+        return _kind == FragmentationKind.Page ? !FitsAPage(together) : !_balancingFloats && together > (4 * _repeatLimit) + Eps;
     }
 
     // The first (or last) line box of a block through blocks with no border or padding on that side, or -1.

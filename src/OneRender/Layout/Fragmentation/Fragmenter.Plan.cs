@@ -280,7 +280,8 @@ internal sealed partial class Fragmenter
         double h = !double.IsNaN(inp.ColHeight) ? inp.ColHeight : !double.IsNaN(inp.Height) ? inp.Height : double.PositiveInfinity;
         if (inp.Nested)
         {
-            h = Math.Min(h, inp.NestH);
+            // The first row of inner columns decides for all of them: it may be shorter than the outer columns.
+            h = Math.Min(h, inp.NestFirstH > 0 ? inp.NestFirstH : inp.NestH);
         }
 
         return inp.Balance && inp.Columns > 0 ? Math.Min(h, inp.StripH / inp.Columns) : h;
@@ -317,6 +318,7 @@ internal sealed partial class Fragmenter
         var plan = new PlanRecord
         {
             Frag = inp.Frag,
+            Repeats = _repeats.Count > 0 ? [.. _repeats] : null,
             ContentLeft = inp.ContentLeft,
             ContentTop = inp.ContentTop,
             ColW = inp.ColW,
@@ -1129,6 +1131,7 @@ internal sealed partial class Fragmenter
         var plan = new PlanRecord
         {
             Frag = inp.Frag,
+            Repeats = _repeats.Count > 0 ? [.. _repeats] : null,
             ContentLeft = inp.ContentLeft,
             ContentTop = inp.ContentTop,
             ColW = inp.ColW,
