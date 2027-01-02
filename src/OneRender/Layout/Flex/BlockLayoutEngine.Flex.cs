@@ -185,9 +185,9 @@ public sealed partial class BlockLayoutEngine
         public long Ask;
     }
 
-    private FlexFrame[] _fx = new FlexFrame[8];
+    private FlexFrame[] _fx = [];
     private int _fxCount;
-    private FlexItem[] _items = new FlexItem[4];
+    private FlexItem[] _items = [];
     private FlexItem[] _itemScratch = [];
     private int _itemTop;
     private FlexLine[] _lines = new FlexLine[8];
@@ -272,7 +272,7 @@ public sealed partial class BlockLayoutEngine
     {
         if (_fxCount == _fx.Length)
         {
-            Array.Resize(ref _fx, _fx.Length * 2);
+            Array.Resize(ref _fx, Math.Max(8, _fx.Length * 2));
         }
 
         int fi = _fxCount++;

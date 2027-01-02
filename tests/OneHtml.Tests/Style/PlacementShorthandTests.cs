@@ -82,9 +82,10 @@ public class PlacementShorthandTests
     [InlineData("auto / 50px", "auto", "auto", "50px")]
     public void Columns_sets_width_count_and_height(string value, string width, string count, string height)
     {
-        Assert.Equal(width == "auto" ? "initial" : width, Longhand("columns", value, "column-width"));
-        Assert.Equal(count == "auto" ? "initial" : count, Longhand("columns", value, "column-count"));
-        Assert.Equal(height == "auto" ? "initial" : height, Longhand("columns", value, "column-height"));
+        Assert.Equal(width, Longhand("columns", value, "column-width"));
+        Assert.Equal(count, Longhand("columns", value, "column-count"));
+        Assert.Equal(height, Longhand("columns", value, "column-height"));
+        Assert.Equal("auto", Longhand("columns", value, "column-wrap"));
     }
 
     [Theory]
