@@ -722,4 +722,29 @@ public class WebAnimationsTests
         Assert.Equal(fresh.Count, retained.Current.Count);
         Assert.Equal(fresh.ToString(), retained.Current.ToString());
     }
+
+    [Fact]
+    public void ACssAnimationTheStyleLetGoOfIsListedAgainWhenScriptPlaysIt()
+    {
+        // CSS Animations 2 section 3: the object keeps its effect and can be played again; Web Animations 1 section 5.4.2 orders it after
+        // the animations the style still names.
+        var doc = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse(Ix.Head.Replace("</style>", "@keyframes f{from{opacity:0}to{opacity:1}}@keyframes g{from{left:0}to{left:1px}}</style>", StringComparison.Ordinal)
+            + "<div id=a style='animation:f 100s, g 100s'>x</div><div id=b style='animation:g 100s'>y</div></body></html>");
+        InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        PageAnimation[] own = [.. p.GetAnimations(Ix.Id(p, "a"))];
+        doc.GetElementById("a")!.SetAttribute("style", "");
+        Assert.Single(p.GetAnimations());
+        own[1].Play();
+        own[0].Play();
+        PageAnimation[] all = [.. p.GetAnimations()];
+        Assert.Equal(["g", "g", "f"], all.Select(a => a.AnimationName));
+        Assert.All(all, a => Assert.Equal(AnimationOrigin.CssAnimation, a.Origin));
+        own[1].Cancel();
+        own[1].Play();
+        Assert.Same(own[1], p.GetAnimations()[1]);
+        p.Advance(100);
+        p.Advance(50_100);
+        // The keyframes keep the style sheet's ease.
+        Assert.Equal(0.8, Opacity(p, "a"), 1);
+    }
 }

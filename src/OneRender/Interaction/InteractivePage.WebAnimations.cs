@@ -557,6 +557,12 @@ public sealed partial class InteractivePage
             return;
         }
 
+        if (core is AnimationInstance { Disassociated: true } free && free.PlayState != PlayStateKind.Idle)
+        {
+            ScriptKeyframe[] frames = ScriptEffects.Prepare(KeyframesOf(free), out AnimationKeyframe[] clones);
+            motion.Adopt(free, frames, clones);
+        }
+
         if (core is AnimationInstance { IsScript: true } script && HasPendingChanges && !_flushing)
         {
             // It takes its place among its element's effects now, so that the coming style change sees what it sets (CSS Transitions 1

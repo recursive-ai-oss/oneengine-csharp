@@ -196,12 +196,13 @@ public sealed partial class HitTester : IBoxMatrixSource
 
         for (int i = 0; i < found; i++)
         {
-            // The outermost context decides: a context nested in one of its planes moves with that plane.
+            // The outermost context decides: a context nested in one of its planes moves with that plane. Within one context the plane is
+            // the nearest participant's.
             int plane = -1;
             for (int f = results[i].Fragment.IsNull ? -1 : results[i].Fragment.Index; f >= 0; f = _tree.ParentOf(f))
             {
                 // The box that establishes a context is a plane of it too, but it does not stand for the planes below it.
-                if (PlaneRootOf(f) is var root and > 0 && (root != f || plane < 0))
+                if (PlaneRootOf(f) is var root and > 0 && (plane < 0 || (root != f && root != PlaneRootOf(plane))))
                 {
                     plane = f;
                 }

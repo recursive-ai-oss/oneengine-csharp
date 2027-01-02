@@ -512,6 +512,28 @@ internal sealed partial class AnimationController
         return false;
     }
 
+    /// <summary>
+    /// Makes a CSS animation that its element's style let go of into one script owns, with the keyframes it had: it sorts after the CSS
+    /// animations, among script animations in the order they were played again (Web Animations 1 section 5.4.2).
+    /// </summary>
+    internal void Adopt(AnimationInstance a, ScriptKeyframe[] frames, Interaction.AnimationKeyframe[] clones)
+    {
+        if (ScriptAnimationCount >= MaxScriptAnimations)
+        {
+            return;
+        }
+
+        Unregister(a);
+        a.Disassociated = false;
+        a.IsScript = a.FromStyle = true;
+        a.Attached = false;
+        a.Home = null;
+        a.ListIndex = ScriptListIndex;
+        a.Order = NextOrder();
+        a.ScriptFrames = frames;
+        a.Keyframes = clones;
+    }
+
     /// <summary>Tries to put a script animation into its element's effect list; false when the element is not in the styled tree.</summary>
     internal bool AttachScript(AnimationInstance a)
     {

@@ -42,10 +42,10 @@ public sealed class PageAnimation
     public string Id { get; set; } = string.Empty;
 
     /// <summary>Whether the animation was made by script, by <c>animation-name</c> or by a style change that started a transition.</summary>
-    public AnimationOrigin Origin => _core is TransitionInstance ? AnimationOrigin.CssTransition : Instance is { IsScript: false } ? AnimationOrigin.CssAnimation : AnimationOrigin.Script;
+    public AnimationOrigin Origin => _core is TransitionInstance ? AnimationOrigin.CssTransition : Instance is { IsScript: false } or { FromStyle: true } ? AnimationOrigin.CssAnimation : AnimationOrigin.Script;
 
     /// <summary>For a CSS animation, its <c>animation-name</c>; otherwise null.</summary>
-    public string? AnimationName => Instance is { IsScript: false } a ? a.Name : null;
+    public string? AnimationName => Instance is { } a && (!a.IsScript || a.FromStyle) ? a.Name : null;
 
     /// <summary>For a CSS transition, the longhand property it runs on (<c>opacity</c>, <c>background-color</c>); otherwise null.</summary>
     public string? TransitionProperty => _core is TransitionInstance t ? t.Name : null;
