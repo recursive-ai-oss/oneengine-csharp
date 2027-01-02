@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (outline widths animated to zero)
+
+- The resolved `outline-width` of a styled outline is `0px` when an animation takes it there, not the declared width.
+
 ### Fixed (math in cursor hotspots)
 
 - A `cursor` image hotspot written with math functions is accepted and computes to numbers.
