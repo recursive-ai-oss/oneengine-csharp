@@ -1347,6 +1347,7 @@ internal sealed partial class InlineWorker
             {
                 _host.GetAtomicContribution(_boxes.Make(el.Box), out double min, out double max);
                 fw = Math.Min(Math.Max(min, _availW), max); // shrink-to-fit, CSS2 §10.3.5
+                fw = Math.Max(fw, PercentOuterWidth(in _boxes.Make(el.Box).Values));
             }
 
             // CSS2 §9.5.1 rule 5: a float is no higher than any earlier float, so once one has gone below the line every later one on it does too.
@@ -1377,6 +1378,25 @@ internal sealed partial class InlineWorker
 
         return placed;
     }
+
+    // A percentage width adds nothing to a box's intrinsic sizes, so the width a float takes from the line comes from the line's container.
+    private double PercentOuterWidth(in ComputedValues v)
+    {
+        if (v.Width.Kind is not (LengthKind.Percent or LengthKind.Calc))
+        {
+            return 0;
+        }
+
+        double w = v.Width.Resolve(_availW);
+        if (v.BoxSizing != BoxSizingKind.BorderBox)
+        {
+            w += v.BorderLeftWidth + v.BorderRightWidth + Side(v.PaddingLeft) + Side(v.PaddingRight);
+        }
+
+        return w + Side(v.MarginLeft) + Side(v.MarginRight);
+    }
+
+    private double Side(Length length) => length.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? length.Resolve(_availW) : 0;
 
     private void QueueAbs(in InlineLayoutRequest request, int elem, double x, double lineTop, int containingFrag, bool inkBefore = false, bool inLeftToRightRun = false, double dx = 0, double dy = 0, double lineW = double.NaN)
     {

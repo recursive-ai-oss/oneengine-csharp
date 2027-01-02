@@ -1836,6 +1836,11 @@ internal sealed partial class Fragmenter
                 // node was a box the gap cuts through: it grows by what its content moved, unless its height is fixed.
                 Rect r = _t.BorderBoxOf(node);
                 double grow = _gapForceGrow || GrowsWithContent(_boxes.Make(_t.BoxOf(node))) ? bottom : 0;
+                if (Math.Abs(grow) <= Eps && bottom > Eps && _t.OverflowOf(node) is var over && over.Bottom > r.Height + Eps)
+                {
+                    _t.SetScrollableOverflow(new Fragment(_t, node), new Rect(over.X, over.Y, over.Width, over.Height + bottom));
+                }
+
                 if (Math.Abs(grow) > Eps)
                 {
                     NoteMove(node, grow);
@@ -1874,7 +1879,8 @@ internal sealed partial class Fragmenter
                 continue;
             }
 
-            if (cr.Bottom <= f.Ye + Eps || (FragmentKind)_t.KindOf(c) != FragmentKind.Box)
+            // Content that overflows a box of a set height is cut through like the rest.
+            if (Math.Max(cr.Bottom, cr.Y + _t.OverflowOf(c).Bottom) <= f.Ye + Eps || (FragmentKind)_t.KindOf(c) != FragmentKind.Box)
             {
                 continue;
             }

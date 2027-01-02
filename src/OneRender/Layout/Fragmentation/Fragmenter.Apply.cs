@@ -1346,7 +1346,9 @@ internal sealed partial class Fragmenter
             if (kE2 > p.KEnd && (cBot > physicalEnd + Eps || kS2 > p.KEnd))
             {
                 var pv = default(AFrame);
-                if (_kind == FragmentationKind.Column && _rH >= 1 && _rH < 1e29 && physicalEnd > YeV(p.KEnd, in p) + Eps && cTop < _trailingFrom - Eps)
+                if (_kind == FragmentationKind.Column && _rH >= 1 && _rH < 1e29 && physicalEnd > YeV(p.KEnd, in p) + Eps && cTop < _trailingFrom - Eps
+                    // A break the overflow itself offers is a break: nothing of it runs on in the column below.
+                    && YeV(p.KEnd, in p) < _trailingFrom - Eps)
                 {
                     // Break 3 section 5.1 and Multicol 1 section 5: when a break was taken early (before a box that must not split), what
                     // overflows the parent continues in the column's own physical space, and then in the columns that follow it.
@@ -1363,6 +1365,8 @@ internal sealed partial class Fragmenter
                 kE2 = Math.Min(kE2, seen);
                 if (kE2 > p.KEnd)
                 {
+                    // Broken where its own content allows, the box reaches the foot of each column it goes on from, like any other.
+                    _fillColumns = _kind == FragmentationKind.Column && _rH >= 1 && _rH < 1e29 && YeV(p.KEnd, in p) >= _trailingFrom - Eps;
                     PlaceOutOfFlow(pi, c, in box, r, cTop, cBot, kS2, kE2, kE2, in pv);
                     return;
                 }
@@ -2162,9 +2166,13 @@ internal sealed partial class Fragmenter
 
     // CSS Break 3 §5.1: an absolutely positioned box is fragmented by the fragmentainers it spans, whichever of its ancestors have pieces
     // there. Each piece hangs from the nearest ancestor piece in the same fragmentainer; the continuation pieces start at the top of it.
+    private bool _fillColumns;
+
     private void PlaceOutOfFlow(int pi, int c, in Box box, Rect r, double cTop, double cBot, int kS, int kE, int kOv, in AFrame pv)
     {
         // Pieces past kE (the box's own end) have no height; they hold the descendants that overflow the box.
+        bool fill = _fillColumns;
+        _fillColumns = false;
         int count = kOv - kS + 1;
         if (count > 1 && _pieceBudget < count)
         {
@@ -2190,7 +2198,7 @@ internal sealed partial class Fragmenter
             int k = kS + j;
             int parentPiece = AncestorPiece(pi, k, out double xOff, out double yOff);
             double topCol = j == 0 ? cTop - YsV(k, in pv) + TV(k, in pv) : TV(k, in pv);
-            double botCol = k == kE ? cBot - YsV(k, in pv) + TV(k, in pv) : YeV(k, in pv) - YsV(k, in pv) + TV(k, in pv);
+            double botCol = k == kE ? cBot - YsV(k, in pv) + TV(k, in pv) : fill ? FillHeight(k, in pv) : YeV(k, in pv) - YsV(k, in pv) + TV(k, in pv);
             double h = k > kE ? 0 : Math.Max(0, botCol - topCol);
             bool first = j == 0, lastPiece = k == kE || (kE == kOv && j == count - 1);
             var b2 = new Insets(first || clone ? border.Top : 0, border.Right, lastPiece || clone ? border.Bottom : 0, border.Left);

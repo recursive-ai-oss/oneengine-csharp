@@ -50,6 +50,9 @@ internal sealed partial class Fragmenter
         public double TallTop;
         public double CloneTop;
         public double CloneBottom;
+
+        /// <summary>The highest bottom edge of this box and the boxes around it below the container: content past it overflows one of them.</summary>
+        public double ShortestEnd;
         public int Orphans;
         public int Widows;
         public double ContentW;
@@ -681,6 +684,7 @@ internal sealed partial class Fragmenter
             w.PlainRow = box.Context == FormattingContext.TableRow ? !SpannedFromAbove(frag) && PlainContent(frag) : parent.PlainRow;
             w.RowBottom = box.Context == FormattingContext.TableRow ? top + bb.Height : parent.RowBottom;
             w.RowH = box.Context == FormattingContext.TableRow ? bb.Height : parent.RowH;
+            w.ShortestEnd = Math.Min(parent.IsRoot ? double.PositiveInfinity : parent.ShortestEnd, top + bb.Height);
             w.CloneTop = parent.CloneTop + (clone ? border.Top + pad.Top : 0);
             w.CloneBottom = parent.CloneBottom + (clone ? border.Bottom + pad.Bottom : 0);
         }
@@ -1216,6 +1220,18 @@ internal sealed partial class Fragmenter
                     _c[_cn - 1].FloatTop = true;
                 }
 
+                // A float that cannot be cut may also follow lines only: the break between them and it moves it on whole, margins and all.
+                if (!breakBefore && fw.PrevFrag < 0 && fw.LineNo > 0 && v.HasSizeContainment && !fw.Overlapping)
+                {
+                    double marginTop = cTop - Math.Max(0, BlockMargin(v.MarginTop, fw.ContentW));
+                    if (marginTop >= fw.PrevLineBottom - Eps)
+                    {
+                        Add(fw.PrevLineBottom, marginTop, in fw, AvoidLevel(in fw), false, false, BreakBits.None);
+                        _c[_cn - 1].FloatTop = true;
+                        breakBefore = true;
+                    }
+                }
+
                 // A float with a legal break before it that does not fit is moved to the next fragmentainer whole; one with none (the
                 // first thing in its block, or after lines only) is cut where its column ends (Fragmentation 3 section 5.1).
                 AddMonoFiller(wi, cTop, cBot, in v, true, !breakBefore && (!_balancingFloats || (_t.FirstChildOf(c) < 0 && !v.HasSizeContainment && BlockMargin(v.MarginTop, 0) == 0 && BlockMargin(v.MarginBottom, 0) == 0)));
@@ -1291,6 +1307,11 @@ internal sealed partial class Fragmenter
         {
             overflowing = false;
             _trailingFrom = Math.Min(_trailingFrom, cTop);
+        }
+        else if (_kind == FragmentationKind.Column && !_walk[wi].IsRoot && cTop >= _walk[wi].ShortestEnd - Eps && cTop < _trailingFrom && EndsTheFlow(wi))
+        {
+            // Inside a box that itself overflows one of a set height, the content past that one overflows it as well.
+            _trailingFrom = cTop;
         }
 
         // CSS Tables 3 §2: the table grid box sits between the top captions and the bottom ones; with no rows to fill it, the room it

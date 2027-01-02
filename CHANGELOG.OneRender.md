@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (multi-column breaking and balancing)
+
+- An auto-height multi-column container inside one that balances its columns balances its own, also with `column-fill: auto`.
+- A float with a percentage width takes that width from its line, so one that does not fit beside the content goes below it.
+- A size-contained float after lines only can move to the next column whole, margins included.
+- Content overflowing a box of a set height keeps its unbreakable boxes whole in columns, inside absolutely positioned boxes too.
+
 ### Fixed (repeated table headers and footers in columns)
 
 - Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
