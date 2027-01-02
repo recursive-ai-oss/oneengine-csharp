@@ -127,6 +127,11 @@ public sealed partial class HtmlFrontEnd
     internal bool TryTakeCounterStyles(DocumentStyles styles, HashSet<string> changed)
     {
         var names = new HashSet<string>(changed, StringComparer.OrdinalIgnoreCase);
+        if (styles.HasScopedCounterStyles)
+        {
+            return false; // a name means different rules in different trees
+        }
+
         CounterStyles.UserSet? user = CounterStyles.UserSet.From(styles);
         foreach (string name in changed)
         {

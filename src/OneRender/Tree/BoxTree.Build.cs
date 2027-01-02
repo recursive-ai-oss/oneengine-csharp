@@ -38,6 +38,7 @@ public sealed partial class BoxTree
         _spanOverride.Clear();
         _rubyBoxes = 0;
         _runInSeen = false;
+        _runsIn.Clear();
         _inlineTableParts = false;
         _rubyHome.Clear();
         _firstLineBackground.Clear();
@@ -206,6 +207,21 @@ public sealed partial class BoxTree
             return;
         }
 
+        if (d.IsRunIn)
+        {
+            _runInSeen = true;
+            if (_structMode)
+            {
+                _regenFailed = true; // run-ins move between subtrees: generate the whole tree again
+            }
+
+            // A run-in with no block to run into is a block box (see RunsIn).
+            if (!RunsIn(s))
+            {
+                d = d.Blockified();
+            }
+        }
+
         if (d.Outside == OuterDisplay.Block && parentBox >= 0 && !v.IsOutOfFlow && kind == StyledNodeKind.Element)
         {
             // CSS Ruby 1 section 2.2: boxes directly inside a ruby container or one of its parts are inlinified (CSS Display 3 section 2.7).
@@ -228,7 +244,8 @@ public sealed partial class BoxTree
         {
             // CSS Display 3 §2.5: the element generates no box and its children are generated as if they were its parent's children;
             // replaced elements and br have no children to promote, so they generate nothing.
-            if (replaced == ReplacedKind.None && !isBr && (kind == StyledNodeKind.Element || (kind is StyledNodeKind.Before or StyledNodeKind.After or StyledNodeKind.ScrollMarker && st.FirstChildOf(s) >= 0)))
+            // Form fields cannot be unboxed either: display: contents computes to none for them (CSS Display 3, appendix B).
+            if (replaced == ReplacedKind.None && !isBr && !(kind == StyledNodeKind.Element && IsField(v.Control)) && (kind == StyledNodeKind.Element || (kind is StyledNodeKind.Before or StyledNodeKind.After or StyledNodeKind.ScrollMarker && st.FirstChildOf(s) >= 0)))
             {
                 PushFrame(s, st.FirstChildOf(s), -1, -1);
             }
@@ -439,15 +456,6 @@ public sealed partial class BoxTree
             _splitOrigin[b] = parentBox;
         }
 
-        if (d.IsRunIn)
-        {
-            _runInSeen = true;
-            if (_structMode)
-            {
-                _regenFailed = true; // run-ins move between subtrees: generate the whole tree again
-            }
-        }
-
         if (level == BoxLevel.Block && !outOfFlow && placeParent >= 0 && (BoxKind)_kind[placeParent] == BoxKind.Container)
         {
             _flags[placeParent] |= (ushort)BoxTraits.HasBlockChild;
@@ -514,6 +522,11 @@ public sealed partial class BoxTree
             MakeContinuations(splitBase, leafBlockFrame);
         }
     }
+
+    // The controls made from input, select, textarea, progress and meter elements.
+    private static bool IsField(Forms.ControlKind control) => control is Forms.ControlKind.TextField or Forms.ControlKind.Password or Forms.ControlKind.ButtonInput
+        or Forms.ControlKind.Checkbox or Forms.ControlKind.Radio or Forms.ControlKind.Range or Forms.ControlKind.TextArea or Forms.ControlKind.SelectMenu
+        or Forms.ControlKind.SelectList or Forms.ControlKind.Progress or Forms.ControlKind.Meter or Forms.ControlKind.Temporal;
 
     // HTML rendering section 15.5.4: the contents of a closed details element are not rendered, so they have no boxes and every query for
     // them answers with an empty rectangle. (An author's content-visibility: hidden keeps its contents laid out; see ComputedValues.SkipsContents.)
@@ -1307,13 +1320,17 @@ public sealed partial class BoxTree
             return false;
         }
 
-        WhiteSpaceCollapseKind mode = Styled.Styles[new StyleId(_style[b])].WhiteSpaceCollapse;
+        return IsCollapsibleWhiteSpace(Styled.TextOf(_node[b]), Styled.Styles[new StyleId(_style[b])].WhiteSpaceCollapse);
+    }
+
+    private static bool IsCollapsibleWhiteSpace(ReadOnlySpan<char> text, WhiteSpaceCollapseKind mode)
+    {
         if (mode is WhiteSpaceCollapseKind.Preserve or WhiteSpaceCollapseKind.PreserveSpaces or WhiteSpaceCollapseKind.BreakSpaces)
         {
             return false;
         }
 
-        foreach (char ch in Styled.TextOf(_node[b]))
+        foreach (char ch in text)
         {
             if (ch is '\n' or '\r')
             {

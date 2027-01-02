@@ -59,6 +59,29 @@ public class RunInTests
         Assert.True(r.Y < t.Y);
     }
 
+    // A run-in with no block to run into, or one that holds a block, is a block box (the CSS 2.1 drafts, section 9.2.3).
+    [Theory]
+    [InlineData("<div id=r class=r>Head</div> text<div id=t>T</div>")]
+    [InlineData("<div id=r class=r>Head</div>")]
+    [InlineData("<div id=r class=r>Head</div><span>mid</span><div id=t>T</div>")]
+    [InlineData("<div id=r class=r>Head</div><div id=t style='overflow:hidden'>T</div>")]
+    [InlineData("<div style='white-space:pre'><div id=r class=r>Head</div> <div id=t>T</div></div>")]
+    [InlineData("<div id=r class=r>Head<div></div></div><div id=t>T</div>")]
+    public void ARunInWithNothingToRunIntoIsABlock(string body)
+    {
+        InteractivePage p = Page(body);
+        var r = p.Layout.GetBoundingClientRect(Ix.Id(p, "r"));
+        Assert.Equal((0, 400), (r.X, r.Width));
+    }
+
+    [Fact]
+    public void ALongSequenceOfRunInsIsLookedAtOnce()
+    {
+        var body = string.Concat(System.Linq.Enumerable.Repeat("<div class=r>a</div>", 20_000)) + "<div id=t>T</div>";
+        InteractivePage p = Page(body);
+        Assert.True(p.Layout.GetBoundingClientRect(Ix.Id(p, "t")).Height > 0);
+    }
+
     // The block after a run-in stops being next to it, or starts to be, when the document or a style changes.
     [Theory]
     [InlineData("text", "<div id=r class=r>Head</div><div id=t>T</div>")]
@@ -70,6 +93,8 @@ public class RunInTests
     [InlineData("inflow", "<div id=r class=r>Head</div><span id=m style='float:right'>mid</span><div id=t>T</div>")]
     [InlineData("inflow", "<div id=r class=r>Head</div><div id=m style='display:inline;position:fixed'>mid</div><div id=t>T</div>")]
     [InlineData("inline", "<div id=r class=r>Head</div><div id=m>mid</div><div id=t>T</div>")]
+    [InlineData("scroll", "<div id=r class=r>Head</div><div id=t>T</div>")]
+    [InlineData("unscroll", "<div id=r class=r>Head</div><div id=t style='overflow:hidden'>T</div>")]
     public void AChangedRunInEqualsAFreshPage(string change, string body)
     {
         string html = "<!DOCTYPE html><style>" + Css + "</style><body>" + body;
@@ -113,6 +138,12 @@ public class RunInTests
                 break;
             case "shown" or "inflow":
                 md.GetElementById("m").RemoveAttribute("style");
+                break;
+            case "scroll":
+                t.SetAttribute("style", "overflow:hidden");
+                break;
+            case "unscroll":
+                t.RemoveAttribute("style");
                 break;
             default:
                 md.GetElementById("m").SetAttribute("style", "display:inline");

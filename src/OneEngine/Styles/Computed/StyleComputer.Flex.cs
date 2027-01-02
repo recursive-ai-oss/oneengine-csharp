@@ -83,14 +83,16 @@ internal sealed partial class StyleComputer
                 double n;
                 if (!ListNumber(v, out n) || n < 0)
                 {
-                    // CSS Values 4 §10.9: calc(infinity) is a number; a flex factor that large claims all the space, so it is held at the
-                    // largest finite value, as the other factors are then too small to register next to it.
-                    if (!CssQuantity.TryParse(v, QuantityKinds.Number, out CssQuantity inf) || !double.IsPositiveInfinity(inf.Calc is not null ? inf.Calc.Resolve(in _ctx, 0) : inf.Value))
+                    // CSS Values 4 §10.9: a math function out of the property's range is clamped at computed-value time (a plain negative
+                    // number is invalid). calc(infinity) claims all the space, so it is held at the largest finite value, as the other
+                    // factors are then too small to register next to it.
+                    if (!SinglePart(v, out ComponentValue part) || part.Kind == ComponentValueKind.Token || !CssQuantity.TryParse(v, QuantityKinds.Number, out CssQuantity math))
                     {
                         return false;
                     }
 
-                    n = float.MaxValue;
+                    double resolved = math.Calc is not null ? math.Calc.Resolve(in _ctx, 0) : math.Value;
+                    n = double.IsPositiveInfinity(resolved) ? float.MaxValue : resolved > 0 ? resolved : 0;
                 }
 
                 if (id == PropertyId.FlexGrow)

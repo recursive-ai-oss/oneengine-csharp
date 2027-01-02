@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Globalization;
 using System.Threading;
 using OneFont;
@@ -139,6 +140,7 @@ internal sealed partial class InlineWorker
 
     // ------------------------------------------------------------------ collection
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ref readonly ComputedValues V(int box) => ref _boxes.Make(box).Values;
 
     private void ResetState(Box container, IFontProvider fonts, IAtomicInlineHost? host, bool layout, CancellationToken ct)

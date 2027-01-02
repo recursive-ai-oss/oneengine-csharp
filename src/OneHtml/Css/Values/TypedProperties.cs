@@ -468,7 +468,8 @@ public static class TypedProperties
             return false;
         }
 
-        zoom = double.IsNaN(v) ? 0 : v;
+        // CSS Viewport 1: 0 and 0% behave as 1, and compute so.
+        zoom = double.IsNaN(v) || v == 0 ? 1 : v;
         return true;
     }
 

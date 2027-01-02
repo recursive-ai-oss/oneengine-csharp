@@ -12,6 +12,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The blocks around an unbreakable box that starts a column and is taller than it reach to its end (CSS Fragmentation 3 section 4.1).
 - A fixed box inside a positioned box that the columns cut is no longer cut with it (CSS Positioned Layout 3 section 2.1).
 
+### Fixed (infinite times and scale factors)
+
+- An infinite time or `scale` factor from a math function is clamped to a very large value instead of reading as zero or `infinity`.
+
+### Fixed (animations on ::marker)
+
+- Animations of a property that does not apply to `::marker`, such as `opacity`, have no effect there.
+
+### Fixed (counter styles in shadow trees)
+
+- `@counter-style` rules in a shadow tree apply to the lists and counters of that tree. Names are tree-scoped: a tree sees its own rules, then those around it, and a rule's `fallback` and `extends` are looked up in the tree it is in.
+
+### Fixed (custom functions in keyframes)
+
+- A custom function called in `@keyframes`, in a property or a custom property, is looked up from the tree of the keyframes rule; before, the declaration was dropped.
+
+### Fixed (flow-relative floats)
+
+- `float` and `clear` with `inline-start` or `inline-end` follow the direction of the containing block.
+
+### Fixed (flex factors in math functions)
+
+- A negative math function as `flex-grow` or `flex-shrink` is clamped to zero instead of dropping the declaration.
+
+### Fixed (tables in flex containers and grids)
+
+- A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
@@ -23,6 +50,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (unbreakable floats inside a formatting context root)
 
 - A float with `break-inside: avoid` that does not fit its column moves to the next one also when it sits inside a `display: flow-root` that ends with it; the root and the boxes around it continue there (CSS Fragmentation 3 section 5.1).
+### Fixed (slotted legends and breaks in options)
+
+- The rendered legend of a fieldset is found in the flat tree, so a legend slotted into a fieldset in a shadow tree is one.
+- A `br` put into a list box option by script breaks no line.
+
+### Fixed (dimension attributes and computed values)
+
+- `width`, `height`, `hspace` and `vspace` on `marquee`, `width` on `col` and `height` on `tr` are part of the computed values, and a dimension attribute computes to its number (`00523` is `523px`).
+- An absolutely positioned element with no box has a computed `float` of `none`.
+
+### Fixed (table captions and fieldset legends)
+
+- A table's border and background start where a caption's margin box ends, so a negative caption margin puts them under the caption.
+- In vertical writing modes a fieldset draws its block-start border (left or right) behind the rendered legend, and the legend is as long as its content.
+
+### Fixed (display: contents in fieldsets and form fields)
+
+- The rendered legend is found through a `display: contents` fieldset, and a legend added later under a `display: contents` element of a fieldset takes that place.
+- Form fields (`input`, `select`, `textarea`, `progress`, `meter`) with `display: contents` generate no boxes, also for content added later.
+
+### Changed (run-in boxes)
+
+- A `display: run-in` box that has no block to run into, or that holds a block, is a block box (as in the CSS 2.1 drafts) instead of staying inline. It runs in again, or stops, when the block after it changes whether it starts a formatting context.
 
 ### Fixed (animating anchor sizes)
 

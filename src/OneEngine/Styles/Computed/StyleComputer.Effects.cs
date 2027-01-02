@@ -890,6 +890,12 @@ internal sealed partial class StyleComputer
 
             // A percentage left in a calculation is of 1, as a plain one is.
             s[i] = l.Kind switch { LengthKind.Percent => l.Value / 100, LengthKind.Calc => l.ResolveOr(100, 0) / 100, _ => l.Value };
+
+            // An infinite factor, or percentage, is clamped to the largest value there is (CSS Values 4 section 10.9), not a hundredth of it.
+            if (l.Kind == LengthKind.Percent && Math.Abs(l.Value) >= 33554428 || double.IsInfinity(s[i]))
+            {
+                s[i] = Math.CopySign(33554428, s[i]);
+            }
         }
 
         if (n == 1)

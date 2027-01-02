@@ -11,10 +11,93 @@ public sealed partial class BoxTree
     // tree is generated again from scratch when its structure changes.
     private bool _runInSeen;
 
+    // Whether each run-in looked at so far runs in, and the run-ins of the sequence being looked at. One look settles a whole sequence,
+    // so a long one is walked once.
+    private readonly Dictionary<int, bool> _runsIn = new();
+    private readonly List<int> _runInSequence = new();
+
     // Set while a build has put a table part directly in an inline box (see Visit).
     private bool _inlineTableParts;
 
     private bool IsRunInStyle(int box) => Styled.Styles[new StyleId(_style[box])].Display.IsRunIn;
+
+    // Whether the run-in element at styled node s has a block to run into. CSS Display 3 §7 keeps one that has none inline-level, inside an
+    // anonymous block with the inline content after it. No browser implements that, and the tests written for run-in expect the rule of
+    // the CSS 2.1 drafts (section 9.2.3): a run-in that holds a block box, or that no block follows, is a block box itself. That rule is
+    // followed here. Where the answer is not plain from the styles, the run-in is kept and RunInFixup decides on the boxes.
+    private bool RunsIn(int s)
+    {
+        if (_runsIn.TryGetValue(s, out bool known))
+        {
+            return known;
+        }
+
+        _runInSequence.Clear();
+        _runInSequence.Add(s);
+        bool runs = false;
+        if (!HoldsBlock(s))
+        {
+            for (int n = Styled.NextSiblingOf(s); n >= 0; n = Styled.NextSiblingOf(n))
+            {
+                ref readonly ComputedValues v = ref Styled.Styles[Styled.StyleOf(n)];
+                if ((StyledNodeKind)Styled.KindOf(n) == StyledNodeKind.Text)
+                {
+                    if (IsCollapsibleWhiteSpace(Styled.TextOf(n), v.WhiteSpaceCollapse))
+                    {
+                        continue;
+                    }
+
+                    break;
+                }
+
+                DisplayType d = v.Display;
+                if (d.IsNone || v.IsOutOfFlow || v.Floating != FloatKind.None)
+                {
+                    continue;
+                }
+
+                if (d.IsRunIn && !HoldsBlock(n))
+                {
+                    _runInSequence.Add(n);
+                    continue;
+                }
+
+                runs = d.IsContents || (!d.IsRunIn && Styled.ReplacedOf(n) == ReplacedKind.None && d.Outside == OuterDisplay.Block
+                    && d.Inside == InnerDisplay.Flow && !StartsFormattingContext(in v));
+                break;
+            }
+        }
+
+        foreach (int r in _runInSequence)
+        {
+            _runsIn[r] = runs;
+        }
+
+        return runs;
+    }
+
+    private bool HoldsBlock(int s)
+    {
+        for (int c = Styled.FirstChildOf(s); c >= 0; c = Styled.NextSiblingOf(c))
+        {
+            if ((StyledNodeKind)Styled.KindOf(c) == StyledNodeKind.Text)
+            {
+                continue;
+            }
+
+            ref readonly ComputedValues v = ref Styled.Styles[Styled.StyleOf(c)];
+            if (v.Display is { IsNone: false, IsRunIn: false, Outside: OuterDisplay.Block } && !v.IsOutOfFlow && v.Floating == FloatKind.None)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A block with such a style is not one to run into.
+    private static bool StartsFormattingContext(in ComputedValues v) => v.Floating != FloatKind.None || v.IsScrollContainer
+        || v.HasLayoutOrPaintContainment || v.IsMulticol || v.IsQueryContainer || v.Position is PositionKind.Absolute or PositionKind.Fixed;
 
     // A run-in box that can run in: whole (not split around a block), with no run-in inside it (CSS Display 3 §7: it behaves as an
     // inline-level box, and one that holds a block or another run-in is left where it is).
@@ -65,9 +148,7 @@ public sealed partial class BoxTree
             return false;
         }
 
-        ref readonly ComputedValues v = ref Styled.Styles[new StyleId(_style[b])];
-        return v.Floating == FloatKind.None && !v.IsScrollContainer && !v.HasLayoutOrPaintContainment && !v.IsMulticol && !v.IsQueryContainer
-            && v.Position is not (PositionKind.Absolute or PositionKind.Fixed);
+        return !StartsFormattingContext(in Styled.Styles[new StyleId(_style[b])]);
     }
 
     private void RunInFixup(int parent)
