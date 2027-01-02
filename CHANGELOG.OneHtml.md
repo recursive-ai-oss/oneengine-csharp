@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (@supports)
 
 - `@supports named-feature(single-axis-scroll-container)` is true.
+### Fixed (substitution syntax, container conditions)
+
+- A `{}` block beside `var()` that is not the whole value makes the declaration invalid.
+- `DeclarationSupport.IsSupported` refuses a malformed substitution function such as `attr()` with no argument.
+- A container condition with viewport units, or container units that fall back to them, reads the viewport of the pass and not the one a kept style was made with.
 
 ### Fixed (form owners, labels)
 

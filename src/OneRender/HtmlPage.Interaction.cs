@@ -569,6 +569,37 @@ public sealed partial class HtmlPage
 
     private const int MaxMediaRuleDepth = 32;
 
+    // Whether the prelude of any @container rule has a length in a viewport or container unit. Reading the text finds rules nested in style
+    // rules too; a false hit only makes the cascade again.
+    private static bool ContainerConditionReadsViewport(string text)
+    {
+        for (int at = text.IndexOf("@container", StringComparison.OrdinalIgnoreCase); at >= 0;)
+        {
+            int from = at + "@container".Length;
+            int open = text.IndexOf('{', from);
+            int end = open < 0 ? text.Length : open;
+            for (int i = from + 1; i < end; i++)
+            {
+                if (!char.IsAsciiDigit(text[i - 1]))
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<char> unit = text.AsSpan(i, end - i);
+                char first = (char)(unit[0] | 0x20);
+                char second = unit.Length > 1 ? (char)(unit[1] | 0x20) : ' ';
+                if (first == 'v' || (first is 's' or 'l' or 'd' && second == 'v') || (first == 'c' && second == 'q'))
+                {
+                    return true;
+                }
+            }
+
+            at = text.IndexOf("@container", end, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Whether the cascade built for media features <paramref name="a"/> can differ from the one for <paramref name="b"/>: false only when every
     /// media condition that gates a rule or a sheet (<c>@media</c> rules, <c>media</c> attributes of <c>style</c> and <c>link</c> elements)
@@ -601,6 +632,13 @@ public sealed partial class HtmlPage
 
             string text = info.Sheet.Text;
             if (text.Contains("@import", StringComparison.OrdinalIgnoreCase) || (resized && text.Contains("@property", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            // CSS Conditional 5 section 6: a container condition may use viewport units, and container units with no container fall back to
+            // them, so such a condition can change its answer with the viewport though no container changes size.
+            if (resized && ContainerConditionReadsViewport(text))
             {
                 return true;
             }

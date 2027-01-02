@@ -328,7 +328,7 @@ public sealed partial class DocumentStyles
             Scope = doc.DocumentElement,
             State = context.ToInteractionState(),
             BulkCache = engine.UsesBulkCaches ? new SelectorBulkCache() : null,
-            Containers = engine.Db.HasContainerRules || !context.ContainerSizes.IsEmpty ? new ContainerEnv(doc, context.ContainerSizes, StyleOf) : null,
+            Containers = engine.Db.HasContainerRules || !context.ContainerSizes.IsEmpty ? new ContainerEnv(doc, context.ContainerSizes, StyleOf, context.Media) : null,
             Environment = context.Environment,
             TreeMap = engine.FrameOf(doc) is { } frame ? new ScopeMap(frame, engine.Db) : null,
         };

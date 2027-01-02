@@ -19,6 +19,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (sticky boxes in single-axis scrollers)
 
 - The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (container conditions on resize)
+
+- Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
+### Fixed (flex and grid items in nested columns and across breaks)
+
+- In a column container nested in columns, a flex line that has to stay with the next one, and an unbreakable item, leave a short first column empty and go to a taller one (CSS Fragmentation 3 section 4.4).
+- A flex container inside nested columns breaks where those columns end, which are shorter in the first outer column than in the later ones.
+- A nested column container is no longer moved to the next outer column for a rule broken only after its first column.
+- A grid item in a row of fixed height, or one limited by `max-height`, no longer grows by what a break pushed down.
+- The margin of a fieldset's last child that a column break cuts is truncated.
 
 ### Fixed (grid heights)
 
@@ -41,6 +51,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `slot` with no box takes no focus and no tab stop, also when it has a `tabindex`.
 - `insertHTML` in a text field inserts the text of the markup.
 - A number field no longer takes a sign typed right before another sign.
+### Changed (memory kept between drawings)
+
+- Effect working arrays, kept filter results, shadow masks and glyph coverage that no drawing has used for ten seconds are let go after
+  a full garbage collection, so what one page filled them with does not stay under the pages after it.
 
 ### Fixed (keyword cross sizes)
 

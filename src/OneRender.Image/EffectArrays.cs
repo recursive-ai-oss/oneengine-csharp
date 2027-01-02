@@ -5,7 +5,8 @@ namespace OneRender.Image;
 // Working arrays of the effects (filters, masks, shadows, projections), kept between drawings. New ones for every drawn region land on the
 // large object heap, and the full collections that empty it stop a viewer. They are kept by exact length, because the code over them reads
 // Length and a scrolled strip asks for the same sizes again. What is kept is bounded, the longest unused going first, so that the buffers of
-// one large page do not stay for ever. Shared by all drawing threads; ImageMemory empties it and lowers the bound.
+// one large page do not stay for ever; nor do those nobody has taken for a while (IdleMemory). Shared by all drawing threads; ImageMemory
+// empties it and lowers the bound.
 internal static class EffectArrays<T>
     where T : unmanaged
 {
@@ -14,7 +15,8 @@ internal static class EffectArrays<T>
     private const int MaxArrays = 48;
 
     private static readonly Lock s_gate = new();
-    private static readonly List<T[]> s_free = new(MaxArrays + 1);
+    // In the order they were given back, with when that was.
+    private static readonly List<(T[] Array, long Given)> s_free = new(MaxArrays + 1);
     private static long s_bytes;
 
     // A zeroed array of exactly this length.
@@ -40,8 +42,8 @@ internal static class EffectArrays<T>
             int at = -1;
             for (int i = s_free.Count - 1; i >= 0; i--)
             {
-                int length = s_free[i].Length;
-                if (length >= least && length <= most && (at < 0 || length < s_free[at].Length))
+                int length = s_free[i].Array.Length;
+                if (length >= least && length <= most && (at < 0 || length < s_free[at].Array.Length))
                 {
                     at = i;
                 }
@@ -49,7 +51,7 @@ internal static class EffectArrays<T>
 
             if (at >= 0)
             {
-                found = s_free[at];
+                found = s_free[at].Array;
                 s_free.RemoveAt(at);
                 s_bytes -= Bytes(found);
             }
@@ -76,13 +78,29 @@ internal static class EffectArrays<T>
                 return;
             }
 
-            s_free.Add(array);
+            IdleMemory.Watch();
+            s_free.Add((array, Environment.TickCount64));
             s_bytes += bytes;
             while (s_bytes > limit || s_free.Count > MaxArrays)
             {
-                s_bytes -= Bytes(s_free[0]);
+                s_bytes -= Bytes(s_free[0].Array);
                 s_free.RemoveAt(0);
             }
+        }
+    }
+
+    // Drops the arrays given back no later than <before> and not taken since.
+    public static void Drop(long before)
+    {
+        lock (s_gate)
+        {
+            int count = 0;
+            while (count < s_free.Count && s_free[count].Given <= before)
+            {
+                s_bytes -= Bytes(s_free[count++].Array);
+            }
+
+            s_free.RemoveRange(0, count);
         }
     }
 
