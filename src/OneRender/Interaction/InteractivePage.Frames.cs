@@ -92,11 +92,14 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        StyledNode node = _page.Styled.FindBySource(Renode(element).Index);
+        element = Renode(element);
+        StyledNode node = _page.Styled.FindBySource(element.Index);
         if (node.IsNull || node.Replaced != ReplacedKind.Embedded || !_page.Styled.IsAttached(node.Index))
         {
             return InputOutcome.None;
         }
+
+        InputOutcome sized = TakeDocumentSize(element, node);
 
         // The frames a list shows are painted again by the next repaint, and one it does not show because of its box or style is painted
         // when that changes. Only an element that was painted without a document has to be come to again, by a full paint.
@@ -107,7 +110,56 @@ public sealed partial class InteractivePage
 
         _repaintPainter?.FrameAnnounced(node.Index);
         _generation++;
-        return InputOutcome.Relaid;
+        return InputOutcome.Relaid | sized;
+    }
+
+    // An SVG document shown by an object or embed gives the element its natural size, as the same file drawn as an image would. Layout
+    // does not ask the host for its pages, so this is read when the host says the frame changed.
+    private InputOutcome TakeDocumentSize(Node element, StyledNode node)
+    {
+        if (_page.Options.FrameHost is null || element.Namespace != ElementNamespace.Html || element.LocalName is not ("object" or "embed")
+            || !TryLiveFrameOf(node, out InteractivePage? frame))
+        {
+            return InputOutcome.None;
+        }
+
+        (double Width, double Height, double Ratio)? size = null;
+        Node root = frame!._page.Document.DocumentElement;
+        StyledNode svg = root.IsNull ? default : frame._page.Styled.FindBySource(root.Index);
+        if (!svg.IsNull && svg.Replaced == ReplacedKind.Svg)
+        {
+            double ratio = frame._page.Styled.NaturalRatioOf(svg.Index);
+            if (!double.IsNaN(svg.NaturalWidth) || !double.IsNaN(svg.NaturalHeight) || ratio > 0)
+            {
+                size = (svg.NaturalWidth, svg.NaturalHeight, ratio);
+            }
+        }
+
+        string? address = element.GetAttribute("data") ?? element.GetAttribute("src");
+        if (!_page.NestedFrames.SetDocumentSize(element.Index, address, size))
+        {
+            return InputOutcome.None;
+        }
+
+        // The relayout builds nothing again, so the node is told here; a box made later reads what was kept.
+        int at = node.Index;
+        if (size is { } s)
+        {
+            _page.Styled.SetNatural(at, s.Width, s.Height);
+            _page.Styled.SetNaturalRatio(at, s.Ratio);
+        }
+        else
+        {
+            _page.Styled.SetDefaultNaturalSize(at, ReplacedKind.Embedded, default, askHost: false);
+            _page.Styled.SetNaturalRatio(at, 0);
+        }
+
+        _page.RelayoutReplaced(at, default);
+        _repaintList = null;
+        _visualEvents++;
+        _hits.Invalidate();
+        SettleContainers(default);
+        return ClampScrollPositions();
     }
 
     /// <summary>

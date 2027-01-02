@@ -101,6 +101,13 @@ internal static class CaseMapping
             return Write(cp is >= 'a' and <= 'z' ? cp - 32 : cp, dest);
         }
 
+        // Georgian Mkhedruli has no case in running text: its Unicode uppercase, Mtavruli, is a display style, and browsers leave the
+        // letters as written.
+        if (cp is >= 0x10D0 and <= 0x10FF)
+        {
+            return Write(cp, dest);
+        }
+
         int i = Lookup(CaseTables.UpperMultiKeys, cp);
         if (i >= 0)
         {

@@ -62,7 +62,7 @@ internal static class SvgValues
     };
 
     /// <summary>The computed text of a value: a plain colour, user units without <c>px</c>, list items separated by one space.</summary>
-    public static string Normalize(string name, string text, SvgLengthEnv? lengths, double fontSize, ColorValue current, bool dark)
+    public static string Normalize(string name, string text, SvgLengthEnv? lengths, double fontSize, ColorValue current, bool dark, bool keepSpace = false)
     {
         text = text.Trim();
         if (text.Length == 0)
@@ -83,10 +83,10 @@ internal static class SvgValues
                 : text;
         }
 
-        // CSS Values 4 section 4.1: a keyword serializes in lower case, sRGB and linearRGB too.
+        // SVG 2 section 13.9: the computed values of these are the keywords, which are matched ASCII case-insensitively and written in lower case.
         if (name is "color-interpolation" or "color-interpolation-filters")
         {
-            return text.AsciiLower();
+            return text.ToLowerInvariant();
         }
 
         if (name == "d")
@@ -118,7 +118,9 @@ internal static class SvgValues
 
             if (TryColor(text, dark, out CssColor c) && !c.IsCurrentColor)
             {
-                return SvgSerializer.Rgb(SvgSerializer.ToColorValue(in c, dark));
+                // CSS Color 4 §15: a colour outside the legacy sRGB syntaxes keeps its space in a computed value. A drawing's markup is
+                // written as sRGB, so only values no drawing reads ask for it.
+                return keepSpace && !c.IsLegacy ? InSpace(in c).ToCss() : SvgSerializer.Rgb(SvgSerializer.ToColorValue(in c, dark));
             }
 
             return text.Equals("none", StringComparison.OrdinalIgnoreCase) ? "none" : text;
@@ -163,8 +165,8 @@ internal static class SvgValues
     }
 
     /// <summary>The element's own value as the start of a composed one: the cascaded text in computed form, else the initial value.</summary>
-    public static string Underlying(string name, string? cascaded, ColorValue current) =>
-        string.IsNullOrWhiteSpace(cascaded) ? Initial(name) : Normalize(name, cascaded, null, 0, current, false);
+    public static string Underlying(string name, string? cascaded, ColorValue current, bool keepSpace = false) =>
+        string.IsNullOrWhiteSpace(cascaded) ? Initial(name) : Normalize(name, cascaded, null, 0, current, false, keepSpace);
 
     /// <summary>
     /// Web Animations 1 section 5.4.4: <paramref name="value"/> added to the underlying value, number by number (CSS Values 4 section 3).
@@ -203,6 +205,17 @@ internal static class SvgValues
         return sb.ToString();
     }
 
+    // A sum of legacy colours is written as color(srgb), spelled apart from an authored one so that it still mixes as a legacy colour.
+    private const string LegacySum = "Color(srgb ";
+
+    private static bool Modern(string text, in CssColor c) => !c.IsLegacy && c.SystemName is null && !text.StartsWith(LegacySum, StringComparison.Ordinal);
+
+    private static ColorValue InSpace(in CssColor c)
+    {
+        (double r, double g, double b, double a) = c.ToSrgb();
+        return new ColorValue((float)r, (float)g, (float)b, (float)a, (byte)((int)c.Space + 1), (float)c.C1, (float)c.C2, (float)c.C3, c.MissingMask);
+    }
+
     // The sRGB channels of a color, not mapped into the gamut: a sum stays out of range until the interpolation clamps it.
     private static ColorValue Channels(in CssColor c) => c.Space == ColorSpace.Srgb && c.SystemName is null
         ? new ColorValue((float)c.C1, (float)c.C2, (float)c.C3, (float)c.Alpha)
@@ -219,7 +232,7 @@ internal static class SvgValues
 
         static string N(float v) => v.ToString("0.######", CultureInfo.InvariantCulture);
         float Channel(float x, float y) => ((x * a.A) + (y * b.A)) / alpha;
-        return "color(srgb " + N(Channel(a.R, b.R)) + " " + N(Channel(a.G, b.G)) + " " + N(Channel(a.B, b.B)) + " / " + N(alpha) + ")";
+        return LegacySum + N(Channel(a.R, b.R)) + " " + N(Channel(a.G, b.G)) + " " + N(Channel(a.B, b.B)) + " / " + N(alpha) + ")";
     }
 
     /// <summary>The value as <c>getComputedStyle</c> writes it: lengths with their unit (CSSOM section 9).</summary>
@@ -302,7 +315,10 @@ internal static class SvgValues
         {
             if (TryColor(from, false, out CssColor a) && TryColor(to, false, out CssColor b))
             {
-                return SvgSerializer.Rgb(Mix(Channels(in a), Channels(in b), t));
+                // CSS Color 4 §12: two legacy colours mix in sRGB, any other pair in Oklab.
+                ColorValue x = Modern(from, in a) ? InSpace(in a) : Channels(in a), y = Modern(to, in b) ? InSpace(in b) : Channels(in b);
+                ColorValue mixed = ColorInterpolation.Lerp(in x, in y, t);
+                return mixed.SpaceCode == 0 && mixed.Missing == 0 ? SvgSerializer.Rgb(mixed) : mixed.ToCss();
             }
         }
         else if (TryPairs(name, from, to, out double[] x, out double[] y, out bool[] percent, out int n))

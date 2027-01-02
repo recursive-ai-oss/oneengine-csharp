@@ -32,6 +32,17 @@ public sealed class XmlDocumentParser
         _source = xml;
     }
 
+    /// <summary>As <see cref="XmlDocumentParser(string, string, MutableDocumentOptions?)"/>, for a document that arrived with a <c>Content-Language</c> header.</summary>
+    /// <param name="xml">The whole text of the document.</param>
+    /// <param name="contentType">Its XML media type.</param>
+    /// <param name="options">The document's limits.</param>
+    /// <param name="contentLanguage">The header's value, as for <see cref="MutableDocument.ParseXml(string, string, MutableDocumentOptions?, string?)"/>.</param>
+    /// <exception cref="ArgumentNullException">The text or the content type is null.</exception>
+    /// <exception cref="ArgumentException">The content type is not an XML media type.</exception>
+    /// <exception cref="DomException"><see cref="DomExceptionKind.LimitExceeded"/> as for the other constructor.</exception>
+    public XmlDocumentParser(string xml, string contentType, MutableDocumentOptions? options, string? contentLanguage)
+        : this(xml, contentType, options) => Document.SetTransportLanguage(contentLanguage);
+
     private readonly string _source;
 
     /// <summary>The document being read. It has the global custom element registry, as one a window shows does.</summary>
