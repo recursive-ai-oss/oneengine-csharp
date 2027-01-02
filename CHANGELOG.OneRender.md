@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (rounded clips of broken boxes)
+
+- Under `box-decoration-break: slice` the overflow clip of a box that a column or page break cut is square on the cut sides, and in vertical writing modes the corners that go square are those on the cut sides, not the top and bottom (CSS Fragmentation 3 section 5.4).
+
 ### Fixed (empty contained boxes in columns)
 
 - An empty box with size containment that is taller than a column and does not start one moves to the next column whole (CSS Fragmentation 3 section 4.1).
