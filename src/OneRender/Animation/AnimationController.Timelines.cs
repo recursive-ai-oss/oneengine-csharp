@@ -432,7 +432,9 @@ internal sealed partial class AnimationController
         int i = Array.LastIndexOf(style.ScrollNames, name);
         if (i >= 0)
         {
-            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
+            // A box the engine made for a part of an element, such as a file input's button, reports the element as its source.
+            int source = _tree!.SourceIndexOf(node) < 0 && _tree.PseudoTargetOf(node) == Interaction.PseudoElementTarget.None ? _tree.ParentOf(node) : node;
+            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree, source), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
         }
 
         i = Array.LastIndexOf(style.ViewNames, name);
