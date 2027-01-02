@@ -30,6 +30,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (justify-items legacy)
 
 - `justify-items: legacy` computes to the parent's value when that holds `legacy` beside `left`, `right` or `center`, and `left legacy` is written back as `legacy left`.
+### Added (timeline shorthands)
+
+- `scroll-timeline` and `view-timeline` expand to their longhands; `view-timeline` includes `view-timeline-inset`.
 
 ### Fixed (computed grid values)
 

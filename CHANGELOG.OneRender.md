@@ -48,6 +48,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (tables in flex containers and grids)
 
 - A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
+### Added (drawing over a video)
+
+- `InteractivePage.SetVideoOverlay(video, list)` paints a host's display list over a video's picture, under its controls, clipped to the content box, as items of the page's own list. Captions drawn so blend with the picture as page content does.
+
+### Fixed (scroll and view timelines)
+
+- A view timeline stays active in a scroll container with nothing to scroll.
+- A `foreignObject` is a view timeline subject by its own rectangle in the svg.
+- Timelines declared on `::file-selector-button` work, and a scroll timeline there reports the input as its source.
+- A nearest `scroll()` timeline follows its source when the writing mode changes.
+- With `HostRunsScripts`, timelines are sampled by frames and not by the first build, and a script reads a newly declared one as inactive until then.
+- A timeline set or cleared by a script stays when `animation-timeline` changes.
+- `AnimationKeyframe.IsAttachmentRangeEmpty` tells an offset that is not a number from one that is not placed yet.
+
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
