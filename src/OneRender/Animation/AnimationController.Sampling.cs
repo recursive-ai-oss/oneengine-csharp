@@ -249,7 +249,7 @@ internal sealed partial class AnimationController
             return MotionLevel.None;
         }
 
-        if (running && e.CustomApplied && font.Equals(e.FontApplied) && line.Equals(e.LineHeightApplied) && SameCustomValues(e))
+        if (running && e.CustomApplied && font.Equals(e.FontApplied) && line.Equals(e.LineHeightApplied) && SameCustomValues(e) && (e.CustomTainted?.Count ?? 0) == e.CustomTaintedApplied)
         {
             return MotionLevel.None;
         }
@@ -289,6 +289,7 @@ internal sealed partial class AnimationController
         e.FontApplied = font;
         e.LineHeightApplied = line;
         RememberCustomValues(e, running);
+        e.CustomTaintedApplied = e.CustomTainted?.Count ?? 0;
         MotionLevel level = MotionLevel.None;
         ComputedValues was = row;
         for (int i = 0; i < Properties.Count; i++)
@@ -320,7 +321,7 @@ internal sealed partial class AnimationController
         return below > level ? below : level;
     }
 
-    private static RecursiveAI.OneHtml.Css.CustomPropertyOverrides CustomOverridesOf(ElementEffects e, RecursiveAI.OneHtml.Node node)
+    private RecursiveAI.OneHtml.Css.CustomPropertyOverrides CustomOverridesOf(ElementEffects e, RecursiveAI.OneHtml.Node node)
     {
         var overrides = new RecursiveAI.OneHtml.Css.CustomPropertyOverrides();
         foreach (KeyValuePair<string, string> kv in e.CustomNow ?? [])
@@ -337,7 +338,8 @@ internal sealed partial class AnimationController
                 transition = string.Equals(e.Transitions[i].CustomName, kv.Key, StringComparison.Ordinal);
             }
 
-            overrides.Set(node, kv.Key, kv.Value, transition ? RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Transition : RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Animation);
+            overrides.SetCarrying(node, kv.Key, kv.Value, transition ? RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Transition : RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Animation,
+                IsCustomTainted(e, node, kv.Key));
         }
 
         return overrides;

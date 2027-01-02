@@ -124,10 +124,11 @@ public class ComputedValueTests
     public void LogicalFloatAndClearFollowDirection()
     {
         Assert.Equal(FloatKind.Left, Compute("float:inline-start").Floating);
-        Assert.Equal(FloatKind.Right, Compute("float:inline-start", "direction:rtl").Floating);
+        // CSS Logical 1 section 2.1: relative to the containing block's direction, so the parent has to be a block.
+        Assert.Equal(FloatKind.Right, Compute("float:inline-start", "display:block;direction:rtl").Floating);
         Assert.Equal(FloatKind.Right, Compute("float:inline-end").Floating);
         Assert.Equal(ClearKind.Left, Compute("clear:inline-start").Clear);
-        Assert.Equal(ClearKind.Left, Compute("clear:inline-end", "direction:rtl").Clear);
+        Assert.Equal(ClearKind.Left, Compute("clear:inline-end", "display:block;direction:rtl").Clear);
     }
 
     [Fact]

@@ -21,6 +21,30 @@ internal sealed partial class Fragmenter
     private double[]? _liftShift;
     private bool _liftUsed;
 
+    // For a block a spanner split: the fragment of its continuation after that spanner.
+    private int[]? _liftNext;
+
+    // The last of the pieces spanners split the block in fragment into, or fragment itself when none did.
+    internal int LastContinuation(FragmentTree tree, int fragment)
+    {
+        int last = fragment;
+        while (_liftNext is { } next && last < next.Length)
+        {
+            int piece = next[last];
+            // Pieces are made after what they continue; anything else here is left from an earlier tree.
+            if (piece <= last || piece >= tree.Count || tree.BoxOf(piece) != tree.BoxOf(last)
+                || ((FragmentTraits)tree.TraitsOf(last) & FragmentTraits.BlockContinuesAfter) == 0
+                || ((FragmentTraits)tree.TraitsOf(piece) & FragmentTraits.BlockContinuesBefore) == 0)
+            {
+                break;
+            }
+
+            last = piece;
+        }
+
+        return last;
+    }
+
     // Entries of fragments that are not continuation pieces are never read: the trait is set only by LiftOne (and cleared with the fragment).
     private double LiftShiftOf(int fragment) =>
         _liftShift is { } a && fragment < a.Length && ((FragmentTraits)_t.TraitsOf(fragment) & FragmentTraits.BlockContinuesBefore) != 0 ? a[fragment] : 0;
@@ -412,9 +436,11 @@ internal sealed partial class Fragmenter
             if (_liftShift is null || _liftShift.Length < _t.Count + 16)
             {
                 Array.Resize(ref _liftShift, Math.Max(_t.Count + 16, (_liftShift?.Length ?? 0) * 2));
+                Array.Resize(ref _liftNext, _liftShift.Length);
             }
 
             _liftShift[piece] = cutBot - (_lsTop[i] - _liftShift[a]);
+            _liftNext![a] = piece;
             _liftUsed = true;
 
             var br = new Rect(ar.X, ar.Y, ar.Width, beforeH);
