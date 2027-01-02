@@ -161,7 +161,12 @@ public sealed class PageAnimation
     /// <summary>The start time in ms on the timeline, NaN when unresolved. Setting it follows §4.4.5.</summary>
     public double StartTime
     {
-        get => _core.StartUnreported && _core.Pending == PendingKind.Play ? double.NaN : _core.StartTime;
+        get
+        {
+            _page.PrepareTimingRead(_core);
+            return _core.StartUnreported && _core.Pending == PendingKind.Play ? double.NaN : _core.StartTime;
+        }
+
         set
         {
             _page.PrepareAnimationOperation(_core);
@@ -208,7 +213,15 @@ public sealed class PageAnimation
     }
 
     /// <summary>True while a play or pause task waits for the next frame.</summary>
-    public bool Pending => _core.Pending != PendingKind.None;
+    public bool Pending
+    {
+        get
+        {
+            // CSS Animations 1: a change of animation-play-state counts for script that asks right after making it.
+            _page.PrepareTimingRead(_core);
+            return _core.Pending != PendingKind.None;
+        }
+    }
 
     /// <summary>The replace state (§5.5.1).</summary>
     public AnimationReplaceState ReplaceState => (AnimationReplaceState)(byte)_core.Replace;
