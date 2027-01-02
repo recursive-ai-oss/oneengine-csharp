@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (legends removed through `display: contents`)
+
+- A legend added to or removed from a `display: contents` element in a fieldset changes which legend is rendered, as on a new page.
+
 ### Fixed (line height of native drop-downs and button inputs)
 
 - `getComputedStyle()` reports `normal` for the line height of a drop-down or button input with its native look, whatever was declared.
