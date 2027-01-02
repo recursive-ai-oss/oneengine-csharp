@@ -16,8 +16,8 @@ public class InlineSvgUnwrittenTests
     private const string Html =
         "<!DOCTYPE html><html><head><style>html,body{margin:0}.a{fill:red}.b{fill:#00f;stroke:#000}.thick rect{stroke-width:3px}" +
         "#box{color:green}#box.ink{color:purple}svg:hover .a{fill:orange}</style></head><body><div id=box>" +
-        "<svg id=s width=200 height=100><g id=g><rect id=r0 class=a x=0 y=0 width=20 height=20 /><rect id=r1 class=b x=30 y=0 width=20 height=20 />" +
-        "<circle id=c cx=80 cy=20 r=10 fill=currentColor /><text id=t x=0 y=60>text</text></g></svg></div><p id=after>after</p>";
+        "<svg id=s width=200 height=100><defs><clipPath id=clip><rect id=cr width=40 height=40 /></clipPath></defs><g id=g clip-path=url(#clip)><rect id=r0 class=a x=0 y=0 width=20 height=20 /><rect id=r1 class=b x=30 y=0 width=20 height=20 />" +
+        "<circle id=c cx=80 cy=20 r=10 fill=currentColor /><text id=t x=0 y=60>text</text></g></svg></div><div style=\"width:50px;height:20px;background:#333;clip-path:url(#clip)\"></div><p id=after>after</p>";
 
     private static void Change(Random random, MutableDocument md, ref int made)
     {
@@ -25,7 +25,7 @@ public class InlineSvgUnwrittenTests
         List<MutableNode> shapes = g.QuerySelectorAll("*");
         MutableNode shape = shapes.Count > 0 ? shapes[random.Next(shapes.Count)] : default;
         string number = random.Next(0, 60).ToString(CultureInfo.InvariantCulture);
-        switch (random.Next(8))
+        switch (random.Next(9))
         {
             case 0 when !shape.IsNull:
                 shape.SetAttribute(random.Next(2) == 0 ? "x" : "y", number);
@@ -53,6 +53,9 @@ public class InlineSvgUnwrittenTests
                 break;
             case 6 when !shape.IsNull:
                 shape.SetAttribute("fill", random.Next(2) == 0 ? "teal" : "currentColor");
+                break;
+            case 7:
+                md.GetElementById("cr").SetAttribute("width", number);
                 break;
             default:
                 md.GetElementById("after").SetAttribute("title", number);

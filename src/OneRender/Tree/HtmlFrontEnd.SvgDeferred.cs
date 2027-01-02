@@ -8,41 +8,49 @@ namespace OneRender.Tree;
 public sealed partial class HtmlFrontEnd
 {
     /// <summary>
-    /// Leaves the markup of a restyled drawing to be written when it is read. Only where writing it does nothing else: no elements or
-    /// other drawings are styled, moved or loaded by it.
+    /// Leaves the markup of a restyled drawing to be written when it is read. Only where writing it does nothing else: no elements are
+    /// styled, moved or loaded by it.
     /// </summary>
     private bool TryDeferDrawing(StyledTree tree, int node, LayoutNode element, StyleSource styles)
     {
-        if (tree.FirstChildOf(node) >= 0 || tree.HasSvgMotion || tree.WrittenSourceOf(node) is not { } written || HasSvgDefs(written)
+        if (tree.FirstChildOf(node) >= 0 || tree.HasSvgMotion || tree.WrittenSourceOf(node) is null
             || VisitedSvgStyles(element, styles) is not null)
         {
             return false;
         }
 
-        bool text = false;
-        if (!OnlyDraws(element, styles, ref text))
+        DrawingContent content = DrawingContent.None;
+        if (!OnlyDraws(element, styles, ref content))
         {
             return false;
         }
 
+        // Its definitions are read from the elements, not the markup, so they are read again now as after any edit of them.
+        _svgDefsStale |= (content & DrawingContent.Definitions) != 0 || tree.DrawsDefinitions(node);
+
         SvgOffsetShapes.Refresh(element, tree.OffsetShapes, _svgText);
         tree.KeepSvgWrites(node);
-        tree.LeaveUnwritten(node, this, text);
+        tree.LeaveUnwritten(node, this, content);
         tree.NoteReplaced(node);
         return true;
     }
 
-    // Whether the drawing holds nothing that other drawings refer to, that has boxes or pictures of its own, or that runs an animation.
-    private bool OnlyDraws(LayoutNode element, StyleSource styles, ref bool text)
+    // Whether the drawing holds nothing that has boxes or pictures of its own, is drawn from elsewhere, or runs an animation.
+    private bool OnlyDraws(LayoutNode element, StyleSource styles, ref DrawingContent content)
     {
         if (element.Namespace == ElementNamespace.Svg
-            && element.LocalName is "defs" or "filter" or "clipPath" or "mask" or "foreignObject" or "use" or "image" or "feImage"
+            && element.LocalName is "foreignObject" or "use" or "image" or "feImage"
                 or "animate" or "animateMotion" or "animateTransform" or "set")
         {
             return false;
         }
 
-        text |= element.LocalName == "text";
+        content |= element.LocalName switch
+        {
+            "text" => DrawingContent.Text,
+            "filter" or "clipPath" or "mask" => DrawingContent.Definitions,
+            _ => DrawingContent.None,
+        };
         ComputedStyle cascaded = styles.GetStyle(element);
         if (cascaded.IsDeclared(SvgAnimationNameId) || cascaded.IsDeclared(SvgTransitionDurationId) || cascaded.IsDeclared(SvgTransitionDelayId)
             || _svgScripted?.Contains(element.Index) == true)
@@ -52,7 +60,7 @@ public sealed partial class HtmlFrontEnd
 
         for (LayoutNode child = element.FirstChild; !child.IsNull; child = child.NextSibling)
         {
-            if (child.IsElement && !OnlyDraws(child, styles, ref text))
+            if (child.IsElement && !OnlyDraws(child, styles, ref content))
             {
                 return false;
             }

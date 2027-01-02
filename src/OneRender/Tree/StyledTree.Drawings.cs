@@ -4,6 +4,14 @@ using System.Runtime.CompilerServices;
 
 namespace OneRender.Tree;
 
+[Flags]
+internal enum DrawingContent : byte
+{
+    None = 0,
+    Text = 1,
+    Definitions = 2,
+}
+
 // The markup of an inline svg is what its painting and hit testing read, and nothing of layout does. A restyle that only changes a
 // drawing notes it here and the markup is written when first read, so that the flushes script forces between two paints write it once.
 public sealed partial class StyledTree
@@ -17,20 +25,12 @@ public sealed partial class StyledTree
     /// <summary>For tests: how many drawings are waiting to be written.</summary>
     internal int UnwrittenDrawings => _unwritten?.Count ?? 0;
 
-    // The waiting drawings that hold text, which is drawn with the page's fonts.
-    private HashSet<int>? _unwrittenText;
+    // What the waiting drawings hold that is asked for without writing them.
+    private Dictionary<int, DrawingContent>? _unwrittenContent;
 
-    internal void LeaveUnwritten(int node, HtmlFrontEnd writer, bool text)
+    internal void LeaveUnwritten(int node, HtmlFrontEnd writer, DrawingContent content)
     {
-        if (text)
-        {
-            (_unwrittenText ??= []).Add(node);
-        }
-        else
-        {
-            _unwrittenText?.Remove(node);
-        }
-
+        (_unwrittenContent ??= [])[node] = content;
         (_unwritten ??= [])[node] = writer;
         (_drawingStamps ??= [])[node] = ++_stamps;
         ReplacedChanges++;
@@ -41,8 +41,13 @@ public sealed partial class StyledTree
 
     internal bool IsUnwritten(int i) => _unwritten?.ContainsKey(i) == true;
 
-    /// <summary>Whether the drawing may hold text, told without writing it.</summary>
-    internal bool DrawsText(int i) => IsUnwritten(i) ? _unwrittenText?.Contains(i) == true : _src[i]?.Contains("<text", StringComparison.Ordinal) != false;
+    /// <summary>Whether the drawing may hold text, which is drawn with the page's fonts, told without writing it.</summary>
+    internal bool DrawsText(int i) =>
+        IsUnwritten(i) ? (_unwrittenContent![i] & DrawingContent.Text) != 0 : _src[i]?.Contains("<text", StringComparison.Ordinal) != false;
+
+    /// <summary>Whether the drawing holds a filter, clip path or mask, which boxes anywhere may refer to, told without writing it.</summary>
+    internal bool DrawsDefinitions(int i) =>
+        IsUnwritten(i) ? (_unwrittenContent![i] & DrawingContent.Definitions) != 0 : HtmlFrontEnd.HasSvgDefs(_src[i]);
 
     /// <summary>A value that changes whenever what the node shows of its replaced content does, without writing a drawing.</summary>
     internal int ShownStamp(int i) =>

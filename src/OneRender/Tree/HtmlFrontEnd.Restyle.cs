@@ -139,7 +139,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             bool changed = tree.IsUnwritten(node) || !SvgPercentTransforms.Same(markup, tree.WrittenSourceOf(node));
             if (changed)
             {
-                _svgDefsStale |= HasSvgDefs(markup) || HasSvgDefs(tree.WrittenSourceOf(node));
+                _svgDefsStale |= HasSvgDefs(markup) || tree.DrawsDefinitions(node);
                 tree.SetReplacedSource(node, markup);
             }
 
