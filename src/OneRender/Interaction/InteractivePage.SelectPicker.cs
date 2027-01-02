@@ -19,6 +19,9 @@ public sealed partial class InteractivePage
     private bool _pickerOpenedByKey;
     private bool _openingByPress;
 
+    // The release going on was on an option, so the click that follows it has nothing left to do.
+    private bool _releasedOnOption;
+
     // The select whose picker the press that is down opened, and where that press was.
     private Node _pressedSelect;
     private double _pressedSelectX;
@@ -164,22 +167,23 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
-    // The press that opened a picker can be dragged to an option and released there to choose it. A release where the press was does not
-    // choose, also when the picker covers its select.
+    // A mouse or pen picks when it is released on an option, before the click. So the press that opened a picker can be dragged to an
+    // option; a release where that press was does not choose, also when the picker covers its select. A canceled release chooses nothing.
     private InputOutcome ReleaseOnOption(Node target, in PointerInput p, bool canceled)
     {
         Node pressed = _pressedSelect;
         _pressedSelect = default;
-        if (pressed.IsNull || canceled || (pressed = Renode(pressed)).IsNull || !_page.Form.IsOpen(pressed)
-            || (Math.Abs(p.X - _pressedSelectX) <= DragPickDistance && Math.Abs(p.Y - _pressedSelectY) <= DragPickDistance))
+        _releasedOnOption = false;
+        Node select = SelectOfTarget(target, out Node option);
+        if (select.IsNull || option.IsNull || !_page.Form.IsOpen(select) || !IsBaseDropDown(select))
         {
             return InputOutcome.None;
         }
 
-        Node select = SelectOfTarget(target, out Node option);
-        return !select.IsNull && select.Equals(pressed) && !option.IsNull && !IsDisabledControl(option)
-            ? PickInPicker(select, option, default)
-            : InputOutcome.None;
+        _releasedOnOption = true;
+        bool opening = !pressed.IsNull && Renode(pressed).Equals(select)
+            && Math.Abs(p.X - _pressedSelectX) <= DragPickDistance && Math.Abs(p.Y - _pressedSelectY) <= DragPickDistance;
+        return canceled || opening || IsDisabledControl(option) ? InputOutcome.None : PickInPicker(select, option, default);
     }
 
     // An option picked with the pointer or a key: a multiple select toggles it and stays open, any other takes it and closes.

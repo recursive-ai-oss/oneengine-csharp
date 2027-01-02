@@ -1504,6 +1504,8 @@ public sealed partial class InteractivePage
         _page.Form.SetOpen(select, open);
         if (open)
         {
+            // What the picker is before :open applies: rules of :open that change it close it again at the flush.
+            _page.Form.OpenMode = PickerMode(select);
             _pickerFocus = select;
             int sel = GetSelectedIndex(select);
             _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
@@ -1598,8 +1600,10 @@ public sealed partial class InteractivePage
         // With base appearance the press opens and closes the picker, not the click, and only a click on an option picks.
         if (IsBaseDropDown(select))
         {
-            // Canceling the release keeps the picker as it is.
-            return _page.Form.IsOpen(select) && !option.IsNull && !ReleaseDefaultPrevented ? PickInPicker(select, option, ct) : InputOutcome.None;
+            // A finger's tap, or a click no pointer made, picks here; a mouse has picked on its release.
+            bool picked = _releasedOnOption;
+            _releasedOnOption = false;
+            return _page.Form.IsOpen(select) && !option.IsNull && !picked ? PickInPicker(select, option, ct) : InputOutcome.None;
         }
 
         if (!IsMultipleOrList(select))

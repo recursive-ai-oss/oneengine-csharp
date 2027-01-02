@@ -321,6 +321,7 @@ public sealed partial class InteractivePage
                 outcome |= HighlightUnderPointer(target, cancellationToken);
                 break;
             case PointerAction.Down:
+                _releasedOnOption = false;
                 outcome |= CloseDropdownOnOutsidePress(target, cancellationToken);
                 outcome |= ClosePickerOnOutsidePress(target, in input, cancellationToken);
                 if (touch && slot is not null)

@@ -512,4 +512,14 @@ public class SelectPickerTests
         Assert.NotEqual(edge, p.FocusedElement.GetAttribute("id"));
         Assert.NotEqual(top, Box(p, "o30").Y);
     }
+
+    [Fact]
+    public void APickerWhoseOpenRulesChangeItsAppearanceClosesAtOnce()
+    {
+        InteractivePage p = Page(Three, "select:open::picker(select){appearance:auto}");
+        p.Focus(Ix.Id(p, "s"));
+        p.HandleKey(Ix.Key("ArrowDown"));
+        p.Flush();
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
 }

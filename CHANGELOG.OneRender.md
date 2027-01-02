@@ -83,7 +83,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
 - A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
 - A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
-- Opening a picker scrolls the focused option into view, and Page Up and Page Down page by what is in sight. A canceled mouseup on an option picks nothing.
+- Opening a picker scrolls the focused option into view, and Page Up and Page Down page by what is in sight. A mouse picks an option on mouseup, before the click; a canceled one picks nothing. Rules of `:open` that change the picker's appearance close it.
 - A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 ### Fixed (margins of row flex items across breaks)
 
