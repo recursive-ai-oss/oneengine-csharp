@@ -19,6 +19,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A size-contained float after lines only can move to the next column whole, margins included.
 - Inside an absolutely positioned box, content that overflows a box of a set height keeps its unbreakable boxes whole in columns.
 
+- An annotation under a ruby base holding an image or an inline block starts at the bottom of that box, also when it is aligned to the top or middle of the line, and an annotation of boxes only adds no room for text below them.
+
 ### Fixed (repeated table headers and footers in columns)
 
 - Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
