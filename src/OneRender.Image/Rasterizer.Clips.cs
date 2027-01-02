@@ -13,15 +13,17 @@ using Rgba32 = OneImage.Rgba32;
 namespace OneRender.Image;
 
 // A curved clip whose coverage is multiplied into each draw by itself lets what lies under a later draw show through its edge: two
-// draws at coverage a leave 1 - (1 - a)^2 of the edge pixel covered. CSS Masking 1 section 4 clips what the element and its descendants
-// paint as one picture, so where two draws meet such an edge they are first composited and the result is clipped once.
+// draws at coverage a leave 1 - (1 - a)^2 of the edge pixel covered. The commonest case is a box's background followed by the clip
+// of the same outline (overflow or background-clip, CSS Backgrounds 3 section 4.3): the two are drawn over a copy of what is under
+// them and the clip is applied once.
 internal sealed partial class Rasterizer
 {
     // Each level holds two canvases of its size; deeper clips are applied draw by draw.
     private const int MaxGroupClips = 8;
 
-    // A clip holding more items than this is applied draw by draw, which also bounds the search made for every clip.
-    private const int MaxGroupClipItems = 256;
+    // A longer clip, or one holding a transform, is one a compositor may draw in parts (a scroller among them), and parts must give
+    // the pixels of the whole. This also bounds the search made for every pair.
+    private const int MaxGroupClipItems = 64;
 
     private int _groupClips;
 
@@ -39,14 +41,14 @@ internal sealed partial class Rasterizer
             ? push.Kind == ItemKind.PushClipRoundedRect && push.Rect == fill.Rect && push.Radii.Equals(fill.Radii)
             : push.Kind == ItemKind.PushClipPath && push.PathVerbs.SequenceEqual(fill.PathVerbs) && push.PathCoords.SequenceEqual(fill.PathCoords)
                 && (push.FillRule == fill.FillRule || fill.PathVerbs.LastIndexOf((byte)PathVerb.Move) == 0);
-        if (!same || !EdgeIsShared(i + 1, in push, 1))
+        if (!same || !EdgeIsShared(i + 1, in push))
         {
             return false;
         }
 
         Path local = push.Kind == ItemKind.PushClipPath ? Shapes.FromItem(push) : Shapes.RoundedRect(push.Rect, push.Radii);
         PushClip(push, local, false, default, push.Kind == ItemKind.PushClipPath && push.FillRule == FillRule.EvenOdd);
-        if (!OpenClipGroup(i, in push, true))
+        if (!OpenClipGroup(i, in push))
         {
             Restore();
             return false;
@@ -57,18 +59,9 @@ internal sealed partial class Rasterizer
         return true;
     }
 
-    // Called with the clip of item i just pushed.
-    private void TryGroupClip(int i, in DisplayItem push)
-    {
-        if (!_clip.IsEmpty && EdgeIsShared(i, in push, 0))
-        {
-            OpenClipGroup(i, in push, false);
-        }
-    }
-
-    // True when at least two draws (counting `before` already known) reach the curved or slanted part of the clip's edge. The answer
-    // depends on the list and the transform alone, so that a redraw of a part gives the pixels of a redraw of the whole.
-    private bool EdgeIsShared(int i, in DisplayItem push, int before)
+    // True when something the clip of item i holds reaches the curved or slanted part of its edge, which its background covers too.
+    // The answer depends on the list and the transform alone, so that a redraw of a part gives the pixels of a redraw of the whole.
+    private bool EdgeIsShared(int i, in DisplayItem push)
     {
         int match = push.MatchIndex;
         if (_plane || _in3D || match <= i || match - i > MaxGroupClipItems || _groupClips >= MaxGroupClips)
@@ -90,14 +83,14 @@ internal sealed partial class Rasterizer
             down = new RectF(left, r.Y + ry, right - left, r.Height - (2 * ry));
         }
 
-        int reaching = before;
+        bool reached = false;
         for (int j = i + 1; j < match; j++)
         {
             DisplayItem inner = _list[j];
             switch (inner.Kind)
             {
-                // Both read or order what is behind them across layers, which a group of its own would change.
-                case ItemKind.BackdropFilter or ItemKind.PushTransform3D:
+                // A transform may move by itself in a compositor; a backdrop filter reads what is behind it across layers.
+                case ItemKind.BackdropFilter or ItemKind.PushTransform or ItemKind.PushTransform3D:
                     return false;
                 case ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow
                     or ItemKind.Image or ItemKind.GlyphRun or ItemKind.StrokeGlyphRun or ItemKind.SvgImage:
@@ -105,14 +98,14 @@ internal sealed partial class Rasterizer
                     RectF d = new((b.X * _dpr) - _off.X, (b.Y * _dpr) - _off.Y, b.Width * _dpr, b.Height * _dpr);
                     if (!b.IsEmpty && !(rounded && (Holds(across, d) || Holds(down, d))) && !RingOutsideClip(j, in inner))
                     {
-                        reaching++;
+                        reached = true;
                     }
 
                     break;
             }
         }
 
-        return reaching >= 2;
+        return reached;
     }
 
     // A border or outline whose inner edge is the outline of the rounded clip right around it lies wholly outside the clip. Its
@@ -144,7 +137,7 @@ internal sealed partial class Rasterizer
     // Swaps in a canvas that starts as a copy of what is under the clip, so draws inside (blend modes among them) see the same backdrop
     // and every pixel wholly inside the clip comes out as it would have. The group is an improvement, not an effect the content asks for:
     // when it cannot be afforded the clip is applied draw by draw and nothing is reported.
-    private bool OpenClipGroup(int index, in DisplayItem push, bool withHead)
+    private bool OpenClipGroup(int index, in DisplayItem push)
     {
         if (_clip.Path is null || _groups >= MaxOpenGroups / 2)
         {
@@ -161,7 +154,7 @@ internal sealed partial class Rasterizer
         }
 
         Canvas under = _target;
-        if (BeginLayer(index, push, ItemKind.PushClipRect, false, EffectBudget.Layer, out _, within: new RectI(x0, y0, x1 - x0, y1 - y0), withHead: withHead) != LayerStart.Opened)
+        if (BeginLayer(index, push, ItemKind.PushClipRect, false, EffectBudget.Layer, out _, within: new RectI(x0, y0, x1 - x0, y1 - y0), withHead: true) != LayerStart.Opened)
         {
             return false;
         }

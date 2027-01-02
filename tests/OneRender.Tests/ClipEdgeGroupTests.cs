@@ -38,7 +38,7 @@ public class ClipEdgeGroupTests
     }
 
     [Fact]
-    public void APartDrawnAloneMatchesTheWholeUnderAGroupedClip()
+    public void APartDrawnAloneMatchesTheWholeUnderAClippedBackground()
     {
         var fonts = FontProviders.CreateDefault();
         const string Page = "<!DOCTYPE html><style>body{margin:8px;font:14px sans-serif}#a{width:180px;height:90px;border-radius:30px;overflow:hidden;"

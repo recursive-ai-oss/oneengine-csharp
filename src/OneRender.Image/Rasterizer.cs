@@ -408,7 +408,6 @@ internal sealed partial class Rasterizer : IDisposable
                 if (!SkipClipped(it))
                 {
                     PushClip(it, Shapes.RoundedRect(it.Rect, it.Radii), false, default);
-                    TryGroupClip(i, in it);
                 }
 
                 break;
@@ -416,7 +415,6 @@ internal sealed partial class Rasterizer : IDisposable
                 if (!SkipClipped(it))
                 {
                     PushClip(it, Shapes.FromItem(it), false, default, it.FillRule == FillRule.EvenOdd);
-                    TryGroupClip(i, in it);
                 }
 
                 break;
