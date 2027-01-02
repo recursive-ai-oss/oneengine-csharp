@@ -17,6 +17,9 @@ internal sealed class SvgLengthEnv
     private readonly double _svgFontSize;
     private readonly double _svgLineHeight;
 
+    /// <summary>How many values have been asked for that are resolved against the page.</summary>
+    public int Lowerings { get; private set; }
+
     /// <summary>Creates the environment of one inline svg.</summary>
     /// <param name="env">The viewport and the root element's font, as the page's styles were computed under.</param>
     /// <param name="svgFontSize">The svg element's computed font size, in unzoomed px.</param>
@@ -71,6 +74,8 @@ internal sealed class SvgLengthEnv
         {
             return null;
         }
+
+        Lowerings++;
 
         LengthContext ctx = ContextFor(fontSize > 0 ? fontSize : _svgFontSize);
         var sb = new StringBuilder(value.Length);

@@ -73,6 +73,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (element image sources)
 
 - `IImageSource.TryGetElementSource` is asked for `input type=image`, `embed` and `object` as for `img`.
+### Changed (writing an inline svg again)
+
+- An inline svg that changes is written again with only the changed elements worked out anew; the tags of the others are taken over from the last writing. The markup is the same.
 
 ### Fixed (margins of row flex items across breaks)
 

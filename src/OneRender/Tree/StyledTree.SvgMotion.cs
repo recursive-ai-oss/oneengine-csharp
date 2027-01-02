@@ -246,6 +246,14 @@ public sealed partial class StyledTree
     internal int SvgDefsVersion { get; set; }
 
     /// <summary>Records what a drawing's markup was made with; only one that says currentColor depends on it.</summary>
+    // What each inline svg that has been written again was last written from, by styled node.
+    private Dictionary<int, SvgWriteCache>? _svgWrites;
+
+    internal SvgWriteCache? SvgWritesOf(int node) => _svgWrites?.GetValueOrDefault(node);
+
+    /// <summary>Keeps what the svg is written from as of now: a drawing changed once is likely to change again.</summary>
+    internal void KeepSvgWrites(int node) => (_svgWrites ??= []).TryAdd(node, new SvgWriteCache());
+
     internal void NoteSvgInk(int node, string? markup, ColorValue color)
     {
         if (markup is not null && markup.Contains("currentColor", StringComparison.OrdinalIgnoreCase))
