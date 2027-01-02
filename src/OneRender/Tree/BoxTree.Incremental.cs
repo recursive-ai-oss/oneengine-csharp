@@ -644,6 +644,73 @@ public sealed partial class BoxTree
     /// </summary>
     internal BoxUpdate ApplyChanges(CancellationToken cancellationToken = default)
     {
+        Array.Clear(_compared);
+        _comparing = true;
+        try
+        {
+            return ApplyPending(cancellationToken);
+        }
+        finally
+        {
+            _comparing = false;
+        }
+    }
+
+    // Pairs of rows compared during one ApplyChanges: many nodes go from the same row to the same other, one node's pair is asked about
+    // more than once, and each comparison copies a whole style. No row is rewritten while it runs; outside it nothing is remembered.
+    private readonly (ulong Pair, Compared Known)[] _compared = new (ulong, Compared)[16];
+    private bool _comparing;
+
+    [Flags]
+    private enum Compared : byte
+    {
+        PaintAsked = 1,
+        PaintOnly = 2,
+        PlacementAsked = 4,
+        PlacementOnly = 8,
+    }
+
+    private bool PaintOnly(StyleId from, StyleId to)
+    {
+        if (!_comparing)
+        {
+            return ComputedValues.DiffersOnlyInPaint(in Styled.Styles[from], in Styled.Styles[to]);
+        }
+
+        ref Compared known = ref ComparedPair(from, to);
+        if ((known & Compared.PaintAsked) == 0)
+        {
+            known |= ComputedValues.DiffersOnlyInPaint(in Styled.Styles[from], in Styled.Styles[to]) ? Compared.PaintAsked | Compared.PaintOnly : Compared.PaintAsked;
+        }
+
+        return (known & Compared.PaintOnly) != 0;
+    }
+
+    private bool PlacementOnly(StyleId from, StyleId to)
+    {
+        ref Compared known = ref ComparedPair(from, to);
+        if ((known & Compared.PlacementAsked) == 0)
+        {
+            known |= ComputedValues.DiffersOnlyInPlacement(in Styled.Styles[from], in Styled.Styles[to]) ? Compared.PlacementAsked | Compared.PlacementOnly : Compared.PlacementAsked;
+        }
+
+        return (known & Compared.PlacementOnly) != 0;
+    }
+
+    private ref Compared ComparedPair(StyleId from, StyleId to)
+    {
+        ulong pair = (ulong)(uint)from.Index << 32 | (uint)to.Index;
+        ref (ulong Pair, Compared Known) slot = ref _compared[(from.Index * 5 ^ to.Index) & (_compared.Length - 1)];
+        if (slot.Pair != pair)
+        {
+            slot = (pair, default);
+        }
+
+        return ref slot.Known;
+    }
+
+    private BoxUpdate ApplyPending(CancellationToken cancellationToken)
+    {
         StyledTree st = Styled;
         ForgetStructural();
         // Past the usual length of the list, patching box by box costs more than generating them all.
@@ -720,7 +787,7 @@ public sealed partial class BoxTree
             if ((kinds & NodeChanges.Style) != 0)
             {
                 StyleId sid = st.StyleOf(node);
-                bool layout = !ComputedValues.DiffersOnlyInPaint(in st.Styles[st.OldStyleOf(node)], in st.Styles[sid]);
+                bool layout = !PaintOnly(st.OldStyleOf(node), sid);
                 // The painter writes a box's own transform and effect scopes again with its items, and declines when they do not come out as they stand. Blending,
                 // isolation, backdrop filters and 3D decide how other boxes are painted, so a change to one of those is left to a full paint.
                 if (ReachesOtherBoxes(in st.Styles[st.OldStyleOf(node)], in st.Styles[sid]))
@@ -729,11 +796,11 @@ public sealed partial class BoxTree
                 }
 
                 // A box can hold another row than the node had before this change, one an animation gave it: what it was laid out with counts too.
-                layout |= _style[principal] != st.OldStyleOf(node).Index && !ComputedValues.DiffersOnlyInPaint(in st.Styles[new StyleId(_style[principal])], in st.Styles[sid]);
+                layout |= _style[principal] != st.OldStyleOf(node).Index && !PaintOnly(new StyleId(_style[principal]), sid);
 
                 // A change that only places the box is not marked for layout: the engine moves its fragment, or the box is marked after all.
                 bool placing = layout && (kinds & (NodeChanges.Text | NodeChanges.Replaced)) == 0 && _nextPiece[principal] < 0
-                    && ComputedValues.DiffersOnlyInPlacement(in st.Styles[st.OldStyleOf(node)], in st.Styles[sid]);
+                    && PlacementOnly(st.OldStyleOf(node), sid);
                 if (placing && (_kind[principal] == (byte)BoxKind.Text || IsPlacement(principal)))
                 {
                     // A text box shares its element's row and reads none of this; a node listed twice is already noted.
@@ -926,7 +993,7 @@ public sealed partial class BoxTree
         bool keepsFlow = true;
         if (_style[box] != sid.Index)
         {
-            if (!ComputedValues.DiffersOnlyInPaint(in Styled.Styles[new StyleId(_style[box])], in Styled.Styles[sid]))
+            if (!PaintOnly(new StyleId(_style[box]), sid))
             {
                 GeometryStamp++;
             }

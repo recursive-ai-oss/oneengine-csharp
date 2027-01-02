@@ -250,7 +250,7 @@ public sealed partial class BlockLayoutEngine
 
             if (start + n == _items.Length)
             {
-                Array.Resize(ref _items, _items.Length * 2);
+                Array.Resize(ref _items, Math.Max(4, _items.Length * 2));
             }
 
             // Sizing an item can lay out a flex container inside it (a box whose lines cross this one's), which takes item slots of its own:

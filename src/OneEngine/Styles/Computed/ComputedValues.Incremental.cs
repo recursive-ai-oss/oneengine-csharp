@@ -79,14 +79,21 @@ public partial struct ComputedValues
         t.Scale = b.Scale;
         t.TransformOrigin = b.TransformOrigin;
         t.TransformOriginZ = b.TransformOriginZ;
-        return DiffersOnlyInPaint(in t, in b);
+        return EqualPastPaint(ref t, in b);
     }
 
     internal static bool DiffersOnlyInPaint(in ComputedValues a, in ComputedValues b)
     {
+        ComputedValues t = a;
+        return EqualPastPaint(ref t, in b);
+    }
+
+    // DiffersOnlyInPaint on a copy the caller gives up: a style is large, and this writes over it.
+    private static bool EqualPastPaint(ref ComputedValues t, in ComputedValues b)
+    {
         // An inline box with opacity below 1 makes a stacking context, and the absolutely positioned boxes inside it are placed under its
         // fragment (CSS Will Change 1 section 3), so crossing 1 changes the fragment tree and takes the layout path.
-        if ((a.Opacity < 1.0) != (b.Opacity < 1.0))
+        if ((t.Opacity < 1.0) != (b.Opacity < 1.0))
         {
             return false;
         }
@@ -94,13 +101,12 @@ public partial struct ComputedValues
         // Collapsed borders take their colors from the cells, rows, columns and table when the table is laid out (CSS 2 section 17.6.2),
         // so a color that changes on a part of such a table lays it out again.
         if (b.BorderCollapse == BorderCollapseKind.Collapse && b.Display.Inside is InnerDisplay.Table or (>= InnerDisplay.TableRowGroup and <= InnerDisplay.TableColumn)
-            && (!a.Color.Equals(b.Color) || !a.BorderTopColor.Equals(b.BorderTopColor) || !a.BorderRightColor.Equals(b.BorderRightColor)
-                || !a.BorderBottomColor.Equals(b.BorderBottomColor) || !a.BorderLeftColor.Equals(b.BorderLeftColor)))
+            && (!t.Color.Equals(b.Color) || !t.BorderTopColor.Equals(b.BorderTopColor) || !t.BorderRightColor.Equals(b.BorderRightColor)
+                || !t.BorderBottomColor.Equals(b.BorderBottomColor) || !t.BorderLeftColor.Equals(b.BorderLeftColor)))
         {
             return false;
         }
 
-        ComputedValues t = a;
         // The size of the container around the box is kept for the styles computed below it; what its own cq lengths come to is in their values.
         t.ContainerW = b.ContainerW;
         t.ContainerH = b.ContainerH;
