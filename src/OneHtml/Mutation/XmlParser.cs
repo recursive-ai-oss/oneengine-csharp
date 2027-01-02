@@ -1289,7 +1289,7 @@ internal sealed class XmlParser : MutableDocument.IAdoptionListener
         MutableNode el;
         if (!_fragment && uri == XmlNames.Html && document.ParserHasRegistry && (isValue is not null || MutableDocument.IsValidCustomName(local)))
         {
-            el = document.CeCreateForXmlToken(local, prefix, isValue, Parent, SetResolved);
+            el = document.CeCreateForXmlToken(local, prefix, isValue, Parent, _resolved.Exists(static a => a is (null, "customelementregistry", _)), SetResolved);
         }
         else
         {

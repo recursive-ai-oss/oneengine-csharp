@@ -77,6 +77,18 @@ public class XmlDocumentTests
     }
 
     [Fact]
+    public void TheStepParserGivesACustomElementWithARegistryAttributeNone()
+    {
+        var parser = new XmlDocumentParser(
+            "<html xmlns='http://www.w3.org/1999/xhtml'><body><x-one customelementregistry='' id='a'><x-two id='b'/></x-one></body></html>", "application/xhtml+xml");
+        MutableDocument d = parser.Document;
+        _ = d.CustomElements;
+        Assert.False(parser.ParseToNextScript(out _));
+        Assert.Null(d.GetElementById("a").CustomElementRegistry);
+        Assert.Null(d.GetElementById("b").CustomElementRegistry);
+    }
+
+    [Fact]
     public void TheStepParserReportsWhereItStopped()
     {
         var parser = new XmlDocumentParser("<a><script/></b>");

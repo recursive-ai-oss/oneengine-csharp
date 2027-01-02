@@ -741,10 +741,10 @@ public sealed partial class MutableDocument
     }
 
     // The XML parser's "create an element for the token" for an HTML element, whose attributes the caller appends.
-    internal MutableNode CeCreateForXmlToken(string localName, string? prefix, string? isValue, MutableNode parent, Action<MutableNode> append)
+    internal MutableNode CeCreateForXmlToken(string localName, string? prefix, string? isValue, MutableNode parent, bool nullRegistry, Action<MutableNode> append)
     {
         CheckElementName(localName);
-        return CeCreateForToken(localName, ElementNamespace.Html, isValue, CeContextSelOrDefault(parent), false, false, element =>
+        return CeCreateForToken(localName, ElementNamespace.Html, isValue, nullRegistry ? RegSel.Null : CeContextSelOrDefault(parent), nullRegistry, false, element =>
         {
             // DOM "create an element": the prefix is set once the element is constructed.
             if (prefix is not null)
