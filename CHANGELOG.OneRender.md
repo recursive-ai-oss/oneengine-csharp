@@ -24,6 +24,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A fixed or absolute box inside an inline-level box in `vertical-lr` lines is placed and sized in the page's axes, not with them swapped.
 
+### Added (style images still loading)
+
+- A host can say that an image or SVG file is still on its way (`IImageSource.IsImagePending`, `IResourceResolver.IsSvgPending`, both false by default). Until `ImageAvailable`, an element with a pending `mask-image` layer is not painted, a pending `clip-path` file is an empty path, and other pictures paint as missing ones without a diagnostic.
+
+### Fixed (rounded clips of broken boxes)
+
+- Under `box-decoration-break: slice` the overflow clip of a box that a column or page break cut is square on the cut sides, and in vertical writing modes the corners that go square are those on the cut sides, not the top and bottom (CSS Fragmentation 3 section 5.4).
+
+### Fixed (positioned boxes in blocks a spanner splits)
+
+- A positioned box placed from the bottom of a block that a `column-span: all` box splits is placed from the end of the part after the spanner and cut by the columns there (CSS Multi-column Layout 1 section 6).
 ### Fixed (content images not there yet)
 
 - An element replaced by a `content` image the host does not have has no size, not the 300 by 150 default.
@@ -63,6 +74,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An unbreakable float below the top padding of its block moves to the next column when it does not fit below the padding.
 - A float that reaches past its block is cut into the following columns also when nothing else reaches that far.
 - Lines and blocks below a float that moves to the next column start after it, not in the float's column past its end (CSS Fragmentation 3 section 4.1).
+### Fixed (attr() text carried by animations and transitions)
+
+- Text made from `attr()` stays barred from URLs when an animation or a transition carries it, including in the standard properties a keyframe sets from such a value (CSS Values 5 section 8.7.2). It could reach `url()` or `image-set()` before.
 
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 

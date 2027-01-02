@@ -349,6 +349,11 @@ internal sealed class ElementEffects
     /// <summary>The value each running custom transition showed at the last tick, by property name; null until one runs.</summary>
     public Dictionary<string, string>? CustomNow;
 
+    // The custom properties whose animated text may have come from an attr() (CSS Values 5 section 8.7.2). A name stays while the
+    // effects do: blocking a URL too long is safe, letting one through is not.
+    public HashSet<string>? CustomTainted;
+    public int CustomTaintedApplied;
+
     /// <summary>True while the row holds values that standard properties took from a running custom property.</summary>
     public bool CustomApplied;
 

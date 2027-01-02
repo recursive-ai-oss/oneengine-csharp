@@ -18,10 +18,51 @@ public sealed partial class Painter
     // The addresses that changed in the call that is running.
     private readonly HashSet<string> _arrived = new(System.StringComparer.Ordinal);
 
+    // What the host said is still loading: an image address (File null), or an SVG file a clip path or mask names, of the tree that asked.
+    // An answer that changes to "not pending" is an arrival even when the lookup's answer stays "nothing", as for a load that failed.
+    // Cleared with the list of what was asked, and no longer than it.
+    private readonly HashSet<(string Address, StyledTree? File)> _pending = [];
+
+    // Whether an image that was not supplied is on its way; noted so that the change is seen.
+    private bool NotePendingImage(string address) =>
+        _images is not null && !ResourceAddress.IsDangling(address, null) && _images.IsImagePending(address) && NotePending(address, null);
+
+    // The same for the SVG file a url(file.svg#id) names, after a lookup that found none.
+    private bool NotePendingSvg(StyledTree? tree, string url) =>
+        tree?.PendingSvgFile?.Invoke(url) is { } address && NotePending(address, tree);
+
+    private bool NotePending(string address, StyledTree? file)
+    {
+        if (_pending.Count < MaxAsked || _pending.Contains((address, file)))
+        {
+            _pending.Add((address, file));
+        }
+        else
+        {
+            _askedOverflow = true;
+        }
+
+        return true;
+    }
+
+    private bool PendingMoved(IImageSource? images)
+    {
+        foreach ((string address, StyledTree? file) in _pending)
+        {
+            if (!(file is null ? images?.IsImagePending(address) == true : file.Lookups?.IsSvgPending(address) == true))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void ForgetAsked()
     {
         _asked.Clear();
         _askedElsewhere.Clear();
+        _pending.Clear();
         _askedOverflow = false;
     }
 
@@ -189,7 +230,8 @@ public sealed partial class Painter
     internal bool TryTakeArrivals(IImageSource? images, FragmentTree fragments, out bool taken)
     {
         taken = false;
-        if (_askedOverflow)
+        // What waited for a file hides or clips more than one box's picture: paint in full.
+        if (_askedOverflow || PendingMoved(images))
         {
             return false;
         }
@@ -251,7 +293,7 @@ public sealed partial class Painter
     internal bool ImagesMoved(IImageSource? images)
     {
         // What a document in a frame was told is no matter here: a patch paints every frame again (see ShowsFrames).
-        if (_askedOverflow)
+        if (_askedOverflow || PendingMoved(images))
         {
             return true;
         }

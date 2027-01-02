@@ -56,3 +56,19 @@ public class MulticolEscapingPositionedTests
         Assert.Equal(100, rects[1].Height, 1);
     }
 }
+
+/// <summary>Multicol 1 section 6: a spanner interrupts the containing block of a positioned box, which runs on after it.</summary>
+public class MulticolSplitContainingBlockTests
+{
+    [Fact]
+    public void ABoxPlacedFromTheBottomOfABlockASpannerSplitIsCutByTheColumnsAfterTheSpanner()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0}</style><div style='columns:4;column-gap:0;width:100px'><div style='position:relative'>"
+            + "<div style='height:400px'></div><div id=a style='position:absolute;bottom:0;height:400px;width:25px'></div>"
+            + "<div style='column-span:all;height:5px'></div><div style='height:400px'></div></div></div>", 800, 600);
+        var rects = new Layout.Rect[8];
+        Assert.Equal(4, p.Layout.GetClientRects(Ix.Id(p, "a"), rects));
+        Assert.Equal(105, rects[0].Y, 1);
+        Assert.Equal(75, rects[3].X, 1);
+    }
+}

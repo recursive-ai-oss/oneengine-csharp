@@ -139,6 +139,7 @@ public sealed partial class HtmlFrontEnd
         _referenceFiles.Clear();
         _spriteChars = 0;
         _tree.ReferencedSvg = _referencedSvg ??= ReferencedSvg;
+        _tree.PendingSvgFile = _pendingSvgFile ??= PendingSvgFile;
         _styles = styles;
         _gcConfigured = false;
         _listCounts.Clear();

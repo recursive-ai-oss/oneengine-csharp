@@ -823,6 +823,24 @@ public sealed partial class BlockLayoutEngine
                 RubyCellContainingBlock(a.Cb, ref cby, ref cbh);
             }
 
+            if (_fragMade is not null && _frag.LastContinuation(_out, a.Cb) is var last && last != a.Cb)
+            {
+                // Multicol 1 section 6: a column spanner only interrupts the containing block, which runs on to the end of its part
+                // after the spanner.
+                double end = _out.BorderBoxOf(last).Height - _out.BorderOf(last).Bottom;
+                for (int f = last; f >= 0; f = _out.ParentOf(f))
+                {
+                    end += _out.BorderBoxOf(f).Y;
+                }
+
+                for (int f = a.Cb; f >= 0; f = _out.ParentOf(f))
+                {
+                    end -= _out.BorderBoxOf(f).Y;
+                }
+
+                cbh = Math.Max(cbh, end - cbBorder.Top);
+            }
+
             if (_sbOn)
             {
                 // Overflow 3 §3: the scrollbars' gutters are not part of the area a scroll container's positioned children size against.
@@ -1419,6 +1437,14 @@ public sealed partial class BlockLayoutEngine
                 // that part belongs to the columns before the spanner, so it goes back to the first part (Multicol 1 section 6).
                 _out.Reparent(frag, new Fragment(_out, a.Parent));
             }
+        }
+
+        if (_fragMade is not null && a.Parent >= 0 && a.Cb == a.Parent && double.IsNaN(top) && !double.IsNaN(bottom)
+            && _frag.LastContinuation(_out, a.Parent) is var part && part != a.Parent && _oy[a.Parent] + y >= _oy[part] - 0.01)
+        {
+            // A box placed from the bottom of a block a spanner split can start in the part after the spanner, whose columns cut it
+            // (Multicol 1 section 6); the cut measures a box there from where the whole block began.
+            _out.Reparent(frag, new Fragment(_out, part));
         }
 
         // A box inside a spanner that is offset from the multi-column container itself sits where the offsets say in the container, not where
