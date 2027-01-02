@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (anchors in vertical scroll containers)
+
+- In `vertical-rl` and `sideways-lr`, a box positioned outside a scroll container measures an anchor inside it beside the scrollbar, where it shows.
+
 ### Fixed (math functions in grid values)
 
 - A math function works as the count of `repeat()`, and a span it gives for a grid line is at least 1.
