@@ -112,7 +112,9 @@ public static partial class Shorthands
             return new ShorthandExpansion(ShorthandStatus.Expanded, all);
         }
 
-        if (VarSubstitution.ContainsSubstitution(value))
+        // A tree-counting function is a number only an element gives, but the flex factors still divide as written, as CSSOM reads them back
+        // (CSS Values 5, tree-counting functions: they are not substitution functions).
+        if (VarSubstitution.ContainsSubstitution(value) && !(Classify(info) == Kind.Flex && VarSubstitution.ContainsOnlyTreeCounting(value)))
         {
             var pending = new List<ExpandedLonghand>();
             Leaves(info, CssWideKeyword.None, pending, 0);

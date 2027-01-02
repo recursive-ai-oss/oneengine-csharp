@@ -465,10 +465,11 @@ internal sealed partial class AnimationController
             plan.Known[b] = plan.Offsets[b];
         }
 
+        bool marker = tree.KindOf(node) == (byte)StyledNodeKind.Marker;
         for (int p = 0; p < Properties.Count; p++)
         {
             var id = (PropertyId)p;
-            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, id);
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, id) || (marker && !MarkerTakes(id));
         }
 
         if (plan.Ranged)
@@ -489,6 +490,15 @@ internal sealed partial class AnimationController
     // not drive a property whose winning declaration is !important. Animations run on the unvisited style alone: what an important
     // :visited declaration holds is a matter of paint (see VisitedPaint).
     private static bool IsImportantWinner(ComputedStyle cascade, PropertyId id) => cascade.GetSource(Properties.NameOf(id)) is { IsImportant: true };
+
+    // CSS Pseudo-Elements 4 section 4.1: only some properties apply to ::marker, and an animation of another does nothing there.
+    private static bool MarkerTakes(PropertyId id)
+    {
+        string name = Properties.NameOf(id);
+        return name is "color" or "content" or "direction" or "unicode-bidi" or "line-height" or "letter-spacing" or "word-spacing" or "tab-size" or "hyphens"
+            or "line-break" or "word-break" or "overflow-wrap" or "quotes"
+            || name.StartsWith("font", StringComparison.Ordinal) || name.StartsWith("text-", StringComparison.Ordinal) || name.StartsWith("white-space", StringComparison.Ordinal);
+    }
 
     // Which of the properties the keyframes declare are important now. A declaration that becomes or stops being important need not change
     // any computed value (opacity: 1 !important over the initial 1), so it is looked for when the element is looked at again.
