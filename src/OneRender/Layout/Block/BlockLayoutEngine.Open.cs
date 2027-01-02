@@ -1612,6 +1612,8 @@ public sealed partial class BlockLayoutEngine
             {
                 // CSS2 §10.3.3: when the width is over-constrained the margin at the end of the line is dropped, so it does not count.
                 fits = borderW + (rtl ? mrFixed + Math.Min(0, mlFixed) : mlFixed + Math.Min(0, mrFixed)) <= fill + FitEpsilon;
+                // stretch fills the room as auto does, so negative margins set its least width the same way (below).
+                fits &= replaced || v.Width.Kind != LengthKind.Stretch || -(Math.Min(0, mlv) + Math.Min(0, mrv)) <= fill + FitEpsilon;
             }
             else if (c.Context == FormattingContext.Table)
             {
@@ -1624,6 +1626,9 @@ public sealed partial class BlockLayoutEngine
                 // An auto width takes whatever room there is, however wide the content, which then overflows; only a minimum width, or
                 // borders, padding and the start margin wider than the room, move the box down (CSS2 §9.5 leaves this to the user agent).
                 fits = fill > 0 && borderW + (rtl ? mrFixed + Math.Min(0, mlFixed) : mlFixed + Math.Min(0, mrFixed)) <= fill + FitEpsilon;
+                // Negative margins also set the least width of an auto-width box (the equation of CSS2 §10.3.3): one whose margins take more
+                // than the room beside the floats goes below them, as browsers place it.
+                fits &= -(Math.Min(0, mlv) + Math.Min(0, mrv)) <= fill + FitEpsilon;
             }
 
             if (fits && !replaced && v.AspectRatio > 0 && v.Width.Kind == LengthKind.Auto && v.Height.Kind == LengthKind.Auto && !double.IsPositiveInfinity(next))

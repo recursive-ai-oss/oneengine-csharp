@@ -522,6 +522,12 @@ public static class ComputedStyleSerializer
 
                 break;
             case "line-height":
+                // A native drop-down or button input keeps a normal line whatever was declared (observed in Chrome).
+                if (node.Values.Control is Forms.ControlKind.SelectMenu or Forms.ControlKind.ButtonInput && node.Values.LineHeight.Equals(Length.Normal))
+                {
+                    return "normal";
+                }
+
                 if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double factor))
                 {
                     return Px(factor * node.Values.FontSize);

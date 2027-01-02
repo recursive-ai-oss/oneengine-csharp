@@ -13,6 +13,45 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
 - Setting the target of a script animation makes no style change event.
 - A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
+### Fixed (content images not there yet)
+
+- An element replaced by a `content` image the host does not have has no size, not the 300 by 150 default.
+
+### Fixed (`white-space` on `::placeholder`)
+
+- `white-space` and its longhands declared for `::placeholder` apply to the placeholder, so a `nowrap` one scrolls its text area.
+
+### Fixed (legends removed through `display: contents`)
+
+- A legend added to or removed from a `display: contents` element in a fieldset changes which legend is rendered, as on a new page.
+
+### Fixed (line height of native drop-downs and button inputs)
+
+- `getComputedStyle()` reports `normal` for the line height of a drop-down or button input with its native look, whatever was declared.
+
+### Fixed (`calc-size(auto)` minimum heights)
+
+- A `min-height` calculated on `auto` also raises a given height, as the 24 px minimum of a select with its base appearance does.
+
+### Fixed (buttons with other display values)
+
+- A button that is not a flex or grid container is a flow root also with `display: block`, `flow`, `run-in` or a ruby or table value, so it sits beside floats and keeps its content's floats and margins inside.
+
+### Fixed (negative margins beside a float)
+
+- A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
+### Fixed (kerning into ruby bases)
+
+- The text before a ruby column kerns with the start of its first base, as across any other inline box boundary (CSS Ruby Layout 1 section 3.4).
+### Fixed (unbreakable flex items in short nested columns)
+
+- A row flex item that avoids breaks and is too tall for a short nested column moves on to the first column tall enough for it.
+
+### Fixed (content after a float moved to the next column)
+
+- An unbreakable float below the top padding of its block moves to the next column when it does not fit below the padding.
+- A float that reaches past its block is cut into the following columns also when nothing else reaches that far.
+- Lines and blocks below a float that moves to the next column start after it, not in the float's column past its end (CSS Fragmentation 3 section 4.1).
 
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
@@ -87,6 +126,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - An inline svg that changes is written again with only the changed elements worked out anew; the tags of the others are taken over from the last writing. The markup is the same.
 
+- The picker of a select with base appearance opens and closes on mousedown, and a press dragged to an option picks it on release.
+- `<select multiple size=1>` with base appearance opens a picker whose options toggle.
+- A picker with interactive content besides its options takes the focus on its first and is tabbed through like a dialog.
+- `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
+- A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
+- A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
+- Opening a picker scrolls the focused option into view, and Page Up and Page Down page by what is in sight. A mouse picks an option on mouseup, before the click; a canceled one picks nothing. Rules of `:open` that change the picker's appearance close it.
+- A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
@@ -177,6 +224,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (SVG images of no size)
 
 - An SVG image whose root states a width and a height of zero loads, with that natural size; a size given by the page shows what it holds.
+### Fixed (customizable select)
+
+- The picker of a select with base appearance opens and closes on mousedown, and a press dragged to an option picks it on release.
+- `<select multiple size=1>` with base appearance opens a picker whose options toggle.
+- A picker with interactive content besides its options takes the focus on its first and is tabbed through like a dialog.
+- `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
+- A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
+- A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
+- A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 
 ### Fixed (container conditions on resize)
 

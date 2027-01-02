@@ -1965,6 +1965,12 @@ public sealed partial class HtmlFrontEnd
         double inner = Math.Ceiling(widest);
         // The widget keeps a normal line whatever line-height says; with appearance none line-height applies (observed in Chrome).
         double line = native ? FormMetrics.LineSpacing(fonts, in v, withGap: false) : MenulistLine(fonts, in v);
+        if (native)
+        {
+            // Its computed line height is normal too (observed in Chrome), which the text in it inherits.
+            v.LineHeight = Length.Normal;
+        }
+
         double authorAcross = FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight), authorAlong = FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom);
         if (native && IsVertical(in v))
         {
@@ -2481,7 +2487,7 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
-    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font properties too.
+    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font and white-space properties too.
     private void ApplyPlaceholderFont(LayoutNode element, StyleId ownerStyle, ref ComputedValues v)
     {
         if (!_current.IsNull && _current.GetPseudoStyle(element, PseudoElementKind.Placeholder) is { } ps)
@@ -2491,6 +2497,15 @@ public sealed partial class HtmlFrontEnd
             v.FontFamily = font.FontFamily;
             v.FontWeight = font.FontWeight;
             v.FontStyle = font.FontStyle;
+            if (ps.IsDeclared("white-space") || ps.IsDeclared("white-space-collapse"))
+            {
+                v.WhiteSpaceCollapse = font.WhiteSpaceCollapse;
+            }
+
+            if (ps.IsDeclared("white-space") || ps.IsDeclared("text-wrap") || ps.IsDeclared("text-wrap-mode"))
+            {
+                v.TextWrapMode = font.TextWrapMode;
+            }
         }
     }
 
