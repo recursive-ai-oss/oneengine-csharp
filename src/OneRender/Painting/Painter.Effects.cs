@@ -255,10 +255,12 @@ public sealed partial class Painter
             {
                 fx |= _clipViaMask ? FxClipMask : FxClip;
 
-                // Masking 1 §5.1: the clip applies to what the element renders as a whole. Clipping each drawing on its own lets what lies
-                // underneath another (a border under a child) show through the antialiased edge, so an element with content is grouped first.
-                // A filter already makes a layer, and a rectangle's edges are the same for every drawing.
-                if (!_clipViaMask && v.Filter.IsNone && _list[_list.Count - 1].Kind != ItemKind.PushClipRect && _tree.FirstChildOf(f) >= 0 && ScopeRoom(1))
+                // Masking 1 §5.1: the clip applies to what the element renders as a whole. Where it cuts the border off (the padding or content
+                // box), clipping each drawing on its own lets the border under a child show through the antialiased edge, so they are grouped
+                // first. The choice follows the element's own style alone: a patch of its content must not change it. A filter already makes a layer.
+                if (!_clipViaMask && v.Filter.IsNone && v.ClipPath.Kind == ClipPathKind.Box
+                    && v.ClipPath.Box is GeometryBox.PaddingBox or GeometryBox.ContentBox or GeometryBox.FillBox
+                    && g.Border != g.Padding && _list[_list.Count - 1].Kind != ItemKind.PushClipRect && ScopeRoom(1))
                 {
                     _list.PushGroup(Id2(f, PartClipPath, 1), 1f);
                     _scopes++;
