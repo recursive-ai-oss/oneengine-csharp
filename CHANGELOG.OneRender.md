@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (mask requests)
+
+- Lookups for files `mask-image` names now say so with `ImageRequestKind.Mask`, through new `IImageSource` and `IResourceResolver` overloads that ignore the kind by default, so that a host can request those files with CORS as CSS Masking requires. `ImageStore.Add(address, kind, bytes)` hands it what such a request brought, kept apart from other bytes of the same address. A class that wraps another source or resolver has to pass the new overloads on.
+
 ### Fixed (scroll-driven animations)
 
 - A view timeline effect that ends where the scroll range starts, part of the way through the timeline, is over there.

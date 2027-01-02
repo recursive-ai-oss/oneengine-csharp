@@ -1917,7 +1917,7 @@ public sealed partial class HtmlFrontEnd
         cv.ContentImage = image;
         double fadeWidth = 0, fadeHeight = 0;
         // CSS Images 4 section 2.6.1: a cross-fade of images that have sizes has a size of its own (their weighted average).
-        bool fadeSize = image.Kind == ImageSourceKind.CrossFade && Painting.Painter.CrossFadeNaturalSize(image, Images, cv.ImageOrientationNone, out fadeWidth, out fadeHeight);
+        bool fadeSize = image.Kind == ImageSourceKind.CrossFade && Painting.Painter.CrossFadeNaturalSize(image, Images, cv.ImageOrientationNone, ImageRequestKind.Default, out fadeWidth, out fadeHeight);
         if (image.Kind != ImageSourceKind.Url && !fadeSize)
         {
             cv.Width = new Length(LengthKind.Percent, 100);

@@ -10,13 +10,18 @@ internal static class SvgImageRefs
     // The most references of one document that are looked up.
     private const int MaxReferences = DisplayListLimits.MaxSvgImages;
 
+    /// <summary>What the engine writes on the image element it makes for a mask layer, whose file is asked for as a mask.</summary>
+    internal const string MaskMark = "data-onerender-request=\"mask\"";
+
+    internal const string MarkName = "data-onerender-request";
+
     internal static bool MayName(string markup) =>
         markup.Contains("<image ", StringComparison.Ordinal) || markup.Contains("<feImage ", StringComparison.Ordinal);
 
-    /// <summary>Where the values of the href attributes of the image and feImage elements are, in document order.</summary>
-    internal static List<(int Start, int Length)> Hrefs(string markup)
+    /// <summary>Where the values of the href attributes of the image and feImage elements are, in document order, and what each is asked for as.</summary>
+    internal static List<(int Start, int Length, ImageRequestKind Kind)> Hrefs(string markup)
     {
-        var found = new List<(int, int)>();
+        var found = new List<(int, int, ImageRequestKind)>();
         for (int tag = markup.IndexOf('<', StringComparison.Ordinal); tag >= 0 && found.Count < MaxReferences; tag = markup.IndexOf('<', tag + 1))
         {
             ReadOnlySpan<char> rest = markup.AsSpan(tag + 1);
@@ -27,6 +32,7 @@ internal static class SvgImageRefs
             }
 
             // The attributes of the start tag, each name="value" as the serializer writes them.
+            var kind = ImageRequestKind.Default;
             while (i < markup.Length && markup[i] != '>' && found.Count < MaxReferences)
             {
                 int equals = markup.IndexOf('=', i);
@@ -41,9 +47,14 @@ internal static class SvgImageRefs
                     break;
                 }
 
-                if (markup.AsSpan(i, equals - i).Trim() is "href" or "xlink:href")
+                ReadOnlySpan<char> attribute = markup.AsSpan(i, equals - i).Trim();
+                if (attribute is "href" or "xlink:href")
                 {
-                    found.Add((equals + 2, close - equals - 2));
+                    found.Add((equals + 2, close - equals - 2, kind));
+                }
+                else if (attribute.SequenceEqual(MarkName))
+                {
+                    kind = ImageRequestKind.Mask;
                 }
 
                 i = close + 1;
@@ -75,9 +86,10 @@ internal static class SvgImageRefs
 
 public sealed partial class Painter
 {
-    private sealed class SvgImages(string[] addresses)
+    private sealed class SvgImages(string[] addresses, ImageRequestKind[] kinds)
     {
         public readonly string[] Addresses = addresses;
+        public readonly ImageRequestKind[] Kinds = kinds;
         public readonly ImageHandle?[] Handles = new ImageHandle?[addresses.Length];
     }
 
@@ -97,23 +109,29 @@ public sealed partial class Painter
 
         if (!_svgImages.TryGetValue(markup, out SvgImages? entry))
         {
-            List<(int Start, int Length)> hrefs = SvgImageRefs.Hrefs(markup);
+            List<(int Start, int Length, ImageRequestKind Kind)> hrefs = SvgImageRefs.Hrefs(markup);
             var addresses = new string[hrefs.Count];
+            var kinds = new ImageRequestKind[hrefs.Count];
             for (int i = 0; i < addresses.Length; i++)
             {
                 addresses[i] = SvgImageRefs.Address(markup.AsSpan(hrefs[i].Start, hrefs[i].Length));
+                kinds[i] = hrefs[i].Kind;
             }
 
-            _svgImages.Add(markup, entry = new SvgImages(addresses));
+            _svgImages.Add(markup, entry = new SvgImages(addresses, kinds));
         }
 
         bool stored = markup.EndsWith(StoredOrientationMark, StringComparison.Ordinal);
         bool any = false;
+        ImageRequestKind around = _requestKind;
         for (int i = 0; i < entry.Addresses.Length; i++)
         {
+            _requestKind = entry.Kinds[i];
             entry.Handles[i] = entry.Addresses[i].Length > 0 && TryImage(entry.Addresses[i], out ImageInfo info, stored) ? info.Handle : null;
             any |= entry.Handles[i] is not null;
         }
+
+        _requestKind = around;
 
         return any ? entry.Handles : null;
     }

@@ -19,6 +19,7 @@ using System.Runtime.CompilerServices;
 [assembly: TypeForwardedTo(typeof(global::OneRender.HtmlPage))]
 [assembly: TypeForwardedTo(typeof(global::OneRender.HtmlPageOptions))]
 [assembly: TypeForwardedTo(typeof(global::OneRender.IFrameHost))]
+[assembly: TypeForwardedTo(typeof(global::OneRender.ImageRequestKind))]
 [assembly: TypeForwardedTo(typeof(global::OneRender.InputDevices))]
 [assembly: TypeForwardedTo(typeof(global::OneRender.Interaction.AnimationComposite))]
 [assembly: TypeForwardedTo(typeof(global::OneRender.Interaction.AnimationEvent))]

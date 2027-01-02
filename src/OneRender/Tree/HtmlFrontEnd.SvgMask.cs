@@ -133,9 +133,9 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
-        NoteStyleImage(url);
-        return (Images is not null && Images.TryGetImage(url, out _))
-            || (_tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, url, out _, out _));
+        NoteStyleImage(url, ImageRequestKind.Mask);
+        return Images is not null ? Images.TryGetImage(url, false, ImageRequestKind.Mask, out _)
+            : _tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, url, out _, out _);
     }
 
     private static void AppendMask(StringBuilder defs, string id, string region, string type, string content) =>
@@ -191,12 +191,12 @@ public sealed partial class HtmlFrontEnd
         if (image.Kind == ImageSourceKind.Url && image.Url is { Length: > 0 } url)
         {
             address = url;
-            NoteStyleImage(url);
-            if (Images is not null && Images.TryGetImage(url, out ImageInfo info))
+            NoteStyleImage(url, ImageRequestKind.Mask);
+            if (Images is not null && Images.TryGetImage(url, false, ImageRequestKind.Mask, out ImageInfo info))
             {
                 (naturalWidth, naturalHeight) = (info.Width, info.Height);
             }
-            else if (_tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, url, out double width, out double height))
+            else if (Images is null && _tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, url, out double width, out double height))
             {
                 (naturalWidth, naturalHeight) = (width, height);
             }
@@ -228,7 +228,7 @@ public sealed partial class HtmlFrontEnd
         string tile;
         if (address is not null)
         {
-            tile = "<image href=\"" + SvgText(address) + "\" width=\"" + N(w) + "\" height=\"" + N(h) + "\" preserveAspectRatio=\"none\"/>";
+            tile = "<image " + Painting.SvgImageRefs.MaskMark + " href=\"" + SvgText(address) + "\" width=\"" + N(w) + "\" height=\"" + N(h) + "\" preserveAspectRatio=\"none\"/>";
         }
         else
         {
