@@ -11,6 +11,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (counter styles named by ::part() rules)
 
 - A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+### Fixed (uppercase Georgian)
+
+- `text-transform: uppercase` leaves Georgian Mkhedruli letters as written, as browsers do, instead of turning them into Mtavruli.
+
 ### Fixed (`:focus { display: none }`)
 
 - An element whose `:focus` style stops it from being rendered loses focus at the next frame, with `blur`.
