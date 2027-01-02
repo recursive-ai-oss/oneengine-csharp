@@ -51,6 +51,13 @@ public sealed partial class HtmlPage : ITimelineGeometry
         return PhysicalAxisIn(f.IsNull ? -1 : Walk.Of(f, Fragments).Scroller, axis);
     }
 
+    TimelineAxisKind ITimelineGeometry.OwnAxis(int scroller, TimelineAxisKind axis)
+    {
+        Box box = scroller < 0 ? default : TimelineBoxOf(scroller);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        return PhysicalAxisIn(f.IsNull ? -1 : ScrollingPartOf(f).Index, axis);
+    }
+
     private TimelineAxisKind PhysicalAxisIn(int scroller, TimelineAxisKind axis)
     {
         if (axis is TimelineAxisKind.X or TimelineAxisKind.Y)

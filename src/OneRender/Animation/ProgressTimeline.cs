@@ -11,6 +11,9 @@ internal interface ITimelineGeometry
     /// </summary>
     TimelineAxisKind PhysicalAxis(int node, TimelineAxisKind axis);
 
+    /// <summary>The physical axis a scroll container (a node, or -1 for the viewport) takes a logical one for, in its own writing mode.</summary>
+    TimelineAxisKind OwnAxis(int scroller, TimelineAxisKind axis);
+
     /// <summary>
     /// The nearest scroll container around the node's box that scrolls along the axis: a node, -1 for the viewport, or -2 when the node has no
     /// box. A box that clips the axis and scrolls the other one is passed over (CSS Overflow 3, single-axis scroll containers).

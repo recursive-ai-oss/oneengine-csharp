@@ -296,6 +296,14 @@ internal sealed partial class AnimationController
                     TimelineScrollerKind.Self => element,
                     _ => ScrollerKeyOf(node, named.Axis),
                 };
+                // Where the source would measure that axis by itself, it is left to: its writing mode may change while a script holds
+                // the timeline.
+                if (physical is { } fixedAxis && ReferenceBoxes is ITimelineGeometry own && key != ProgressTimeline.NoKey
+                    && own.OwnAxis(key == ProgressTimeline.ViewportKey ? -1 : NodeOfKey(key), named.Axis) == fixedAxis)
+                {
+                    physical = null;
+                }
+
                 return SharedTimeline(ProgressTimelineKind.Scroll, key, named.Axis, Length.Auto, Length.Auto, physical);
             }
 

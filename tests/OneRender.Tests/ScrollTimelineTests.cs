@@ -717,6 +717,24 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal("input", page.GetAnimations()[0].Timeline!.Source.LocalName);
     }
 
+    // The viewport's block axis follows the body's writing mode until containment stops it, on the timeline a script holds too.
+    [Fact]
+    public void AHeldViewportTimelineFollowsTheViewportsWritingMode()
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "html{overflow-x:clip;overflow-y:scroll}body{writing-mode:vertical-rl}#t{animation:grow linear;animation-timeline:scroll(nearest block)}</style>" +
+            "<div id=t></div><div style='width:10px;height:2000px'></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        PageTimeline held = page.GetAnimations()[0].Timeline!;
+        Assert.Equal(double.NaN, held.CurrentTime);
+        document.DocumentElement.FirstChild.NextSibling.SetAttribute("style", "contain:style");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.Equal(0, held.CurrentTime);
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();
