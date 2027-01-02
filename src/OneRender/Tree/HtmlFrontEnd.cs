@@ -1227,7 +1227,7 @@ public sealed partial class HtmlFrontEnd
         {
             AddControlContent(element, idx, control);
             // Without an option the label is an empty box, which the gap before the icon still counts.
-            if (SelectedOption(element).IsNull && !HasOption(element))
+            if (SelectedOption(element).IsNull && !HasOption(element) && _current.GetPseudoStyle(element, PseudoElementKind.PickerIcon)?.GetPropertyValue("display") != "none")
             {
                 _tree.NewNode(StyledNodeKind.Element, idx, _tree.Styles.GetAnonymous(_tree.StyleOf(idx), DisplayType.Block), -1);
             }
