@@ -97,7 +97,11 @@ public sealed partial class InteractivePage
             hover |= RefreshHover() | FlushStates(cancellationToken);
         }
 
-        if (_focusFixupDue)
+        if (_focusFixupDue && !_focusFixupShown)
+        {
+            _focusFixupShown = true;
+        }
+        else if (_focusFixupDue)
         {
             _focusFixupDue = false;
             if (!_focused.IsNull && !IsFocusableNode(_focused))

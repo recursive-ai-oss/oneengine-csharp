@@ -532,9 +532,11 @@ public sealed partial class InteractivePage : IDisposable
         InputOutcome outcome = carried | FlushStatesCore(ct);
         if (_focusUnchecked && !_statesDirty)
         {
-            // HTML focus fixup: a style of :focus itself may stop the element from being rendered. It keeps the focus until the next frame.
+            // HTML focus fixup: a style of :focus itself may stop the element from being rendered. It keeps the focus through the next
+            // frame, which shows it so, and loses it at the one after.
             _focusUnchecked = false;
             _focusFixupDue = !_focused.IsNull && !IsFocusableNode(_focused);
+            _focusFixupShown = false;
         }
 
         return outcome;
@@ -542,6 +544,7 @@ public sealed partial class InteractivePage : IDisposable
 
     private bool _focusUnchecked;
     private bool _focusFixupDue;
+    private bool _focusFixupShown;
 
     private InputOutcome _carriedStates;
 

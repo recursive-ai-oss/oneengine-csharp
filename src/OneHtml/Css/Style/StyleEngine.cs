@@ -1865,6 +1865,12 @@ internal sealed partial class StyleEngine
             parent = CascadePseudo(details, "details-content", parent, options, false, null, false, false, -1, out _, out _) ?? parent;
         }
 
+        // The picker of a drop-down select is what holds its options in the flat tree, so they inherit through it.
+        if (parent is not null && options is not null && PickerHolding(el, parent, options) is { } picker)
+        {
+            parent = picker;
+        }
+
         ComputedStyle style = CascadeRules(el, parent, options, staticMatches, overrides, knownMode, false);
         string? legacy = LegacyJustificationInstead(parent, style);
         bool baseSelect = HasBaseSelectAppearance(el, style) || IsBaseSelectOption(el, parent, options);

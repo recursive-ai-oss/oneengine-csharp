@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
 - Setting the target of a script animation makes no style change event.
 - A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
+### Fixed (the picker of a select with base appearance)
+
+- An open picker is painted again when a class or state above it changes what its `::picker(select)` rules say.
+- A picker opened through the document's form state (`showPicker()`) closes when it stops having its base appearance, also when that change reaches the page in the same flush as the opening.
+
 ### Fixed (top scrollbar gutter of a vertical root)
 
 - Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
@@ -26,7 +31,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (`:focus { display: none }`)
 
-- An element whose `:focus` style stops it from being rendered loses focus at the next frame, with `blur`.
+- An element whose `:focus` style stops it from being rendered loses focus one frame later, with `blur`; the first frame shows it as that style says.
 
 ### Fixed (corners of the focus ring)
 
@@ -39,6 +44,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (Shift+End at the end of a line)
 
 - Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
+### Fixed (containment around columns)
+
+- A relatively positioned box in columns of a layout- or paint-contained box no longer adds to the document's scrollable overflow (CSS Containment 2 sections 3.2 and 3.4).
+
 ### Fixed (forced breaks after flex and grid items)
 
 - A `break-after` on any item of a flex line or grid row, not only the last, breaks after the line (CSS Flexible Box Layout 1 section 10).

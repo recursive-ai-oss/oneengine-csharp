@@ -1706,6 +1706,7 @@ public sealed class LiveDocumentStyles
         AddDetailsContentReach(_prevState.Hover, hover);
         AddDetailsContentReach(_prevState.Active, active);
         AddDetailsContentAffected();
+        AddReachedSelects();
         AddVisitedAffected(apart);
         Restyle();
         _visitedListed?.Clear();
@@ -1890,6 +1891,7 @@ public sealed class LiveDocumentStyles
                 MatchTurnedDirections();
             }
 
+            AddReachedSelects();
             Restyle();
         }
         finally
@@ -3146,6 +3148,34 @@ public sealed class LiveDocumentStyles
         for (int i = 0; i < _pseudoCount; i++)
         {
             AddContentOf(_pseudoReached[i]);
+        }
+    }
+
+    // A ::picker(select) style can change while the select's own stays: a select the change reaches is matched again, and with it, when it
+    // has base appearance, the options that inherit through its picker.
+    private void AddReachedSelects()
+    {
+        if (!_pseudoReachKnown)
+        {
+            for (int i = 0; i < _styles.Length; i++)
+            {
+                AddSelect(i);
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < _pseudoCount; i++)
+        {
+            AddSelect(_pseudoReached[i]);
+        }
+    }
+
+    private void AddSelect(int index)
+    {
+        if (_a.Kind[index] == (byte)NodeKind.Element && StyleEngine.IsSelect(new Node(_doc, index)))
+        {
+            AddAffected(index);
         }
     }
 
