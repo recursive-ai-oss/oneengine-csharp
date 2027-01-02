@@ -40,6 +40,16 @@ public class ResolvedAnimatedValueSerializationTests
         Assert.Equal("circle(12.5%)", Value(p, "clip-path"));
     }
 
+    // CSS Shapes 2: the corner radius of a rounded polygon() interpolates with its points.
+    [Fact]
+    public void ARoundedPolygonKeepsAnInterpolatedRadius()
+    {
+        InteractivePage p = Page("@keyframes k{from{clip-path:polygon(round 10px,0px 0px,100px 0px,100px 100px)}to{clip-path:polygon(round 30px,50px 50px,150px 50px,150px 150px)}}#a{animation:k 1s linear both}");
+        p.Advance(0);
+        p.Advance(500);
+        Assert.Equal("polygon(round 20px, 25px 25px, 125px 25px, 125px 125px)", Value(p, "clip-path"));
+    }
+
     // CSS Sizing 4 section 5.1: ratios interpolate as one number, `auto` pairs included.
     [Theory]
     [InlineData("aspect-ratio", "1 / 2", "2 / 1", 0, "0.5 / 1")]
