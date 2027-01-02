@@ -220,6 +220,12 @@ internal sealed class PipelineUpdater
             throw;
         }
 
+        if (Styled.VisitedRepaints is { Count: > 0 } repainted)
+        {
+            Boxes.TouchNodes(repainted);
+            repainted.Clear();
+        }
+
         if ((work & FlushWork.BoxesRebuilt) != 0)
         {
             History.Broken();

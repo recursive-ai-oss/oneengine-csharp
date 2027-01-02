@@ -17,8 +17,6 @@ public sealed partial class HtmlFrontEnd
     // The visited colors of the element being styled, and those its parent paints with.
     private VisitedPaint? _visitedPaint;
     private StyleId _visitedParent;
-    // Whether the svg markup last written differs in its visited colors from the time before.
-    private bool _visitedMarkupChanged;
 
     private StyleId ApplyLinkColors(LayoutNode element, StyleId style, StyleId parentStyle)
     {

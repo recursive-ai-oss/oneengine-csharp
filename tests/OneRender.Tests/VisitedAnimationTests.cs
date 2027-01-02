@@ -210,6 +210,32 @@ public class VisitedAnimationTests
         Assert.Equal(Markup(plain, plainDoc), Markup(seen, seenDoc));
     }
 
+    // A change that moves only the visited colors of a drawing gives layout the same work as on an unvisited link.
+    [Theory]
+    [InlineData("")]
+    [InlineData("<foreignObject width=1 height=1><div></div></foreignObject>")]
+    public void AVisitedDrawingAsksForTheSameLayoutWork(string foreign)
+    {
+        (int Layouts, bool Relaid, bool Kept, int Remakes) Work(bool visited)
+        {
+            var doc = MutableDocument.Parse("<!DOCTYPE html><style>svg{display:block}a:visited rect{fill:rgb(200,0,0)}a.on:visited rect{fill:rgb(100,0,0)}</style>"
+                + "<a id=a href=/seen><svg id=s width=40 height=40><rect width=40 height=40 />" + foreign + "</svg></a>");
+            var page = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 100, ViewportHeight = 100, VisitedLinks = visited ? Seen : null });
+            page.Flush();
+            int svg = page.NodeOf(doc.GetElementById("s")).Index;
+            string? markup = page.Page.Styled.FindBySource(svg).ReplacedSource;
+            int version = page.Page.Fragments.Version, remakes = page.Page.Styled.SvgRemakes;
+
+            doc.GetElementById("a").SetAttribute("class", "on");
+            page.Flush();
+
+            return (page.Page.Fragments.Version - version, page.Page.LastRestyleRelaid,
+                ReferenceEquals(markup, page.Page.Styled.FindBySource(page.NodeOf(doc.GetElementById("s")).Index).ReplacedSource), page.Page.Styled.SvgRemakes - remakes);
+        }
+
+        Assert.Equal(Work(false), Work(true));
+    }
+
     // Which pixels are translucent never depends on the visited rule, also through a color-mix() of currentcolor.
     [Theory]
     [InlineData("color-mix(in srgb, currentcolor, transparent 0%)", "rgba(200,0,0,0.5)", "rgb(0,0,100)")]
