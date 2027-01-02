@@ -24,12 +24,16 @@ public class HostEditCullTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void EditingALongHostShowsAFreshPaintAfterEveryStep(int seed)
+    [InlineData(1, "")]
+    [InlineData(2, "")]
+    [InlineData(3, "")]
+    // A positioned host paints outside its scroller's scope, as editors that position themselves do.
+    [InlineData(1, "position:relative;white-space:pre-wrap;")]
+    [InlineData(2, "position:relative;white-space:pre-wrap;")]
+    [InlineData(3, "position:absolute;left:4px;top:2px;width:500px;")]
+    public void EditingALongHostShowsAFreshPaintAfterEveryStep(int seed, string host)
     {
-        var sb = new StringBuilder("<!DOCTYPE html><body style='margin:0'><div id=s style='overflow:auto;width:560px;height:380px'><div id=e contenteditable style='font:13px monospace'>");
+        var sb = new StringBuilder("<!DOCTYPE html><body style='margin:0'><div id=s style='overflow:auto;width:560px;height:380px'><div id=e contenteditable style='font:13px monospace;").Append(host).Append("'>");
         for (int i = 0; i < 600; i++)
         {
             sb.Append("<p>Paragraph ").Append(i).Append(" has <b>some</b> words, and a <span style='background:#fc0'>mark</span>.</p>");

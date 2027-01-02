@@ -363,7 +363,14 @@ public sealed partial class Painter : IBoxMatrixSource
         public double CullHi;
         public double CullMargin;
         public float CullTy;
+
+        // A unit painted outside the scope of a box that scrolls it: that box's fragment and scroll entry, for the cull set up on entering.
+        public int HeldScroller;
+        public int HeldEntry;
     }
+
+    // What the last PushDeferredClips pushed innermost: the scrolling containing block and its entry (the entry plus one; 0 for none).
+    private int _deferredScroller, _deferredEntry;
 
     /// <summary>Paints <paramref name="fragments"/> into <paramref name="list"/>, which is cleared first.</summary>
     /// <param name="fragments">The laid-out tree.</param>
@@ -1906,6 +1913,7 @@ public sealed partial class Painter : IBoxMatrixSource
 
                 int said = Diagnostics.Items.Count;
                 Enter(top);
+                BeginHeldCull(top);
                 RecordEnter(top, enterStart, entries);
                 if (_fullPaint)
                 {
@@ -1969,6 +1977,11 @@ public sealed partial class Painter : IBoxMatrixSource
                 _stack[sp - 1].HeldClip = held + 1;
                 _stack[sp - 1].PreUndo = undone;
                 _stack[sp - 1].PreMask = mask;
+                if (deferred && _cullOn && mask != 0)
+                {
+                    _stack[sp - 1].HeldScroller = _deferredScroller;
+                    _stack[sp - 1].HeldEntry = _deferredEntry;
+                }
             }
             else if (entry >= 2 * _n)
             {
@@ -2216,7 +2229,7 @@ public sealed partial class Painter : IBoxMatrixSource
                 _stack[top].Scroll = true;
                 if (_cullOn)
                 {
-                    BeginCull(top, f);
+                    BeginCull(top, f, _patchCount - 1);
                 }
             }
 
@@ -3240,6 +3253,7 @@ public sealed partial class Painter : IBoxMatrixSource
     private int PushDeferredClips(int entry, int context, out ulong mask, int held = -1)
     {
         mask = 0;
+        _deferredEntry = 0;
         int count = 0;
         int cur = entry;
         for (int steps = 0; steps < MaxClipSteps && count < MaxDeferredClips; steps++)
@@ -3307,6 +3321,8 @@ public sealed partial class Painter : IBoxMatrixSource
                 ItemId sid = Free(ItemId.Of((uint)(_tree.BoxOf(entry) + 1), (ushort)(9 | (slot << 4)), (ushort)_ordinal[entry]));
                 PushScrollTransform(a, sid, in av);
                 mask |= 1UL << slot;
+                _deferredScroller = a;
+                _deferredEntry = _patchCount;
             }
         }
 

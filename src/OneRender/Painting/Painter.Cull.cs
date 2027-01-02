@@ -45,10 +45,23 @@ public sealed partial class Painter
     private int _cullVersion;
     private PaintOptions _cullOptions;
 
-    // A scroll scope has just been entered: the band of content (in the scroller's own coordinates) that has to be painted.
-    private void BeginCull(int top, int f)
+    // A positioned box paints after the scope of the box that scrolls it, under the same clip and scroll put around it again. What it holds
+    // is culled against that band too, unless entering the box opened a scope that moves or groups the content once more.
+    private void BeginHeldCull(int top)
     {
-        int k = _patchCount - 1;
+        ref Frame fr = ref _stack[top];
+        if (fr.HeldEntry == 0 || fr.Scroll || fr.Group || fr.Outer || fr.FxOuter != 0 || fr.FxInner != 0 || fr.ClipProp || fr.ClampClip || fr.Plane
+            || fr.Host || fr.PreUndo)
+        {
+            return;
+        }
+
+        BeginCull(top, fr.HeldScroller, fr.HeldEntry - 1);
+    }
+
+    // A scroll scope has just been entered: the band of content (in the scroller's own coordinates) that has to be painted.
+    private void BeginCull(int top, int f, int k)
+    {
         Rect bb = _tree.BorderBoxOf(f);
         Insets border = _tree.BorderOf(f);
         double clipTop = _absY[f] + border.Top;
