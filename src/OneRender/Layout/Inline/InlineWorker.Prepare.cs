@@ -528,7 +528,8 @@ internal sealed partial class InlineWorker
             int end = e.Start + e.Len;
             for (int p = Math.Max(1, e.Start); p < end; p++)
             {
-                if (_opp[p] != OppNone || _gs[p] == 0)
+                // Unless loose, only a character from U+3000 up is ever allowed a break here.
+                if (_opp[p] != OppNone || _gs[p] == 0 || (!loose && _t[p] < '\u3000'))
                 {
                     continue;
                 }

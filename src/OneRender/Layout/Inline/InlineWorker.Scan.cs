@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using OneFont;
 using OneRender.Style;
 using OneRender.Text;
@@ -106,6 +107,7 @@ internal sealed partial class InlineWorker
         return ShapeIn(_t.AsSpan(el.Start + first.TextStart, first.TextLength), in v, true, el.Box).Width - paired;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private double ClusterAdvance(in Elem e, in GlyphCluster cl, byte flags)
     {
         double adv = cl.Advance + SpacingAfter(in e, flags) + AutoAfter(in e, in cl);
@@ -387,6 +389,7 @@ internal sealed partial class InlineWorker
                     // nothing after the marker still takes the room of its trailing space; on a real line the space hangs as usual.
                     bool markerText = _measureWhich != 0 && IsMarkerText(el.Box);
                     bool emergency = _ellAnywhere || (!_ellNarrow && (el.Flags & (_measureMin ? EF.EmergencyMeasure : EF.Emergency)) != 0);
+                    byte hp = V(el.Box).Ext.HangPunct;
                     for (int i = c; i < k; i++)
                     {
                         GlyphCluster cl = cls[rtl ? k - 1 - i : i];
@@ -443,7 +446,6 @@ internal sealed partial class InlineWorker
                             ownAuto += EndTrimOf(e, in cl, w + adv - ownAuto, avail);
                         }
 
-                        byte hp = V(el.Box).Ext.HangPunct;
                         if (hp != 0 && !collapsible)
                         {
                             char hch = _t[pos];
