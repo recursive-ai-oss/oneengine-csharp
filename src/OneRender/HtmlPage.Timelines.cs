@@ -228,13 +228,16 @@ public sealed partial class HtmlPage : ITimelineGeometry
         Box box = TimelineBoxOf(subject);
         Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
         double subjectX = 0, subjectY = 0, width, height;
-        if (!f.IsNull)
+        // A foreignObject has a box for its content, but stands where the svg draws it.
+        if (subject >= 0 && subject < Styled.Count && Styled.Make(subject).SourceIndex is >= 0 and var drawn && SvgSubjects is { } svg
+            && (f.IsNull || IsForeignObject(drawn)) && svg(drawn, out Fragment holder, out Rect within))
+        {
+            f = holder;
+            (subjectX, subjectY, width, height) = (within.X, within.Y, within.Width, within.Height);
+        }
+        else if (!f.IsNull)
         {
             (width, height) = (f.BorderBox.Width, f.BorderBox.Height);
-        }
-        else if (subject >= 0 && subject < Styled.Count && Styled.Make(subject).SourceIndex is >= 0 and var drawn && SvgSubjects is { } svg && svg(drawn, out f, out Rect within))
-        {
-            (subjectX, subjectY, width, height) = (within.X, within.Y, within.Width, within.Height);
         }
         else
         {
@@ -300,6 +303,12 @@ public sealed partial class HtmlPage : ITimelineGeometry
             startsAligned,
             along.Length);
         return true;
+    }
+
+    private bool IsForeignObject(int element)
+    {
+        RecursiveAI.OneHtml.Node node = Styled.SourceDocument!.GetNode(element);
+        return node.Namespace == RecursiveAI.OneHtml.ElementNamespace.Svg && node.LocalName.Equals("foreignObject", StringComparison.Ordinal);
     }
 
     private readonly record struct StickySubject(int Fragment, int InsetsOf, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);
