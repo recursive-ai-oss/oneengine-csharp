@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (a zero baseline shift)
+
+- `baseline-shift: 0px` no longer undoes `vertical-align: middle`, `text-top` or `text-bottom`.
+
 ### Fixed (calculated padding in intrinsic sizes)
 
 - A padding such as `calc(10% + 20px)` adds its fixed part to intrinsic size contributions; only the percentage counts as zero.

@@ -1182,6 +1182,13 @@ internal sealed partial class StyleComputer
             return false;
         }
 
+        // CSS Inline 3 section 4: a shift of zero moves nothing and leaves the alignment baseline vertical-align chose. The two share one
+        // computed field, so an alignment keyword stays as it is.
+        if (l.Kind == LengthKind.Px && l.Value == 0 && _r.VerticalAlign is VerticalAlignKind.TextTop or VerticalAlignKind.TextBottom or VerticalAlignKind.Middle)
+        {
+            return true;
+        }
+
         _r.VerticalAlign = VerticalAlignKind.Length;
         _r.VerticalAlignOffset = l;
         return true;
