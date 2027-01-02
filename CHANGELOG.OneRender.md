@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (table captions and fieldset legends)
+
+- A table's border and background start where a caption's margin box ends, so a negative caption margin puts them under the caption.
+- In vertical writing modes a fieldset draws its block-start border (left or right) behind the rendered legend, and the legend is as long as its content.
+
 ### Fixed (display: contents in fieldsets and form fields)
 
 - The rendered legend is found through a `display: contents` fieldset, and a legend added later under a `display: contents` element of a fieldset takes that place.

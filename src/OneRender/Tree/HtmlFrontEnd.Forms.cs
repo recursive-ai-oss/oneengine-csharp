@@ -1801,10 +1801,17 @@ public sealed partial class HtmlFrontEnd
         ComputedValues v = table[style];
         v.Display = v.Display.Blockified();
         v.Control = ControlKind.Legend;
-        // HTML §15.3.13: the rendered legend, and no other legend child, uses the fit-content size when its width is auto.
-        if (v.Width.Kind == LengthKind.Auto)
+        // HTML §15.3.13: the rendered legend, and no other legend child, uses the fit-content inline size when its own is auto.
+        if (v.WritingMode == WritingModeKind.HorizontalTb)
         {
-            v.Width = new Length(LengthKind.FitContent, 0);
+            if (v.Width.Kind == LengthKind.Auto)
+            {
+                v.Width = new Length(LengthKind.FitContent, 0);
+            }
+        }
+        else if (v.Height.Kind == LengthKind.Auto)
+        {
+            v.Height = new Length(LengthKind.FitContent, 0);
         }
 
         return table.Derive(style, in v);
