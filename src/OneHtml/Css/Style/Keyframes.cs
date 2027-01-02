@@ -585,7 +585,7 @@ internal static class KeyframeResolver
 
         string defaultTf = ListItem(style, PropertyIds.AnimationTimingFunction, animationIndex, "ease");
         string defaultComp = ListItem(style, PropertyIds.AnimationComposition, animationIndex, "replace");
-        string defaultKey = NormalizeText(defaultTf);
+        string defaultKey = NormalizeText(ComputedStyle.CanonicalTiming(defaultTf));
         int mode = LogicalMap.ModeIndex(style.GetPropertyValue(PropertyIds.WritingMode).Trim().AsciiLower(), style.GetPropertyValue(PropertyIds.Direction).Trim().AsciiLower() == "rtl", style.GetPropertyValue(PropertyIds.TextOrientation).Trim().AsciiLower());
 
         KeyframeBlockData[] data = rule!.Data;
@@ -621,7 +621,7 @@ internal static class KeyframeResolver
         // Chrome groups the blocks that share an offset, a timing function (the animation's counts when a block has none) and a declared composite into
         // one keyframe, later declarations winning, and places it where the group's last block stood. Animations 2 §3.2 groups by offset alone.
         var lastOf = new Dictionary<string, int>(StringComparer.Ordinal);
-        string KeyOf(Block b) => (b.Range is null ? string.Empty : b.Range + " ") + b.Offset.ToString("R", CultureInfo.InvariantCulture) + "|" + NormalizeText(b.Tf ?? defaultTf) + "|" + (b.Comp ?? string.Empty);
+        string KeyOf(Block b) => (b.Range is null ? string.Empty : b.Range + " ") + b.Offset.ToString("R", CultureInfo.InvariantCulture) + "|" + NormalizeText(ComputedStyle.CanonicalTiming(b.Tf ?? defaultTf)) + "|" + (b.Comp ?? string.Empty);
         for (int i = 0; i < blocks.Count; i++)
         {
             lastOf[KeyOf(blocks[i])] = i;
