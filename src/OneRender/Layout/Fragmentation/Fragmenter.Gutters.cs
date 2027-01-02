@@ -45,6 +45,8 @@ internal sealed partial class Fragmenter
 
         _uL0 = l0;
         _uH = h;
+        _uLeadN = 0;
+        _uShortFirstRow = false;
         _gutterN = 0;
         _gutterGap = gap;
         double fs = f.Top, y = border.Top + padding.Top, shift = 0;

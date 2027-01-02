@@ -22,6 +22,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
 - A first row taller than the column stays below the repeated header and overflows.
 - A table in a multi-column container that is itself in columns repeats its header and footer; the first row of inner columns decides whether they are small enough.
+### Fixed (flex and grid items in nested columns and across breaks)
+
+- In a column container nested in columns, a flex line that has to stay with the next one, and an unbreakable item, leave a short first column empty and go to a taller one (CSS Fragmentation 3 section 4.4).
+- A flex container inside nested columns breaks where those columns end, which are shorter in the first outer column than in the later ones.
+- A nested column container is no longer moved to the next outer column for a rule broken only after its first column.
+- A grid item in a row of fixed height, or one limited by `max-height`, no longer grows by what a break pushed down.
+- The margin of a fieldset's last child that a column break cuts is truncated.
 
 ### Fixed (subgrids across a column or page break)
 

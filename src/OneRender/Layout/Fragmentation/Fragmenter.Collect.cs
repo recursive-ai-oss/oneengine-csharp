@@ -451,7 +451,7 @@ internal sealed partial class Fragmenter
         // Break 3 section 3.3 as shipping browsers apply it: a break-inside: avoid box whose content fits a column but whose minimum or fixed
         // block size does not is cut only in that empty tail, and as monolithic overflow: it starts the next column when a break before it
         // is available, and carries on in the columns after it.
-        bool trailingMargin = _kind == FragmentationKind.Column && !avoidSelf && bv.Height.Kind == LengthKind.Auto && bv.MinHeight.Kind is LengthKind.Auto or LengthKind.Px && (bv.MinHeight.Kind == LengthKind.Auto || bv.MinHeight.Value <= 0)
+        bool trailingMargin = _kind == FragmentationKind.Column && !avoidSelf && (bv.Height.Kind == LengthKind.Auto || bv.IsFieldsetContent) && bv.MinHeight.Kind is LengthKind.Auto or LengthKind.Px && (bv.MinHeight.Kind == LengthKind.Auto || bv.MinHeight.Value <= 0)
             && (box.Context is FormattingContext.Block or FormattingContext.FlowRoot || (box.Context == FormattingContext.Flex && bv.FlexDirection == FlexDirectionKind.Row && bv.FlexWrap == FlexWrapKind.NoWrap)) && w.PrevFrag >= 0 && w.LineNo == 0 && Math.Abs(w.PrevBottom - last) <= Eps;
         if (trailingMargin)
         {

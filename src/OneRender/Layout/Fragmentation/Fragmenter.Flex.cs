@@ -81,7 +81,7 @@ internal sealed partial class Fragmenter
     private double[] _ucM = new double[16];
     private int _ucN;
     private int[] _utrack = new int[16];
-    private readonly double[] _sz = new double[2];
+    private readonly double[] _sz = new double[32];
     private double _uReach;
     private bool _uOpened;
     private int _uColsLeft;
@@ -312,6 +312,14 @@ internal sealed partial class Fragmenter
 
     // The end of the fragmentainer that holds strip offset y, for the container being unfolded: boundaries lie at l0, l0 + h, ...
     // An offset exactly on a boundary belongs to the fragmentainer that starts there.
+    // The first columns of a nested container's first row are shorter than those of the later rows: _uLeadN more of them, each
+    // _uLeadH tall, follow the boundary _uL0, and from _uLead the fragmentainers are _uH tall.
+    private double _uLeadH;
+    private int _uLeadN;
+    private bool _uShortFirstRow;
+
+    private double _uLead => _uL0 + (_uLeadN * _uLeadH);
+
     private double Limit(double y)
     {
         if (y + Eps < _uL0)
@@ -319,7 +327,12 @@ internal sealed partial class Fragmenter
             return _uL0;
         }
 
-        return _uL0 + ((Math.Floor((y - _uL0 + Eps) / _uH) + 1) * _uH);
+        if (y + Eps < _uLead)
+        {
+            return _uL0 + ((Math.Floor((y - _uL0 + Eps) / _uLeadH) + 1) * _uLeadH);
+        }
+
+        return _uLead + ((Math.Floor((y - _uLead + Eps) / _uH) + 1) * _uH);
     }
 
     // The first boundary at or after y (an offset within a tolerance of a boundary counts as on it).
@@ -330,8 +343,16 @@ internal sealed partial class Fragmenter
             return _uL0;
         }
 
-        return _uL0 + (Math.Ceiling((y - _uL0 - Eps) / _uH) * _uH);
+        if (y <= _uLead + Eps)
+        {
+            return _uL0 + (Math.Ceiling((y - _uL0 - Eps) / _uLeadH) * _uLeadH);
+        }
+
+        return _uLead + (Math.Ceiling((y - _uLead - Eps) / _uH) * _uH);
     }
+
+    // The size of the fragmentainer that ends at the boundary Limit(y).
+    private double SizeAt(double y) => y + Eps < _uLead && y + Eps >= _uL0 ? _uLeadH : _uH;
 
     private static double MarginPx(Length l, double basis)
     {
@@ -411,6 +432,19 @@ internal sealed partial class Fragmenter
             }
 
             double l0 = _pYs[j] + h - _pT[j];
+            _uLeadN = 0;
+            _uShortFirstRow = false;
+            if (plan.Nested && plan.FirstH >= 1 && plan.RestH > plan.FirstH + Eps)
+            {
+                // The columns of the first row are cut short by the outer column the container starts in.
+                int column = j - row.FkStart;
+                h = _ufH = plan.RestH;
+                _uShortFirstRow = column < plan.PerRow;
+                _uLeadH = plan.FirstH;
+                _uLeadN = Math.Max(0, plan.PerRow - 1 - column);
+                l0 = _pYs[j] + (column < plan.PerRow ? plan.FirstH : plan.RestH) - _pT[j];
+            }
+
             bool clones = false;
             for (int q = j; q < row.FkStart + row.FkCount; q++)
             {
@@ -669,7 +703,7 @@ internal sealed partial class Fragmenter
         }
 
         reach = bottom;
-        for (double b = l0; b < bottom - Eps; b += h)
+        for (double b = l0; b < bottom - Eps; b = Limit(b))
         {
             if (b > fs + Eps)
             {
@@ -1219,6 +1253,7 @@ internal sealed partial class Fragmenter
         // In a grid, cuts that fall where the fragmentainers end anyway move nothing and leave the container to the plain cut.
         bool grid = _boxes.Make(tree.BoxOf(fFrag)).Context == FormattingContext.Grid;
         _uOpened = false;
+        bool fixedRows = grid && HasFixedRows(tree, fFrag);
         int i0 = 0;
         int lineNo = 0;
         int prevLo = 0, prevHi = 0;
@@ -1270,11 +1305,11 @@ internal sealed partial class Fragmenter
             {
                 // Break 3 section 3.1: a break between two lines is avoided when an item after it asks for no break before, or one before it
                 // for none after. When the next line would start at a fragmentainer boundary, this line starts the fragmentainer instead,
-                // unless it already does (an unavoidable break is taken).
+                // unless it already does (an unavoidable break is taken) and no later fragmentainer is taller.
                 int i2 = GroupLine(i1, n, wrap, out double nly, out _);
                 double limit = Limit(lyS);
-                bool atTopNow = lyS - (limit - _uH) <= Eps;
-                if (!atTopNow && lyS + lh <= limit + Eps && lyS + lh + (nly - lb) >= limit - Eps && AvoidBetween(i0, i1, i2))
+                bool atTopNow = lyS - (limit - SizeAt(lyS)) <= Eps;
+                if ((!atTopNow || SizeAt(limit) > SizeAt(lyS) + Eps) && lyS + lh <= limit + Eps && lyS + lh + (nly - lb) >= limit - Eps && AvoidBetween(i0, i1, i2))
                 {
                     s += limit - lyS;
                     lyS = fs + ly + s;
@@ -1297,7 +1332,7 @@ internal sealed partial class Fragmenter
                 }
 
                 double refY = lineNo == 0 ? fs : lyS;
-                bool atTop = refY - (Limit(refY) - _uH) <= Eps;
+                bool atTop = refY - (Limit(refY) - SizeAt(refY)) <= Eps;
                 if (over == 0 || atTop)
                 {
                     break;
@@ -1323,7 +1358,7 @@ internal sealed partial class Fragmenter
                 for (int k = i0; k < i1; k++)
                 {
                     double yi = fs + _ui[k].Top + s;
-                    _ui[k].Push = _ui[k].Over && yi - (Limit(yi) - _uH) > Eps ? Limit(yi) - yi : 0;
+                    _ui[k].Push = _ui[k].Over && yi - (Limit(yi) - SizeAt(yi)) > Eps ? Limit(yi) - yi : 0;
                     ItemCuts(ref _ui[k], yi + _ui[k].Push);
                 }
 
@@ -1352,6 +1387,8 @@ internal sealed partial class Fragmenter
                 {
                     // A stretched item is taller than its content; only content that now reaches past it makes it taller.
                     hn = _ui[k].ContentEnd > 0 ? Math.Max(hn, _ui[k].ContentEnd + cs) : hn + cs;
+                    // A fixed row track or a maximum height does not give way to what a break pushed down: that overflows.
+                    hn = fixedRows ? had : Math.Min(hn, Math.Max(had, MaxBorderHeight(_ui[k].Frag)));
                 }
                 else if (cs < -Eps && grid && _boxes.Make(_t.BoxOf(_ui[k].Frag)).Values.GridTemplateRows.IsSubgrid)
                 {
@@ -1431,6 +1468,40 @@ internal sealed partial class Fragmenter
         return 1;
     }
 
+    // Whether every row of a grid has a length for its size, so that no content makes one taller.
+    private bool HasFixedRows(FragmentTree tree, int frag)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(tree.BoxOf(frag)).Values;
+        GridTrackList list = v.GridTemplateRows;
+        return !v.IsGridLanes && !list.IsSubgrid && !list.HasAutoRepeat && tree.TryGridTracks(frag, 1, out ReadOnlySpan<double> rows, out _, out _)
+            && rows.Length == list.WrittenTrackCount && AllLengths(list.Head) && AllLengths(list.Tail);
+
+        static bool AllLengths(GridTrackSize[] tracks)
+        {
+            foreach (GridTrackSize t in tracks)
+            {
+                if (t.Min.Kind != GridBreadthKind.Length || t.Max.Kind != GridBreadthKind.Length || t.Max.Length.Kind != LengthKind.Px)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    // The border-box height max-height allows a fragment's box, or infinity when it sets none in pixels.
+    private double MaxBorderHeight(int frag)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(_t.BoxOf(frag)).Values;
+        if (v.MaxHeight.Kind != LengthKind.Px)
+        {
+            return double.PositiveInfinity;
+        }
+
+        return v.MaxHeight.Value + (v.BoxSizing == BoxSizingKind.BorderBox ? 0 : _t.BorderOf(frag).Vertical + _t.PaddingOf(frag).Vertical);
+    }
+
     private int UnfoldColumn(FragmentTree tree, int fFrag, int n, bool wrap, double fs, in Rect fr, in Insets fbd, in Insets fpd, bool autoHeight, out double grow)
     {
         grow = 0;
@@ -1507,10 +1578,8 @@ internal sealed partial class Fragmenter
                 double rs = RowFirst(0), re = Math.Max(rs, RowLast(0));
                 double y0 = fs + rs;
                 double avail0 = Limit(y0) - y0;
-                _sz[0] = Math.Max(1, avail0);
-                _sz[1] = Math.Max(1, _uH);
                 ClearRecord();
-                SliceResult sr = Slice(0, CandidateCount, rs, re, _sz, int.MaxValue, true);
+                SliceResult sr = SliceUnfolded(rs, re, y0, avail0);
                 int cs0 = _ucN;
                 for (int j = 0; j + 1 < sr.Count; j++)
                 {
@@ -1642,6 +1711,25 @@ internal sealed partial class Fragmenter
         _ucN++;
     }
 
+    // Slices content collected for an unfolded container, starting at y in a fragmentainer with first left in it. While that is one of
+    // a nested container's short first columns, a column in which nothing can be cut by the rules stays empty for a taller one.
+    private SliceResult SliceUnfolded(double rs, double re, double y, double first)
+    {
+        bool shortColumn = _uShortFirstRow && y + Eps < _uLead;
+        int n = 1;
+        _sz[0] = Math.Max(1, first);
+        for (double b = Limit(y); n < _sz.Length - 1 && b + Eps < _uLead; b = Limit(b))
+        {
+            _sz[n++] = Math.Max(1, _uLeadH);
+        }
+
+        _sz[n++] = Math.Max(1, _uH);
+        _emptyOk = _avoidWaits = shortColumn;
+        SliceResult sr = Slice(0, CandidateCount, rs, re, new ReadOnlySpan<double>(_sz, 0, n), int.MaxValue, true);
+        _emptyOk = _avoidWaits = false;
+        return sr;
+    }
+
     // The cuts of one item (or one column track) as the next fragmentainer's first content: sub-slice of the item's own content.
     private void ItemCuts(ref UItem it, double yi)
     {
@@ -1701,10 +1789,8 @@ internal sealed partial class Fragmenter
         double rs = RowFirst(0), re = Math.Max(rs, RowLast(0));
         Insets ib = _t.BorderOf(cutRoot), ip = _t.PaddingOf(cutRoot);
         it.ContentEnd = re + ib.Bottom + ip.Bottom;
-        _sz[0] = Math.Max(1, avail0 - rs);
-        _sz[1] = Math.Max(1, _uH);
         ClearRecord();
-        SliceResult sr = Slice(0, CandidateCount, rs, re, _sz, int.MaxValue, true);
+        SliceResult sr = SliceUnfolded(rs, re, yi, avail0 - rs);
         for (int j = 0; j + 1 < sr.Count; j++)
         {
             PushCut(_fkYe[j], _fkYs[j + 1]);
@@ -1745,6 +1831,12 @@ internal sealed partial class Fragmenter
             double ye = _ucYe[start + j], ys = _ucYs[start + j];
             double pe = anchor + ye + cs, ps = anchor + ys + cs;
             double bd = NextBoundary(pe);
+
+            // A piece with nothing in it is a column left empty: the content goes on to the boundary after it.
+            if (j > 0 && ye <= _ucYs[start + j - 1] + Eps && bd <= ps + Eps)
+            {
+                bd = Limit(ps);
+            }
 
             // A flex item whose margin box starts past the boundary keeps its margin: only the space before it is cut off.
             double m = _ucM[start + j];
