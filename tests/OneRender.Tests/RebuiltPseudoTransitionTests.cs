@@ -26,4 +26,26 @@ public class RebuiltPseudoTransitionTests
         p.Advance(5010);
         Assert.Equal("6px", p.GetResolvedValue(a, "padding-left", PseudoElementTarget.Before));
     }
+
+    // After a box was built again in place it no longer sits where a build of the whole page puts it; the next such build still
+    // finds the style it had.
+    [Theory]
+    [InlineData("before")]
+    [InlineData("after")]
+    public void ATransitionStartsAfterContentWentThereAndBack(string pseudo)
+    {
+        string css = $".t::{pseudo}{{content:'1';padding-left:1px}}.t.how::{pseudo}{{transition:all 2s linear}}.t.to::{pseudo}{{content:'2';padding-left:10px}}";
+        InteractivePage p = InteractivePage.Create(
+            MutableDocument.Parse("<!DOCTYPE html><style>" + css + "</style><div id=a class=t>Text</div>"), new HtmlPageOptions(FontProviders.CreateDefault()));
+        p.Advance(0);
+        MutableNode a = p.MutableDocument!.GetElementById("a");
+        PseudoElementTarget target = pseudo == "before" ? PseudoElementTarget.Before : PseudoElementTarget.After;
+        foreach ((string classes, string padding) in new[] { ("t", "1px"), ("t to", "10px"), ("t", "1px"), ("t how", "1px"), ("t how to", "1px") })
+        {
+            a.SetAttribute("class", classes);
+            Assert.Equal(padding, p.GetResolvedValue(a, "padding-left", target));
+        }
+
+        Assert.Single(p.GetAnimations());
+    }
 }

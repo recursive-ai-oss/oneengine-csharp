@@ -61,16 +61,16 @@ public sealed partial class InteractivePage
                 return new(null, ViewTransitionCaptureFailure.TooLarge);
             }
 
-            var drawn = new Dictionary<int, (string, bool)>();
+            var drawn = new Dictionary<int, (string, bool, ImageRequestKind)>();
             if (images is not null)
             {
                 HashSet<string> chosen = ChosenSources(_options.Images!);
-                foreach ((int handle, (string address, bool stored)) in images.Asked)
+                foreach ((int handle, (string address, bool stored, ImageRequestKind kind)) in images.Asked)
                 {
                     // A relative address means something else in the next document. A source the host chose is its own name for a picture.
                     string lasting = chosen.Contains(address) ? address : ResourceAddress.Resolve(_page.Styled.DocumentBaseUrl ?? _options.BaseUrl, address);
                     bytes += lasting.Length * 2L;
-                    drawn[handle] = (lasting, stored);
+                    drawn[handle] = (lasting, stored, kind);
                 }
             }
 
@@ -167,9 +167,9 @@ public sealed partial class InteractivePage
         active.Inbound = null;
         var handles = new Dictionary<int, int>();
         var missing = new List<string>();
-        foreach ((int old, (string address, bool stored)) in snapshot.Images)
+        foreach ((int old, (string address, bool stored, ImageRequestKind kind)) in snapshot.Images)
         {
-            if (_options.Images is { } images && images.TryGetImage(address, stored, out ImageInfo info))
+            if (_options.Images is { } images && images.TryGetImage(address, stored, kind, out ImageInfo info))
             {
                 handles[old] = info.Handle.Value;
             }
@@ -253,7 +253,7 @@ public sealed partial class InteractivePage
     // Remembers which address each handle of a painted picture was asked for by.
     private sealed class RecordingImageSource(IImageSource inner) : IImageSource
     {
-        public readonly Dictionary<int, (string Address, bool Stored)> Asked = [];
+        public readonly Dictionary<int, (string Address, bool Stored, ImageRequestKind Kind)> Asked = [];
 
         public bool TryGetImage(string address, out ImageInfo image)
         {
@@ -269,9 +269,20 @@ public sealed partial class InteractivePage
             return found;
         }
 
+        public bool TryGetImage(string address, bool storedOrientation, ImageRequestKind kind, out ImageInfo image)
+        {
+            bool found = inner.TryGetImage(address, storedOrientation, kind, out image);
+            Note(found, address, storedOrientation, image, kind);
+            return found;
+        }
+
         public bool TryGetImageRatio(string address, out double ratio) => inner.TryGetImageRatio(address, out ratio);
 
+        public bool TryGetImageRatio(string address, ImageRequestKind kind, out double ratio) => inner.TryGetImageRatio(address, kind, out ratio);
+
         public bool IsImagePending(string address) => inner.IsImagePending(address);
+
+        public bool IsImagePending(string address, ImageRequestKind kind) => inner.IsImagePending(address, kind);
 
         public bool TryGetElementSource(Node element, out string address) => inner.TryGetElementSource(element, out address);
 
@@ -282,7 +293,7 @@ public sealed partial class InteractivePage
         public bool TryGetStillImage(ImageHandle shown, bool first, out ImageHandle still)
         {
             bool found = inner.TryGetStillImage(shown, first, out still);
-            if (found && Asked.TryGetValue(shown.Value, out (string Address, bool Stored) asked))
+            if (found && Asked.TryGetValue(shown.Value, out (string Address, bool Stored, ImageRequestKind Kind) asked))
             {
                 Asked.TryAdd(still.Value, asked);
             }
@@ -290,11 +301,11 @@ public sealed partial class InteractivePage
             return found;
         }
 
-        private void Note(bool found, string address, bool stored, in ImageInfo image)
+        private void Note(bool found, string address, bool stored, in ImageInfo image, ImageRequestKind kind = ImageRequestKind.Default)
         {
             if (found)
             {
-                Asked.TryAdd(image.Handle.Value, (address, stored));
+                Asked.TryAdd(image.Handle.Value, (address, stored, kind));
             }
         }
     }

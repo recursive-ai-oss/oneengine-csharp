@@ -23,6 +23,9 @@ public sealed partial class HtmlPage
                 continue;
             }
 
+            // The picker of a select: its rules can change while the select's own values stay.
+            _front!.MarkPickerDirty(st, sn.Index);
+
             ControlKind control = st.Styles[st.StyleOf(sn.Index)].Control;
             switch (control)
             {

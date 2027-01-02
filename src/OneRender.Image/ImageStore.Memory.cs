@@ -150,7 +150,7 @@ public sealed partial class ImageStore
     /// <see cref="DefaultMaxDecodedBytes"/>. Past it, the pixels used least recently are dropped and decoded again when next drawn, which
     /// changes nothing on screen. One image may take two thirds of the limit (64 million pixels by default); a larger one is decoded at a
     /// half, a third, a quarter (and so on) of its size in each direction, while layout keeps its real size. Pixels registered with
-    /// <see cref="Add"/> belong to the host and are neither counted nor reduced. Whatever this limit, an image of more than 2^28 pixels
+    /// <see cref="Add(string, RgbaImage)"/> belong to the host and are neither counted nor reduced. Whatever this limit, an image of more than 2^28 pixels
     /// is not read, and one of more than 2^27 that can only be decoded whole (interlaced PNG, progressive JPEG, GIF, WebP, animations)
     /// is not drawn.
     /// </summary>

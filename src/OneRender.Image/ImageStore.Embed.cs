@@ -42,6 +42,7 @@ public sealed partial class ImageStore
 
             // The attributes of the start tag, each name="value" as the serializer writes them.
             int i = tag + 1 + name;
+            var kind = ImageRequestKind.Default;
             while (i < markup.Length && markup[i] != '>')
             {
                 int equals = markup.IndexOf('=', i);
@@ -57,7 +58,11 @@ public sealed partial class ImageStore
                 }
 
                 ReadOnlySpan<char> attribute = markup.AsSpan(i, equals - i).Trim();
-                if (attribute is "href" or "xlink:href" && !TryEmbed(markup.AsSpan(equals + 2, close - equals - 2), stored, ref budget, out string? data, ref complete)
+                if (attribute.SequenceEqual(SvgImageRefs.MarkName))
+                {
+                    kind = ImageRequestKind.Mask;
+                }
+                else if (attribute is "href" or "xlink:href" && !TryEmbed(markup.AsSpan(equals + 2, close - equals - 2), stored, kind, ref budget, out string? data, ref complete)
                     && data is not null)
                 {
                     (sb ??= new StringBuilder(markup.Length + data.Length)).Append(markup, copied, equals + 2 - copied).Append(data);
@@ -78,7 +83,7 @@ public sealed partial class ImageStore
     }
 
     // False when the reference is to be replaced by data; true when it stays as written.
-    private bool TryEmbed(ReadOnlySpan<char> value, bool stored, ref int budget, out string? data, ref bool complete)
+    private bool TryEmbed(ReadOnlySpan<char> value, bool stored, ImageRequestKind kind, ref int budget, out string? data, ref bool complete)
     {
         data = null;
         value = value.Trim();
@@ -95,7 +100,7 @@ public sealed partial class ImageStore
 
         int hash = value.IndexOf('#');
         string address = (hash < 0 ? value : value[..hash]).ToString().Replace("&amp;", "&", StringComparison.Ordinal);
-        byte[]? bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(address);
+        byte[]? bytes = TryGetSupplied(address, kind, out byte[]? handed) ? handed : _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(address);
         if (bytes is null)
         {
             complete = false;

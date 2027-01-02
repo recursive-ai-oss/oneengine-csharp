@@ -563,6 +563,13 @@ public sealed partial class InteractivePage
         }
 
         outcome |= PlaceSelectPopup(ct);
+        if (_modeAtOpen is not null)
+        {
+            // Closed again at once when what it opened as is gone.
+            CloseStaleSelectPicker();
+            _modeAtOpen = null;
+        }
+
         for (int i = 0; i < scratch; i++)
         {
             if (IsEditableText(_formScratch[i]))

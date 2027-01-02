@@ -35,10 +35,50 @@ public sealed partial class InteractivePage
     private static bool IsOneRowMultiple(Node select) =>
         FocusRules.HasAttribute(select, "multiple") && int.TryParse(DocumentSnapshots.Attr(select, "size"), out int size) && size == 1;
 
-    // What the open picker of a select is made of: whether it is a list box, and whether the select and its picker have their base appearance.
-    private int PickerMode(Node select)
+    // The mode a picker had as it opened, noted before a flush that may already have changed it.
+    private (MutableNode Select, int Mode)? _modeAtOpen;
+
+    // showPicker() only sets the document's state, and the script can change what the picker is before the page next looks: the flush that
+    // shows the picker then shows the change too. The cascade of the version the select was opened in still says what it opened as.
+    private void NoteModeAtOpen()
     {
-        StyleSource styles = _live is not null ? new StyleSource(_live) : new StyleSource(_view);
+        (MutableNode element, long version) = _mutable!.LastOpened;
+        _modeAtOpen = null;
+        if (element.IsNull || version < 0)
+        {
+            return;
+        }
+
+        DocumentStyles styles;
+        Node select;
+        if (PendingStep() is { } step && step.To.Version == version)
+        {
+            styles = step.Styles;
+            select = step.To.ToNode(element);
+        }
+        else if (_snap!.Version == version)
+        {
+            styles = CurrentView();
+            select = _snap.ToNode(element);
+        }
+        else
+        {
+            return;
+        }
+
+        if (select.IsNull || !FocusRules.IsHtml(select, "select") || _page.Form.OpenIndex == select.Index)
+        {
+            return;
+        }
+
+        _modeAtOpen = (element, PickerMode(new StyleSource(styles), styles.Document.GetNode(select.Index)));
+    }
+
+    // What the open picker of a select is made of: whether it is a list box, and whether the select and its picker have their base appearance.
+    private int PickerMode(Node select) => PickerMode(_live is not null ? new StyleSource(_live) : new StyleSource(_view), select);
+
+    private static int PickerMode(StyleSource styles, Node select)
+    {
         static bool Base(ComputedStyle? style) => style?.GetPropertyValue("appearance") is "base-select" or "base";
         return (IsMultipleOrList(select) ? 4 : 0) | (Base(styles.GetStyle(select)) ? 1 : 0) | (Base(styles.GetPseudoStyle(select, PseudoElementKind.Picker)) ? 2 : 0);
     }

@@ -143,14 +143,14 @@ public interface IResourceResolver
     }
 
     /// <summary>
-    /// Asks whether an SVG file that <see cref="TryGetSvg"/> did not supply, and that <c>clip-path</c> or <c>mask-image</c> names
+    /// Asks whether an SVG file that <see cref="TryGetSvg(string, out string?)"/> did not supply, and that <c>clip-path</c> or <c>mask-image</c> names
     /// (<c>url(shapes.svg#id)</c>), is still on its way. Until it arrives the clipping path is empty, so the element is clipped away, and an
     /// element with such a mask layer is not painted. A file that failed is not pending: CSS Masking 1 §5.1 then applies no clipping for the
     /// reference, and §7.1 makes the mask layer transparent black. Call <c>ImageAvailable</c> on the page when the file arrives or fails.
     /// </summary>
     /// <remarks>Asked while the page is painted and when arrivals are checked: answer from a table. A class that wraps another resolver must
     /// forward this member.</remarks>
-    /// <param name="address">The address as given to <see cref="TryGetSvg"/>.</param>
+    /// <param name="address">The address as given to <see cref="TryGetSvg(string, out string?)"/>.</param>
     /// <returns>False (the default) when the file is not coming.</returns>
     bool IsSvgPending(string address) => false;
 
@@ -193,6 +193,32 @@ public interface IResourceResolver
     /// <param name="modifiers">What the modifiers ask of the request.</param>
     /// <returns>The host's key. Keep a fragment the address has at its end.</returns>
     string AddressWithModifiers(string address, in UrlRequestModifiers modifiers) => address;
+
+    /// <summary>
+    /// As <see cref="TryGetSvg(string, out string?)"/>, saying what the file is asked for as. The engine calls this for a file asked for
+    /// as something other than <see cref="ImageRequestKind.Default"/>; the default ignores the kind.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <param name="kind">What the file is asked for as.</param>
+    /// <param name="svg">The markup.</param>
+    /// <returns>Whether the host has it.</returns>
+    bool TryGetSvg(string address, ImageRequestKind kind, out string? svg) => TryGetSvg(address, out svg);
+
+    /// <summary>As <see cref="IsSvgPending(string)"/>, for a file asked for as <paramref name="kind"/>. The default ignores the kind.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="kind">What the file is asked for as.</param>
+    /// <returns>Whether the file is still on its way.</returns>
+    bool IsSvgPending(string address, ImageRequestKind kind) => IsSvgPending(address);
+
+    /// <summary>As <see cref="TryGetZeroNaturalDimensions(ReplacedKind, ReadOnlySpan{char}, out bool, out bool)"/>, for a file asked for as <paramref name="requestKind"/>. The default ignores it.</summary>
+    /// <param name="kind">The element the content is in.</param>
+    /// <param name="source">The source.</param>
+    /// <param name="requestKind">What the file is asked for as.</param>
+    /// <param name="width">Whether the width is stated as zero.</param>
+    /// <param name="height">Whether the height is.</param>
+    /// <returns>Whether either is.</returns>
+    bool TryGetZeroNaturalDimensions(ReplacedKind kind, ReadOnlySpan<char> source, ImageRequestKind requestKind, out bool width, out bool height) =>
+        TryGetZeroNaturalDimensions(kind, source, out width, out height);
 }
 
 /// <summary>A handle to a node of a <see cref="StyledTree"/>. Cheap to copy; valid until the node is removed and its slot reclaimed, or the tree is cleared (see <see cref="IsValid"/>).</summary>

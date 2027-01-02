@@ -45,6 +45,34 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
 
     public bool IsImagePending(string address) => images?.IsImagePending(Resolve(address)) == true;
 
+    public bool TryGetImage(string address, bool storedOrientation, ImageRequestKind kind, out ImageInfo image)
+    {
+        image = default;
+        return images is not null && images.TryGetImage(Resolve(address), storedOrientation, kind, out image);
+    }
+
+    public bool IsImagePending(string address, ImageRequestKind kind) => images?.IsImagePending(Resolve(address), kind) == true;
+
+    public bool TryGetImageRatio(string address, ImageRequestKind kind, out double ratio)
+    {
+        ratio = 0;
+        return images is not null && images.TryGetImageRatio(Resolve(address), kind, out ratio);
+    }
+
+    public bool TryGetSvg(string address, ImageRequestKind kind, out string? svg)
+    {
+        svg = null;
+        return resolver is not null && resolver.TryGetSvg(Resolve(address), kind, out svg);
+    }
+
+    public bool IsSvgPending(string address, ImageRequestKind kind) => resolver?.IsSvgPending(Resolve(address), kind) == true;
+
+    public bool TryGetZeroNaturalDimensions(ReplacedKind kind, ReadOnlySpan<char> source, ImageRequestKind requestKind, out bool width, out bool height)
+    {
+        width = height = false;
+        return resolver is not null && resolver.TryGetZeroNaturalDimensions(kind, Resolve(source), requestKind, out width, out height);
+    }
+
     public bool IsSvgPending(string address) => resolver?.IsSvgPending(Resolve(address)) == true;
 
     public bool TryGetImageRatio(string address, out double ratio)

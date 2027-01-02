@@ -407,12 +407,15 @@ internal sealed partial class Fragmenter
                 for (int guard = 0; a >= 0 && guard < 100_000; guard++)
                 {
                     Rect ar = tree.BorderBoxOf(a);
-                    bool clip = false;
+                    bool clip = false, contains = false;
                     if ((FragmentKind)tree.KindOf(a) == FragmentKind.Box)
                     {
                         Box ab = _boxes.Make(tree.BoxOf(a));
                         ref readonly ComputedValues v = ref ab.Values;
                         clip = ab.Index != _viewportSource && v.OverflowX != OverflowKind.Visible && v.OverflowY != OverflowKind.Visible;
+                        // Containment 2 sections 3.2 and 3.4: what overflows a layout- or paint-contained box is not scrollable overflow of the
+                        // boxes around it.
+                        contains = v.HasLayoutOrPaintContainment && ab.Index != _viewportSource;
                     }
 
                     if (clip)
@@ -425,6 +428,11 @@ internal sealed partial class Fragmenter
                     if (nl != ao.X || nt != ao.Y || nr != ao.Right || nb != ao.Bottom)
                     {
                         tree.SetOverflowRaw(a, new Rect(nl, nt, nr - nl, nb - nt));
+                    }
+
+                    if (contains)
+                    {
+                        break;
                     }
 
                     l += ar.X;
