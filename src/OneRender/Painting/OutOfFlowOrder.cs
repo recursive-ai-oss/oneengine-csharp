@@ -13,6 +13,7 @@ internal sealed class OutOfFlowOrder
     private int[] _starts = new int[64];
     private long[] _rest = new long[64];
     private int[] _earliest = new int[128];
+    private int[] _latest = new int[128];
     private int[] _unitEndAt = new int[64];
     private int[] _unitOwner = new int[64];
     private int[] _newPlace = new int[64];
@@ -57,6 +58,7 @@ internal sealed class OutOfFlowOrder
             _starts = new int[sortKeys.Length];
             _rest = new long[sortKeys.Length];
             _earliest = new int[sortKeys.Length * 2];
+            _latest = new int[sortKeys.Length * 2];
         }
 
         bool split = CountPieces(sortFrags, count);
@@ -87,15 +89,17 @@ internal sealed class OutOfFlowOrder
         Array.Sort(_rest, 0, rest);
         for (int i = 0; i < rest; i++)
         {
-            _earliest[rest + i] = (int)_rest[i];
+            _latest[rest + i] = _earliest[rest + i] = (int)_rest[i];
         }
 
         for (int i = rest - 1; i > 0; i--)
         {
             _earliest[i] = Math.Min(_earliest[i * 2], _earliest[(i * 2) + 1]);
+            _latest[i] = Math.Max(_latest[i * 2], _latest[(i * 2) + 1]);
         }
 
-        // An out-of-flow box goes before the first entry that comes from a later sibling of its own, where the walk had that sibling first.
+        // An out-of-flow box goes before the first entry that comes from a later sibling of its own, where the walk had that sibling first,
+        // and after the last one from an earlier sibling: in columns it hangs in the first one, ahead of content that precedes it.
         // Only siblings are compared: elsewhere the walk's order stands, which carries the `order` of flex and grid items.
         // A box cut into pieces (columns, pages) is one element of that order: the positioned boxes inside any of them come after the
         // last one (CSS 2 Appendix E step 8).
@@ -107,7 +111,19 @@ internal sealed class OutOfFlowOrder
             {
                 int head = _tree.BoxOf(sortFrags[k]);
                 int parent = _boxes.ParentOf(head);
-                int before = parent < 0 ? k : Math.Min(k, EarliestOfRanks(rest, _boxRankEnd[head], _boxRankEnd[parent]));
+                // An anonymous box around it, as a table puts around a child that is no table part, is not a parent in the document.
+                while (parent >= 0 && _boxes.Make(parent).IsAnonymous)
+                {
+                    parent = _boxes.ParentOf(parent);
+                }
+
+                int before = k;
+                if (parent >= 0)
+                {
+                    before = Math.Min(before, EarliestOfRanks(rest, _boxRankEnd[head], _boxRankEnd[parent]));
+                    before = Math.Max(before, LatestOfRanks(rest, _boxRank[parent] + 1, _boxRank[head]) + 1);
+                }
+
                 at = ((long)before << 32) | (uint)_boxRank[head];
                 if (split)
                 {
@@ -219,6 +235,26 @@ internal sealed class OutOfFlowOrder
         }
 
         return least;
+    }
+
+    // The greatest walk place among the entries on their own whose rank is in [from, to), or -1.
+    private int LatestOfRanks(int rest, int from, int to)
+    {
+        int low = FirstAtRank(rest, from), high = FirstAtRank(rest, to), most = -1;
+        for (low += rest, high += rest; low < high; low >>= 1, high >>= 1)
+        {
+            if ((low & 1) != 0)
+            {
+                most = Math.Max(most, _latest[low++]);
+            }
+
+            if ((high & 1) != 0)
+            {
+                most = Math.Max(most, _latest[--high]);
+            }
+        }
+
+        return most;
     }
 
     private int FirstAtRank(int rest, int rank)
