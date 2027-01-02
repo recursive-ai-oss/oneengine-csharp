@@ -125,6 +125,9 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The markup of an inline svg; with `sync`, the nodes of the elements that can move are brought up to date from what it was made of.
+    private static readonly int SvgAnimationNameId = PropertyIds.Get("animation-name"), SvgTransitionDurationId = PropertyIds.Get("transition-duration"),
+        SvgTransitionDelayId = PropertyIds.Get("transition-delay");
+
     private string? SvgMarkup(StyledTree tree, int node, LayoutNode element, StyleSource styles, StyleId style, Func<Node, ComputedStyle, string?>? motion, bool sync)
     {
         _svgMoving.Clear();
@@ -133,7 +136,7 @@ public sealed partial class HtmlFrontEnd
         {
             visit = (n, cascaded) =>
             {
-                if (cascaded.IsDeclared("animation-name") || cascaded.IsDeclared("transition-duration") || cascaded.IsDeclared("transition-delay")
+                if (cascaded.IsDeclared(SvgAnimationNameId) || cascaded.IsDeclared(SvgTransitionDurationId) || cascaded.IsDeclared(SvgTransitionDelayId)
                     || _svgScripted?.Contains(n.Index) == true
                     || (tree.HasSvgMotion && (n.Index == element.Index ? tree.SvgStateOf(node) is not null : tree.SvgMotionNodeOf(n.Index) >= 0)))
                 {
@@ -147,7 +150,7 @@ public sealed partial class HtmlFrontEnd
             : null;
         bool dark = tree.Styles[style].DarkScheme;
         var percent = new List<SvgPercentTransform>();
-        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, percent, lengths: SvgLengthsOf(tree, style), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone), retarget: MovingUseTarget(tree, node, LitUseTarget(styles)));
+        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, percent, lengths: SvgLengthsOf(tree, style), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone), retarget: MovingUseTarget(tree, node, LitUseTarget(styles)), cache: tree.SvgWritesOf(node));
         markup = WithSvgReferences(element, node, markup, styles, dark);
         SvgPercentTransforms.Attach(markup, percent);
         if (VisitedSvgStyles(element, styles) is { } visitedStyle)

@@ -17,6 +17,11 @@ public sealed partial class Painter
     private int _selFgFrom = -1, _selFgTo;
     private PaintColor _selFg;
 
+    // The background of a partly selected stretch of text, not yet painted.
+    private RectF _selHeld;
+    private PaintColor _selHeldColor;
+    private bool _selHeldPending;
+
     // What the last paint or patch drew: the range, to find what a changed range touches.
     private bool _jsRange;
 
@@ -175,21 +180,42 @@ public sealed partial class Painter
         // The highlight covers the whole line, not just the height of the glyphs' box.
         (double top, double height) = SelectionExtent(f, bb.Y, bb.Height);
 
+        // Where only part of the text is selected and no line decorates it, the background goes over the glyphs outside the selection and
+        // under those inside (CSS Pseudo-Elements 4 section 3.5), so it is held until the former are drawn.
+        // A spelling or find mark's background is painted with the text and stays on top of the selection's.
+        bool marked = _spelling is not null && _spellByBox!.ContainsKey(_tree.BoxOf(f));
+        bool held = !h.Background.IsTransparent && (from > start || to < end) && !marked && CollectDecorators(f) == 0;
         if (!h.Background.IsTransparent)
         {
-            _list.FillRect(ControlId(f, PageSelectionPart), SnapRect(left, top, right - left, height), h.Background);
+            _selHeld = SnapRect(left, top, right - left, height);
+            _selHeldColor = h.Background;
+            _selHeldPending = true;
+            if (!held)
+            {
+                PaintHeldSelection(f);
+            }
         }
 
-        if (h.ForegroundSet)
+        if (h.ForegroundSet || held)
         {
             _selFgFrom = from - start;
             _selFgTo = to - start;
-            _selFg = h.Foreground;
+            _selFg = h.ForegroundSet ? h.Foreground : ToColor(box.Values.Ext.FillColor, new PaintColor(box.Values.Color.R, box.Values.Color.G, box.Values.Color.B, box.Values.Color.A));
         }
 
         PaintTextSpelled(f);
+        PaintHeldSelection(f);
         _selFgFrom = -1;
         return true;
+    }
+
+    private void PaintHeldSelection(int f)
+    {
+        if (_selHeldPending)
+        {
+            _selHeldPending = false;
+            _list.FillRect(ControlId(f, PageSelectionPart), _selHeld, _selHeldColor);
+        }
     }
 
     // Where the selection of a fragment's text begins and how tall it is. It covers at least the text's own box and reaches to the edges of

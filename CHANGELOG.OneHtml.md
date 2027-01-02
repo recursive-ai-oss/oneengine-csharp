@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`reading-order` math)
+
+- The computed value of `reading-order` rounds a math function to an integer.
+
 ### Fixed (unmatched brackets in custom properties)
 
 - A custom property value with a closing bracket that has no opener is invalid at any depth.
@@ -30,6 +34,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (justify-items legacy)
 
 - `justify-items: legacy` computes to the parent's value when that holds `legacy` beside `left`, `right` or `center`, and `left legacy` is written back as `legacy left`.
+### Added (timeline shorthands)
+
+- `scroll-timeline` and `view-timeline` expand to their longhands; `view-timeline` includes `view-timeline-inset`.
+### Added (parser script text)
+
+- `MutableNode.ParserScriptText`: what the parser put into a `script` element that something else changed before its end tag, for a host that enforces Trusted Types.
+
+### Fixed (content-language)
+
+- Removing the `content-language` meta keeps the language it set, and a mutable document keeps the transport's `Content-Language`.
+
+### Fixed (declarative shadow root serialization)
+
+- `shadowrootreferencetarget` is written before `shadowrootcustomelementregistry`.
+
+### Fixed (reference targets in activation)
+
+- Reset and submit buttons, labels and form-associated custom elements reach the form or control a shadow host's reference target names.
 
 ### Fixed (computed grid values)
 
@@ -74,6 +96,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (options of a select with base appearance)
 
 - The cascade gives the options of a select whose contents have the base appearance their user-agent rules (flex rows, size, hover, active and disabled colours), so computed style reports them.
+### Fixed (customizable select)
+
+- `:hover` and `:active` on what an open picker shows do not match the select or its ancestors.
+- A `multiple` select of size 1 is not a list box for `:open` or the base appearance defaults.
+- `::picker(select)` takes `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()` (new `PseudoElementKind` values), and `ShadowDom.TryGetKeptPopoverInvoker` reads the invoker a host keeps.
 
 ### Fixed (substitution syntax, container conditions)
 

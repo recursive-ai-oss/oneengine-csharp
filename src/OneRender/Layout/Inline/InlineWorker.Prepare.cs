@@ -988,6 +988,64 @@ internal sealed partial class InlineWorker
         ApplyOutsideMarkers();
     }
 
+    // CSS Ruby 1 section 3.4: ruby bases are inline content of the line they are in, so the text before a ruby column shapes with the
+    // start of its first base as it does across any other inline box boundary. The column is laid out apart; the kerning goes on the text
+    // before it.
+    private void KernIntoRuby(int prev, int column, Span<char> pair)
+    {
+        ref Elem p = ref _el[prev];
+        Box b = _boxes.Make(_el[column].Box);
+        if ((b.Flags & BoxTraits.RubyColumn) == 0 || (p.Flags & EF.Rtl) != 0 || p.Len == 0)
+        {
+            return;
+        }
+
+        Box row = b.FirstChild;
+        while (!row.IsNull && (row.Flags & BoxTraits.RubyBaseRow) == 0)
+        {
+            row = row.NextSibling;
+        }
+
+        // The first text of the first base, through inline boxes that put nothing before it.
+        Box text = row.IsNull || row.FirstChild.IsNull ? default : row.FirstChild.FirstChild;
+        while (!text.IsNull && text.Kind == BoxKind.Inline && NoStartEdge(text.Values))
+        {
+            text = text.FirstChild;
+        }
+
+        if (text.IsNull || text.Kind != BoxKind.Text || text.Text.Length == 0)
+        {
+            return;
+        }
+
+        ref readonly ComputedValues pv = ref V(p.Box);
+        ref readonly ComputedValues tv = ref V(text.Index);
+        int a = p.Start + p.Len - 1;
+        while (a > p.Start && _gs[a] == 0)
+        {
+            a--;
+        }
+
+        int la = p.Start + p.Len - a;
+        int lb = char.IsHighSurrogate(text.Text[0]) && text.Text.Length > 1 ? 2 : 1;
+        if (la + lb > pair.Length || text.Text[0] <= ' ' || tv.TextTransform != pv.TextTransform || !SameShaping(in pv, in tv))
+        {
+            return;
+        }
+
+        _t.AsSpan(a, la).CopyTo(pair);
+        text.Text[..lb].CopyTo(pair[la..]);
+        double d = _fonts.Shape(pair[..(la + lb)], in pv, false).Width - _fonts.Shape(_t.AsSpan(a, la), in pv, false).Width
+            - _fonts.Shape(text.Text[..lb], in pv, false).Width;
+        if (Math.Abs(d) > 1e-4 && Math.Abs(d) < pv.FontSize)
+        {
+            p.Tail = d;
+        }
+    }
+
+    private static bool NoStartEdge(in ComputedValues v) =>
+        v.MarginLeft.Equals(Length.Zero) && v.PaddingLeft.Equals(Length.Zero) && (v.BorderLeftStyle == BorderStyleKind.None || v.BorderLeftWidth == 0);
+
     // CSS Lists 3 section 3.1: an outside marker sits before the start of the list item's first line, so its box takes no room there:
     // the start edge gets a negative width that cancels the marker's own content and end edge.
     private void ApplyOutsideMarkers()
@@ -1258,6 +1316,11 @@ internal sealed partial class InlineWorker
             }
             else
             {
+                if (e.Kind == EK.Atomic && prev >= 0 && between == 0)
+                {
+                    KernIntoRuby(prev, i, pair);
+                }
+
                 prev = -1;
                 between = 0;
             }

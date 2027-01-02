@@ -30,7 +30,7 @@ public sealed partial class HtmlFrontEnd
 
         // Only block containers have a first formatted line (CSS Pseudo-Elements 4 section 2.2).
         ref readonly ComputedValues ov = ref _tree.Styles[_tree.StyleOf(ownerIdx)];
-        if (!IsBlockContainer(in ov) || _tree.ReplacedOf(ownerIdx) != ReplacedKind.None || Classify(owner) != ControlKind.None)
+        if (!IsBlockContainer(in ov) || _tree.ReplacedOf(ownerIdx) != ReplacedKind.None || (Classify(owner) != ControlKind.None && letter != PseudoElementKind.PickerFirstLetter))
         {
             return;
         }

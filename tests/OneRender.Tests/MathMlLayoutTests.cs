@@ -163,4 +163,24 @@ public class MathMlLayoutTests
         Assert.True(Box(p, "a").Height > 20);
         Assert.True(Box(p, "a").Width > 20);
     }
+
+    // MathML Core: float and clear have no effect on the children of a math element, but work where its display is block.
+    [Theory]
+    [InlineData("<mrow><mi id=a style='float:right'>a</mi><mi id=b style='clear:both'>b</mi></mrow>")]
+    [InlineData("<mrow><mtext><span id=a style='float:right'>a</span></mtext><mi id=b>b</mi></mrow>")]
+    [InlineData("<mfrac><mi id=a style='float:left'>a</mi><mi id=b style='float:right'>b</mi></mfrac>")]
+    public void FloatAndClearDoNothingToTheChildrenOfMathElements(string markup)
+    {
+        InteractivePage floated = Math(markup);
+        InteractivePage plain = Math(markup.Replace("style='float:right'", "").Replace("style='float:left'", "").Replace("style='clear:both'", ""));
+        Assert.Equal(Box(plain, "a"), Box(floated, "a"));
+        Assert.Equal(Box(plain, "b"), Box(floated, "b"));
+    }
+
+    [Fact]
+    public void FloatWorksInAMathMlElementWithDisplayBlock()
+    {
+        InteractivePage p = Math("<mrow style='display:block'><mspace id=a style='display:inline-block;width:50px;height:50px'/><mspace id=b style='float:left;display:inline-block;width:100px;height:100px'/></mrow>");
+        Assert.True(Box(p, "b").X < Box(p, "a").X);
+    }
 }

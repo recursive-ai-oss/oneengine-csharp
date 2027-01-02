@@ -24,6 +24,7 @@ public sealed partial class HtmlFrontEnd
     {
         // The shapes offset paths name may have changed with it, and its own elements may move along them.
         SvgOffsetShapes.Refresh(element, tree.OffsetShapes, _svgText);
+        tree.KeepSvgWrites(node);
         SvgSerializer.ReadSize(element, out double w, out double h, out _);
         double vw = double.IsNaN(w) ? 300 : w, vh = double.IsNaN(h) ? 150 : h;
         return SvgMarkup(tree, node, element, styles, style, (n, cs) => OffsetTransformOf(n, cs, style, vw, vh), sync: true);

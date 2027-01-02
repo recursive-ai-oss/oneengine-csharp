@@ -279,7 +279,7 @@ public sealed partial class Document
     }
 
     /// <summary>The transport language, trimmed, or null when it names no single language (see <see cref="ParseOptions.ContentLanguage"/>).</summary>
-    internal string? ContentLanguage { get; init; }
+    internal string? ContentLanguage { get; set; }
 
     /// <summary>
     /// True for a document that is not an HTML document in the DOM's sense: it was parsed with an XML content type (<c>application/xhtml+xml</c>, <c>application/xml</c>,

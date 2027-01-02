@@ -170,6 +170,9 @@ internal sealed partial class Fragmenter
     private Span2[] _floats = new Span2[16];
     private int _flN;
 
+    /// <summary>Forgets the floats noted for columns; a layout calls this before it plans its first container.</summary>
+    internal void ForgetFloats() => _floatReach.Clear();
+
     // Floats reaching below the in-flow block that contains them (strip coordinates by fragment): the block's fragmentainer range grows to hold them.
     private readonly Dictionary<int, double> _floatReach = new();
 
@@ -318,7 +321,12 @@ internal sealed partial class Fragmenter
         _cn = 0;
         _fn = 0;
         _flN = 0;
-        _floatReach.Clear();
+        // Columns are all planned before any is cut, so one container's entries stay while the next is collected.
+        if (kind == FragmentationKind.Page)
+        {
+            _floatReach.Clear();
+        }
+
         _overflowReach = 0;
         _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
@@ -372,8 +380,17 @@ internal sealed partial class Fragmenter
                     {
                         _floatReach[_walk[top].Frag] = reach;
                     }
+                    else
+                    {
+                        _floatReach.Remove(_walk[top].Frag);
+                    }
 
                     _walk[top - 1].FloatReach = Math.Max(_walk[top - 1].FloatReach, reach);
+                }
+
+                else if (_floatReach.Count > 0)
+                {
+                    _floatReach.Remove(_walk[top].Frag);
                 }
 
                 EndGap(top);
@@ -1237,6 +1254,14 @@ internal sealed partial class Fragmenter
                     }
                 }
 
+                // Break 3 section 4.1, class C: an unbreakable float first in a block with top padding can leave that room behind.
+                if (!breakBefore && fw.PrevFrag < 0 && fw.LineNo == 0 && !fw.Overlapping && _kind == FragmentationKind.Column && AvoidInside(v.BreakInside) && cTop > fw.Top + Eps)
+                {
+                    Add(cTop, cTop, in fw, AvoidLevel(in fw), false, false, BreakBits.None);
+                    _c[_cn - 1].FloatTop = true;
+                    breakBefore = true;
+                }
+
                 // A float with a legal break before it that does not fit is moved to the next fragmentainer whole; one with none (the
                 // first thing in its block, or after lines only) is cut where its column ends (Fragmentation 3 section 5.1).
                 AddMonoFiller(wi, cTop, cBot, in v, true, !breakBefore && (!_balancingFloats || (_t.FirstChildOf(c) < 0 && !v.HasSizeContainment && BlockMargin(v.MarginTop, 0) == 0 && BlockMargin(v.MarginBottom, 0) == 0)));
@@ -2020,15 +2045,22 @@ internal sealed partial class Fragmenter
 
         // What a break cuts out is empty room. A float that starts in it, below the box the break follows, starts the next fragmentainer,
         // and what comes after keeps its place below the float's top.
+        double after = ys, floatEnd = ye;
         for (int i = _flN - 1; !forced && _kind == FragmentationKind.Column && i >= 0 && i >= _flN - 16; i--)
         {
-            if (_floats[i].Top > ye - Eps && _floats[i].Top < ys - Eps)
+            if (_floats[i].Top > ye - Eps && _floats[i].Top < after - Eps)
             {
-                ys = _floats[i].Top;
+                ys = Math.Min(ys, _floats[i].Top);
+                floatEnd = Math.Max(floatEnd, _floats[i].Bottom);
             }
         }
 
         AddCandidate(ye, ys, in w, level, forced, isLine, bits);
+        if (ys < after - Eps && floatEnd > ys + Eps && floatEnd <= after + Eps)
+        {
+            // The floats lie wholly in that room, so what follows can also start the fragmentainer after theirs.
+            AddCandidate(floatEnd, after, in w, level, false, isLine, BreakBits.None);
+        }
     }
 
     // A breakable float that lies wholly between ye and ys.

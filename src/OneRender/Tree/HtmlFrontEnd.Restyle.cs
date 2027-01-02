@@ -76,14 +76,20 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             && styles.GetPseudoStyle(styles.Document.GetNode(tree.SourceIndexOf(picked)), PseudoElementKind.Picker) is { } pickerRules)
         {
             tree.SetComputedSource(node, pickerRules);
-            return PickerStyle(pickerRules, tree.StyleOf(picked));
+            return PickerStyle(pickerRules, tree.StyleOf(picked), Form is not null && Form.IsOpen(styles.Document.GetNode(tree.SourceIndexOf(picked))));
         }
 
-        if (source < 0 && !styles.IsNull && _backdropOwners.TryGetValue(node, out int top) && tree.SourceIndexOf(top) >= 0
-            && BackdropStyle(styles, styles.Document.GetNode(tree.SourceIndexOf(top)), top) is { } behind)
+        if (source < 0 && !styles.IsNull && _backdropOwners.TryGetValue(node, out int top))
         {
-            tree.SetComputedSource(node, styles.GetPseudoStyle(styles.Document.GetNode(tree.SourceIndexOf(top)), PseudoElementKind.Backdrop));
-            return behind;
+            // The backdrop of a picker takes its rules from the select, which is the picker's parent.
+            bool ofPicker = _pickerOwners.TryGetValue(top, out int owningSelect);
+            int originator = tree.SourceIndexOf(ofPicker ? owningSelect : top);
+            PseudoElementKind pseudo = ofPicker ? PseudoElementKind.PickerBackdrop : PseudoElementKind.Backdrop;
+            if (originator >= 0 && BackdropStyle(styles, styles.Document.GetNode(originator), top, pseudo) is { } behind)
+            {
+                tree.SetComputedSource(node, styles.GetPseudoStyle(styles.Document.GetNode(originator), pseudo));
+                return behind;
+            }
         }
 
         if (styles.IsNull || doc is null || source < 0)
@@ -275,7 +281,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
 
         int owner = tree.ParentOf(node);
         bool ofContent = owner >= 0 && IsDetailsContent(owner);
-        if (ofContent)
+        if (ofContent || (owner >= 0 && tree.PseudoOf(owner) == PseudoElementKind.Picker))
         {
             owner = tree.ParentOf(owner);
         }
@@ -307,7 +313,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             case StyledNodeKind.Before:
             case StyledNodeKind.After:
             {
-                var kind = ofContent ? tree.PseudoOf(node) : (StyledNodeKind)tree.KindOf(node) == StyledNodeKind.Before ? PseudoElementKind.Before : PseudoElementKind.After;
+                var kind = ofContent || tree.PseudoOf(node) is PseudoElementKind.PickerBefore or PseudoElementKind.PickerAfter ? tree.PseudoOf(node) : (StyledNodeKind)tree.KindOf(node) == StyledNodeKind.Before ? PseudoElementKind.Before : PseudoElementKind.After;
                 ComputedStyle? ps = styles.GetPseudoStyle(element, kind);
                 tree.SetComputedSource(node, ps);
                 if (ps is not null)

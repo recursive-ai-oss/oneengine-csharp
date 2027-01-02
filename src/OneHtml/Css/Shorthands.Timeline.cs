@@ -3,9 +3,73 @@ using System.Collections.Generic;
 
 namespace RecursiveAI.OneHtml.Css;
 
-// The timeline-trigger shorthands (Animation Triggers 1 sections 3.4 to 3.7).
+// The scroll-timeline and view-timeline shorthands (Scroll-driven Animations 1) and the timeline-trigger shorthands (Animation Triggers 1 sections 3.4 to 3.7).
 public static partial class Shorthands
 {
+    // scroll-timeline: [ <name> <axis>? ]#; view-timeline: [ <name> [ <axis> || <inset>{1,2} ]? ]# (Scroll-driven Animations 1 sections 2.3.3
+    // and 3.4.4).
+    private static bool NamedTimelines(TokenRange r, bool view, Dictionary<string, Slot> slots)
+    {
+        var names = new List<string>();
+        var axes = new List<string>();
+        var insets = new List<string>();
+        foreach (TokenRange layer in SplitCommas(r))
+        {
+            List<(int From, int To)> c = Components(layer);
+            if (c.Count == 0 || layer.Kind(c[0].From) != CssTokenKind.Ident)
+            {
+                return false;
+            }
+
+            string name = layer.IdentString(c[0].From);
+            if (!name.StartsWith("--", StringComparison.Ordinal) && name.AsciiLower() != "none")
+            {
+                return false;
+            }
+
+            names.Add(layer.Sub(c[0].From, c[0].To).RawText());
+            string? axis = null, inset = null;
+            for (int k = 1; k < c.Count;)
+            {
+                if (axis is null && layer.Kind(c[k].From) == CssTokenKind.Ident && layer.IdentString(c[k].From).AsciiLower() is "block" or "inline" or "x" or "y")
+                {
+                    axis = layer.IdentString(c[k].From).AsciiLower();
+                    k++;
+                    continue;
+                }
+
+                if (!view || inset is not null || !Inset(layer, c[k]))
+                {
+                    return false;
+                }
+
+                inset = layer.Sub(c[k].From, c[k].To).RawText();
+                k++;
+                if (k < c.Count && Inset(layer, c[k]))
+                {
+                    inset += " " + layer.Sub(c[k].From, c[k].To).RawText();
+                    k++;
+                }
+            }
+
+            axes.Add(axis ?? "block");
+            insets.Add(inset ?? "auto");
+        }
+
+        string prefix = view ? "view-timeline" : "scroll-timeline";
+        slots[prefix + "-name"] = new Slot { Text = string.Join(", ", names) };
+        slots[prefix + "-axis"] = new Slot { Text = string.Join(", ", axes) };
+        if (view)
+        {
+            slots["view-timeline-inset"] = new Slot { Text = string.Join(", ", insets) };
+        }
+
+        return true;
+
+        static bool Inset(TokenRange layer, (int From, int To) part) =>
+            layer.Kind(part.From) == CssTokenKind.Ident ? layer.IdentString(part.From).AsciiLower() == "auto" : ValueKinds.LengthPercentage(layer, part.From) == part.To;
+    }
+
     // timeline-trigger-activation-range and -active-range: [ <start> <end>? ]#.
     private static bool TriggerRange(TokenRange r, bool active, Dictionary<string, Slot> slots)
     {

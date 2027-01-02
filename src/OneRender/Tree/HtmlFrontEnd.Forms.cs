@@ -778,6 +778,8 @@ public sealed partial class HtmlFrontEnd
             // Padding, the right margin and the font of ::file-selector-button, where the author set them (a 10px 20px padding and a bold 18px font measured
             // as a 142 px wide, 41 px high button in Chrome 156).
             ComputedValues pr = table[Resolve(buttonRules, owner, true, false)];
+            // The button is a box of its own, so it can be the scroll container or the subject a timeline names.
+            v.Timelines = pr.Timelines;
             if (AppearanceDisabling.IsAuthorDeclared(buttonRules, "padding-top")) { v.PaddingTop = pr.PaddingTop; }
             if (AppearanceDisabling.IsAuthorDeclared(buttonRules, "padding-bottom")) { v.PaddingBottom = pr.PaddingBottom; }
             if (AppearanceDisabling.IsAuthorDeclared(buttonRules, "padding-left")) { v.PaddingLeft = pr.PaddingLeft; }
@@ -855,7 +857,7 @@ public sealed partial class HtmlFrontEnd
             changed = true;
         }
 
-        ReadOnlySpan<char> src = AttributeSpan(element, "src");
+        ReadOnlySpan<char> src = ImageSourceOf(element, ReplacedKind.Image);
         bool shows = v.ContentImage.Kind != ImageSourceKind.None
             || (!src.IsEmpty && _tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _));
         if (!shows && !v.Display.IsNone)
@@ -1963,6 +1965,12 @@ public sealed partial class HtmlFrontEnd
         double inner = Math.Ceiling(widest);
         // The widget keeps a normal line whatever line-height says; with appearance none line-height applies (observed in Chrome).
         double line = native ? FormMetrics.LineSpacing(fonts, in v, withGap: false) : MenulistLine(fonts, in v);
+        if (native)
+        {
+            // Its computed line height is normal too (observed in Chrome), which the text in it inherits.
+            v.LineHeight = Length.Normal;
+        }
+
         double authorAcross = FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight), authorAlong = FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom);
         if (native && IsVertical(in v))
         {
@@ -2479,7 +2487,7 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
-    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font properties too.
+    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font and white-space properties too.
     private void ApplyPlaceholderFont(LayoutNode element, StyleId ownerStyle, ref ComputedValues v)
     {
         if (!_current.IsNull && _current.GetPseudoStyle(element, PseudoElementKind.Placeholder) is { } ps)
@@ -2489,6 +2497,15 @@ public sealed partial class HtmlFrontEnd
             v.FontFamily = font.FontFamily;
             v.FontWeight = font.FontWeight;
             v.FontStyle = font.FontStyle;
+            if (ps.IsDeclared("white-space") || ps.IsDeclared("white-space-collapse"))
+            {
+                v.WhiteSpaceCollapse = font.WhiteSpaceCollapse;
+            }
+
+            if (ps.IsDeclared("white-space") || ps.IsDeclared("text-wrap") || ps.IsDeclared("text-wrap-mode"))
+            {
+                v.TextWrapMode = font.TextWrapMode;
+            }
         }
     }
 

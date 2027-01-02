@@ -1504,6 +1504,12 @@ public sealed partial class InteractivePage
         _page.Form.SetOpen(select, open);
         if (open)
         {
+            // What the picker is before :open applies: rules of :open that change it close it again at the flush.
+            // A node of a version the styles have not taken in yet is read at the flush.
+            if (ReferenceEquals(select.Document, _live is not null ? _live.Document : _view.Document))
+            {
+                _page.Form.OpenMode = PickerMode(select);
+            }
             _pickerFocus = select;
             int sel = GetSelectedIndex(select);
             _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
@@ -1595,6 +1601,15 @@ public sealed partial class InteractivePage
         }
 
         InputOutcome o = InputOutcome.None;
+        // With base appearance the press opens and closes the picker, not the click, and only a click on an option picks.
+        if (IsBaseDropDown(select))
+        {
+            // A finger's tap, or a click no pointer made, picks here; a mouse has picked on its release.
+            bool picked = _releasedOnOption;
+            _releasedOnOption = false;
+            return _page.Form.IsOpen(select) && !option.IsNull && !picked ? PickInPicker(select, option, ct) : InputOutcome.None;
+        }
+
         if (!IsMultipleOrList(select))
         {
             if (!_page.Form.IsOpen(select))
@@ -1606,12 +1621,6 @@ public sealed partial class InteractivePage
             {
                 o |= ChooseInPicker(select, IndexOfOption(select, option), ct);
             }
-            else if (IsBaseDropDown(select) && ClickedInPicker(select, target, click))
-            {
-                // A picker with base appearance holds any content: only its options pick and close it.
-                return InputOutcome.None;
-            }
-
             return o | CloseDropdown(ct);
         }
 
