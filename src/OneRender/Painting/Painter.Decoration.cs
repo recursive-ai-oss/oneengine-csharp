@@ -308,7 +308,7 @@ public sealed partial class Painter
             // nothing into the list, so that a host sees nothing lying over what is behind it.
             Rect hb = _tree.BorderBoxOf(f);
             if (box.Kind == BoxKind.Replaced && box.Node.Replaced == ReplacedKind.Svg && hb.Width > 0 && hb.Height > 0
-                && (!v.Filter.IsNone || MayShowWhenHidden(box.Node.PaintSource ?? box.Node.ReplacedSource)))
+                && (!v.Filter.IsNone || MayShowWhenHidden(_boxes.DrawnMarkup(box.Node))))
             {
                 BoxGeometry hg = GeometryOf(f, in v);
                 PaintSvg(f, box, in v, in hg);

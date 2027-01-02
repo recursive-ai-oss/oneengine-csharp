@@ -75,6 +75,8 @@ public sealed partial class BoxTree : IStyleHolder
         {
             table.Mark(_style[i]);
         }
+
+        MarkPaintRows(table);
     }
 
     /// <summary>The styled tree the boxes were generated from.</summary>

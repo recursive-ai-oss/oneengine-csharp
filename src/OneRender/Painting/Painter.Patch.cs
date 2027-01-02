@@ -394,6 +394,7 @@ public sealed partial class Painter
         _tree = fragments;
         _undecoratedStamp++;
         _boxes = boxes;
+        using VisitedPaintScope visited = boxes.BeginVisitedPaint();
         _list = list;
         _list.RemapClashes = true;
         try

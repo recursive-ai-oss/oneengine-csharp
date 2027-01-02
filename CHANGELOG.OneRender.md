@@ -31,6 +31,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (sticky boxes in single-axis scrollers)
 
 - The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (visited links and animations)
+
+- Animations and transitions run on the unvisited style of a visited link, so that computed values, animation and transition events and `GetAnimations` are the same for visited and unvisited links (Selectors 4 section 8.3). The `:visited` colors are applied only while painting.
+- A descendant of a visited link no longer inherits the visited color in what script reads.
+- The `:visited` colors of an inline svg are no longer in the markup the page keeps, and accessibility facts read the unvisited colors.
+- On a visited link whose `:visited` color differs, a transition of that color paints the target `:visited` color at once.
+
 ### Fixed (hover during boundary events)
 
 - The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.

@@ -1250,7 +1250,7 @@ public sealed partial class Painter
 
     private void PaintSvg(int f, Box box, in ComputedValues v, in BoxGeometry g)
     {
-        string? markup = box.Node.PaintSource ?? box.Node.ReplacedSource;
+        string? markup = _boxes.DrawnMarkup(box.Node);
         markup = SvgText(markup, in v, g.Content.Width, g.Content.Height);
         RectF cr = g.Content;
         if (cr.IsEmpty)
@@ -1394,7 +1394,7 @@ public sealed partial class Painter
     {
         Box box = _boxes.Make(e.Box);
         float width = (float)e.MarginLeft, height = (float)e.MarginTop;
-        string? markup = SvgText(box.Node.PaintSource ?? box.Node.ReplacedSource, in box.Values, width, height);
+        string? markup = SvgText(_boxes.DrawnMarkup(box.Node), in box.Values, width, height);
         if (string.IsNullOrEmpty(markup))
         {
             return false;

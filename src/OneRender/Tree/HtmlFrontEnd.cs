@@ -885,8 +885,9 @@ public sealed partial class HtmlFrontEnd
             styleParent = _tree.ParentOf(styleParent);
         }
 
+        _visitedParent = VisitedAbove(styleParent);
         _tree.ReplaceStyle(idx, AdjustControlStyle(element, SplitFieldset(element, idx, _tree.StyleOf(idx)), styleParent < 0 ? default : _tree.StyleOf(styleParent)));
-        _tree.SetUnvisitedStyle(idx, _unvisitedStyle);
+        _tree.SetVisitedPaint(idx, _visitedPaint);
         if (FieldsetOrig.ContainsKey(idx))
         {
             AddFieldsetContent(idx);

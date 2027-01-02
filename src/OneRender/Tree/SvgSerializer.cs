@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using OneRender.Style;
 using RecursiveAI.OneHtml;
@@ -1306,8 +1307,12 @@ internal static partial class SvgSerializer
         bool open = false;
         bool colorWritten = false;
         ulong declared = DeclaredCascaded(style);
-        for (int i = 0; i < CascadedProperties.Length; i++)
+        // Below the outermost svg, with nothing dropped, visited or animated, only what the cascade decided can go out: the walk is over
+        // those alone, in the order of the list.
+        ulong walked = !isRoot && !boxed && !dropMask && visited is null && animated is null ? declared : ulong.MaxValue >> (64 - CascadedProperties.Length);
+        for (; walked != 0; walked &= walked - 1)
         {
+            int i = BitOperations.TrailingZeroCount(walked);
             string name = CascadedProperties[i];
             if ((boxed && Array.IndexOf(BoxEffects, name) >= 0) || (dropMask && name == "mask"))
             {
