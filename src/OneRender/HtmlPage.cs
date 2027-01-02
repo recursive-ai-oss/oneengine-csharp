@@ -246,6 +246,9 @@ public sealed class HtmlPageOptions
     // Tests lower it: reaching the real limit takes hundreds of megabytes.
     internal int KeyframeBlockLimit { get; init; } = Animation.AnimationController.MaxKeyframeBlocksHeld;
 
+    // The document's address where BaseUrl has been replaced by that of its base element: a link ahead of that element resolves against it.
+    internal string? FallbackBaseUrl { get; set; }
+
     // The same options with the document's own base address (HTML Standard, the base element) and image lookups that resolve against it.
     internal HtmlPageOptions WithBase(string baseUrl, IImageSource? images, IResourceResolver? replaced) => new(Fonts)
     {
@@ -297,6 +300,7 @@ public sealed class HtmlPageOptions
     internal HtmlPageOptions WithEnvironmentValues(EnvironmentValues environment, bool? hostRunsScripts = null) => new(Fonts)
     {
         SvgView = SvgView,
+        FallbackBaseUrl = FallbackBaseUrl,
         ViewportWidth = ViewportWidth,
         ViewportHeight = ViewportHeight,
         BaseUrl = BaseUrl,
@@ -336,6 +340,7 @@ public sealed class HtmlPageOptions
     internal HtmlPageOptions WithViewport(double width, double height, double devicePixelRatio, MediaFeatures? media = null, SystemColorPalette? colors = null, bool replaceEnvironment = false, (string? Width, string? Height)? margins = null, ScrollbarMode? scrollbars = null) => new(Fonts)
     {
         SvgView = SvgView,
+        FallbackBaseUrl = FallbackBaseUrl,
         ViewportWidth = width,
         ViewportHeight = height,
         BaseUrl = BaseUrl,
@@ -596,14 +601,17 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             return options;
         }
 
-        string baseUrl = ResourceAddress.Resolve(options.BaseUrl, href.Trim());
+        string? fallback = options.FallbackBaseUrl ?? options.BaseUrl;
+        string baseUrl = ResourceAddress.Resolve(fallback, href.Trim());
         if (string.Equals(baseUrl, options.BaseUrl, StringComparison.Ordinal) || !Uri.TryCreate(baseUrl, UriKind.Absolute, out _))
         {
             return options;
         }
 
         var resolving = new DocumentHostLookups(baseUrl, options.Images, options.Replaced, nested: false);
-        return options.WithBase(baseUrl, options.Images is null ? null : resolving, options.Replaced is null ? null : resolving);
+        HtmlPageOptions based = options.WithBase(baseUrl, options.Images is null ? null : resolving, options.Replaced is null ? null : resolving);
+        based.FallbackBaseUrl = fallback;
+        return based;
     }
 
     // Media Queries 5 (the resolution feature): a printer's resolution is the device's, not the screen's pixel ratio. Print media reports 300 dpi,
@@ -672,6 +680,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                 IncludeUserAgentSheet = options.UserAgentStyles,
                 UserSheets = sheets.Count > 0 ? sheets : null,
                 BaseUrl = options.BaseUrl,
+                DocumentAddress = options.FallbackBaseUrl,
                 DeclarationValidator = document.Mode == QuirksMode.Quirks ? StyleValidation.QuirksValidator : StyleValidation.Validator,
                 // The cascade measures outside the operations that have the page's resolver in place, so it brings its own.
                 FontMetrics = new Style.LayoutCascadeFonts(options.Fonts, options.DevicePixelRatio, bytes is null ? null

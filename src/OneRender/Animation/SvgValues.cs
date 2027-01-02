@@ -83,6 +83,12 @@ internal static class SvgValues
                 : text;
         }
 
+        // CSS Values 4 section 4.1: a keyword serializes in lower case, sRGB and linearRGB too.
+        if (name is "color-interpolation" or "color-interpolation-filters")
+        {
+            return text.AsciiLower();
+        }
+
         if (name == "d")
         {
             return PathData(text) is { } data ? Path(data) : "none";
