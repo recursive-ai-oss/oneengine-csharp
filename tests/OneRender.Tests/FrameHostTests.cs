@@ -65,6 +65,28 @@ public class FrameHostTests
 
     private static Node Id(InteractivePage p, string id) => p.Page.Document.GetElementById(id);
 
+    // CSS Color Adjust 1 section 2.2: a frame is transparent, so the picture a view transition takes of its page is too. That holds also
+    // where the picture was taken before the page around the frame was first painted.
+    [Fact]
+    public void AViewTransitionInAFrameNotPaintedYetKeepsItsPageTransparent()
+    {
+        var host = new Host();
+        host.Frames["f"] = Make("<style>::view-transition{background:rgb(0,128,0)}"
+            + "::view-transition-group(*),::view-transition-image-pair(*),::view-transition-old(*),::view-transition-new(*){animation-play-state:paused}</style>");
+        InteractivePage p = Make(Frame + "></iframe>", host);
+        Assert.True(p.TryGetFramePage(Id(p, "f"), out InteractivePage? frame));
+        frame!.StartViewTransition();
+        frame.Advance(16);
+        frame.RunViewTransitionSteps();
+        frame.ActiveViewTransition!.UpdateCallbackSettled(true);
+        frame.Advance(32);
+        frame.RunViewTransitionSteps();
+
+        RgbaImage image = DisplayListRasterizer.Render(Paint(p), 400, 300, new RasterOptions());
+        int at = ((25 * 400) + 100) * 4;
+        Assert.Equal((0, 128, 0), (image.Pixels[at], image.Pixels[at + 1], image.Pixels[at + 2]));
+    }
+
     // An object whose data the host runs as a document (typed SVG, say) shows that document, though its address also names a picture.
     [Fact]
     public void AnObjectWithAHostedDocumentShowsItNotThePicture()

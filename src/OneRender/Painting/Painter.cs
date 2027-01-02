@@ -104,7 +104,7 @@ public readonly struct PaintOptions
     internal int CapturePlusOne { get; init; }
 
     // The canvas is painted in the canvas colour under the page background: a picture of the page has no host surface below it.
-    internal bool OpaqueCanvas { get; init; }
+    internal bool PagePicture { get; init; }
 
     // The page is a frame's: its canvas is clear where nothing paints it, and so is a picture of it.
     internal bool InFrame { get; init; }
@@ -599,7 +599,9 @@ public sealed partial class Painter : IBoxMatrixSource
         _hidden = options.Hidden;
         _pictures = options.Pictures;
         _captureRoot = options.CapturePlusOne - 1;
-        _opaqueCanvas = options.OpaqueCanvas;
+        _pagePicture = options.PagePicture;
+        _inFrame = options.InFrame;
+        _canvasBacking = null;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         Diagnostics.Clear();
         _attributed = 0;
@@ -713,7 +715,7 @@ public sealed partial class Painter : IBoxMatrixSource
 
         _vbStart = _list.Count;
         _vbEntry = _patchCount;
-        if (_captureRoot < 0 && !_barsAbove && !options.OpaqueCanvas)
+        if (_captureRoot < 0 && !_barsAbove && !options.PagePicture)
         {
             PaintViewportScrollbars();
         }
@@ -1737,10 +1739,10 @@ public sealed partial class Painter : IBoxMatrixSource
         _canvasRect = CanvasRect(_vw, _vh);
 
         ref readonly ComputedValues rv = ref rootBox.Values;
-        if (_opaqueCanvas)
+        if (_pagePicture)
         {
-            // The picture of the whole page holds the canvas the host would otherwise draw under it.
-            _list.FillRect(ItemId.Of(0, 5, 1), _canvasRect, ToColor(Style.SystemColors.Canvas(rv.DarkScheme, HostColors), rv.Color));
+            // Kept beside the picture: a frame is transparent, and whether the page is in one shows only where the picture is drawn.
+            _canvasBacking = (_canvasRect, ToColor(Style.SystemColors.Canvas(rv.DarkScheme, HostColors), rv.Color));
         }
 
         ColorValue bg = rv.BackgroundColor;

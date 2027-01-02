@@ -17,6 +17,9 @@ internal sealed class Picture
 
     // Nothing transforms the element, so its place is the layout's and lands on whole pixels as the page's boxes do.
     public bool Snaps;
+
+    // The canvas under the page, for a picture of the whole page.
+    public (RectF Rect, PaintColor Color)? Canvas;
 }
 
 // An element whose picture follows the page: it is painted again at every paint.
@@ -64,7 +67,9 @@ public sealed partial class Painter
     private PaintOptions _scopedPage;
     private int _captureRoot = -1;
     private bool _barsAbove;
-    private bool _opaqueCanvas;
+    private bool _pagePicture;
+    private bool _inFrame;
+    private (RectF Rect, PaintColor Color)? _canvasBacking;
 
     // Where the tree this painter draws over another one starts in it.
     private Vector2 _nestedOrigin;
@@ -78,6 +83,7 @@ public sealed partial class Painter
         _cullUsed = false;
         if (transition.Frozen is { } frozen)
         {
+            PaintCanvasOf(frozen, list, ItemId.Of(0, 5, 1), options.InFrame);
             list.Append(frozen.List, list.IdSalt ^ FrozenSalt);
             PaintViewportBarsAbove(fragments, list, in options, painted: false);
             return;
@@ -127,6 +133,7 @@ public sealed partial class Painter
                 Fonts = options.Fonts,
                 DevicePixelRatio = options.DevicePixelRatio,
                 Pictures = transition.Pictures,
+                InFrame = options.InFrame,
             };
             // Chrome, observed: the root's stable scrollbar gutters stay the canvas's, above the pseudo-element tree as below it.
             bool clipped = PushViewportGutterClip(list, fragments.Boxes, options.ViewportWidth, 0, options.ViewportHeight, ItemId.Of(0, 5, 3));
@@ -293,10 +300,11 @@ public sealed partial class Painter
     // name="hidden"/> have pictures of their own and are left out.
     internal void Capture(FragmentTree fragments, int fragment, Picture picture, HashSet<int>? hidden, in PaintOptions page, CancellationToken cancellationToken)
     {
-        PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, OpaqueCanvas = fragment < 0 && !page.InFrame, Tags = false, Editing = null, HostEditing = null };
+        PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, PagePicture = fragment < 0, Tags = false, Editing = null, HostEditing = null };
         _journalValid = false;
         PaintCore(fragments, picture.List, in options, cancellationToken);
         picture.Bounded = fragment < 0;
+        picture.Canvas = _canvasBacking;
         if (fragment < 0)
         {
             picture.Box = new RectF(0, 0, (float)page.ViewportWidth, (float)page.ViewportHeight);
@@ -382,6 +390,16 @@ public sealed partial class Painter
         return moved;
     }
 
+    // The picture of the whole page holds the canvas the host would otherwise draw under it; a frame has none (CSS Color Adjust 1
+    // section 2.2), so its page's picture stays transparent where the page is.
+    private static void PaintCanvasOf(Picture picture, DisplayList list, ItemId id, bool inFrame)
+    {
+        if (!inFrame && picture.Canvas is { } canvas)
+        {
+            list.FillRect(id, canvas.Rect, canvas.Color);
+        }
+    }
+
     // The picture's border box fills the destination; its ink overflow comes along.
     private void PaintPicture(int f, Picture picture, in RectF destination, bool snapEdges = false)
     {
@@ -417,6 +435,7 @@ public sealed partial class Painter
             _list.PushClipRect(Id2(f, PartPicture, 2), picture.Box);
         }
 
+        PaintCanvasOf(picture, _list, Id2(f, PartPicture, 3), _inFrame);
         _list.Append(picture.List, PictureSalt ^ (ulong)f);
         if (bounded)
         {
