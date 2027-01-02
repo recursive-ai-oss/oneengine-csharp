@@ -649,7 +649,7 @@ public sealed partial class ComputedStyle
             // The percentages of a palette-mix() may be calculations (CSS Values 4 section 10.9).
             "font-palette" when text.IndexOf('(') != text.LastIndexOf('(') => SpecifiedValueText.PaletteMix(CssTree.ParseComponentValueList(text).Values, LengthContextFor(FontSizePx)) ?? "normal",
             _ when HoldsColors(pname) => GradientCentres(GradientSizes(NormalizeColors(ChooseImageArms(pname, text)))),
-            "background-size" or "mask-size" or "border-image-outset" or "border-top-left-radius" or "border-top-right-radius" or "border-bottom-right-radius" or "border-bottom-left-radius"
+            "stroke-width" or "background-size" or "mask-size" or "border-image-outset" or "border-top-left-radius" or "border-top-right-radius" or "border-bottom-right-radius" or "border-bottom-left-radius"
                 => NonNegativeSizes(TextValue(pid, pname, text)),
             // Scroll-driven Animations 1 section 4: a range is keywords and lengths, which serialize in lower case.
             "animation-range-start" or "animation-range-end" => TextValue(pid, pname, text).AsciiLower(),

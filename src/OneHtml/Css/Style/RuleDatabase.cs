@@ -1643,6 +1643,9 @@ internal sealed partial class RuleGatherer
     private readonly Stack<List<CssNode>> _spareRuns = new();
     private readonly SupportsOptions _supports;
     private string? _baseUrl;
+
+    // HTML, the base element: a link is fetched when it is inserted, so one ahead of the first base resolves against the document's address.
+    private HashSet<int>? _linksAheadOfBase;
     private int _sheetCount;
     private long _importedLength;
     private bool _importsExhausted;
@@ -1976,14 +1979,22 @@ internal sealed partial class RuleGatherer
 
     private string? ResolveBase()
     {
-        string? documentUrl = _opts.BaseUrl;
+        string? documentUrl = _opts.DocumentAddress ?? _opts.BaseUrl;
+        _linksAheadOfBase = null;
+        List<int>? links = null;
         // Every gather looks for these few elements in the whole document, so the walk reads name atoms and nothing else.
         Arena a = _doc.Arena;
         int root = _doc.Root.Index;
         for (int i = Node.NextPreorder(a, root, root); i >= 0; i = Node.NextPreorder(a, i, root))
         {
+            if (_opts.DocumentAddress is not null && a.Kind[i] == (byte)NodeKind.Element && new Node(_doc, i) is var l && l.Namespace == ElementNamespace.Html && l.LocalName == "link")
+            {
+                (links ??= []).Add(i);
+            }
+
             if (a.Kind[i] == (byte)NodeKind.Element && a.Name[i] == N.Base && new Node(_doc, i) is var e && e.Namespace == ElementNamespace.Html && e.GetAttribute("href") is { } href)
             {
+                _linksAheadOfBase = links is null ? null : [.. links];
                 return ResolveUrl(documentUrl, href) ?? documentUrl;
             }
         }
@@ -2802,7 +2813,8 @@ internal sealed partial class RuleGatherer
 
     private bool ElementApplies(Node e, bool isLink)
     {
-        if (e.HasAttribute("disabled"))
+        // HTML and SVG: only a link has a disabled attribute; on a style element it says nothing.
+        if (isLink && e.HasAttribute("disabled"))
         {
             return false;
         }
@@ -2817,7 +2829,6 @@ internal sealed partial class RuleGatherer
             return false;
         }
 
-        _ = isLink;
         return true;
     }
 
@@ -2861,6 +2872,7 @@ internal sealed partial class RuleGatherer
             return;
         }
 
+        string? linkBase = _linksAheadOfBase?.Contains(e.Index) == true ? _opts.DocumentAddress : _baseUrl;
         ElementSheet? set = null;
         _opts.ElementSheets?.TryGetValue(e, out set);
 
@@ -2874,7 +2886,7 @@ internal sealed partial class RuleGatherer
         {
             // The host has the sheet for this link (it arrived, or was set through CSSOM): no resolver call, and a URL that cannot be
             // resolved only means relative references inside it have no base.
-            string? ownUrl = ResolveSheetUrl(_baseUrl, href);
+            string? ownUrl = ResolveSheetUrl(linkBase, href);
             try
             {
                 Source(frames, ParseResource(arrived, ownUrl, e.GetAttribute("charset")), e, ownUrl);
@@ -2887,7 +2899,7 @@ internal sealed partial class RuleGatherer
             return;
         }
 
-        string? url = ResolveSheetUrl(_baseUrl, href);
+        string? url = ResolveSheetUrl(linkBase, href);
         if (url is null)
         {
             Report(StyleDiagnosticKind.MissingStylesheet, "The href \"" + href + "\" cannot be resolved to an absolute URL.");
