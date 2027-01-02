@@ -9,7 +9,13 @@ namespace OneRender.Layout;
 /// </summary>
 internal struct GapRuleRecord
 {
-    /// <summary>0 for a column gap, 1 for a row gap: which of the container's rule lists the segment takes its look from.</summary>
+    /// <summary>
+    /// A bar of a math layout (a fraction line or a radical's overbar), filled with the box's color: <see cref="Start"/> to
+    /// <see cref="End"/> across, <see cref="Cross"/> its top and <see cref="Size"/> its height.
+    /// </summary>
+    public const byte MathBar = 2;
+
+    /// <summary>0 for a column gap, 1 for a row gap (which of the container's rule lists the segment takes its look from), or <see cref="MathBar"/>.</summary>
     public byte Axis;
 
     /// <summary>

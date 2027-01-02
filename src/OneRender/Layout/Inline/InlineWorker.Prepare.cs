@@ -1841,7 +1841,7 @@ internal sealed partial class InlineWorker
         {
             e.Base = m.Top + (bv.IsScrollContainer ? Math.Clamp(lastSet, 0, bb.Height) : lastSet);
         }
-        else if (b.Kind == BoxKind.Container && (b.Context is FormattingContext.Flex or FormattingContext.Grid || (source == 1 && b.Context != FormattingContext.Table)) && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
+        else if (b.Kind == BoxKind.Container && (b.Context is FormattingContext.Flex or FormattingContext.Grid || bv.Display.IsMath || (source == 1 && b.Context != FormattingContext.Table)) && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
         {
             // Flexbox §8.5 and Grid §11.6: an inline flex or grid container sits on the first baseline set it computed, whatever its
             // overflow. Reading it from the container keeps it right when the container was only measured, with no line boxes of its

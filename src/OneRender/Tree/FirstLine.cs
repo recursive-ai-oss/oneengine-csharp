@@ -64,7 +64,8 @@ public sealed partial class HtmlFrontEnd
         }
 
         (Node node, PseudoElementKind letter, PseudoElementKind first) = LineOwnerOf(styles, i);
-        ComputedStyle? line = node.IsNull || !node.IsElement ? null : styles.GetPseudoStyle(node, first);
+        // MathML Core section 2.2: ::first-line and ::first-letter do not apply to MathML elements.
+        ComputedStyle? line = node.IsNull || !node.IsElement || node.Namespace == ElementNamespace.MathMl ? null : styles.GetPseudoStyle(node, first);
         if (line is null)
         {
             return;

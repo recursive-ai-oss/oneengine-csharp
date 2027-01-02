@@ -895,6 +895,18 @@ public sealed partial class DisplayList
         FontMetrics m = face.Metrics;
         float up = Math.Max(m.Ascender, upem) * scale;
         float down = Math.Max(-m.Descender, upem * 0.5f) * scale;
+        // A math font's stretched and large operators are many em tall: their outlines say how far they reach.
+        if (ids.Length <= 64 && Layout.MathFont.Of(face).Present)
+        {
+            for (int i = 0; i < ids.Length; i++)
+            {
+                GlyphBounds ink = face.GetGlyphBounds(ids[i]);
+                float gy = y.Length == 0 ? 0f : y[i];
+                up = Math.Max(up, (ink.MaxY * scale) - (gy - minY));
+                down = Math.Max(down, (gy - maxY) - (ink.MinY * scale));
+            }
+        }
+
         float side = size * 0.25f;
         float left = ox + minX - side;
         float top = oy + minY - up;

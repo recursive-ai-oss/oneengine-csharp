@@ -2333,6 +2333,22 @@ public sealed partial class DocumentStyles
             }
         }
 
+        // The children of some MathML elements have hints by their place and by the element's accents (PresentationalHints).
+        foreach (ElementChange ch in change.Elements)
+        {
+            if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.GetNode(ch.NodeIndex) is { IsElement: true, Namespace: ElementNamespace.MathMl } math
+                && PresentationalHints.StylesByPlace(math.LocalName))
+            {
+                for (Node child = math.FirstChild; !child.IsNull; child = child.NextSibling)
+                {
+                    if (child.IsElement)
+                    {
+                        affected.Add(child.Index);
+                    }
+                }
+            }
+        }
+
         foreach (ElementChange ch in change.Elements)
         {
             if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element

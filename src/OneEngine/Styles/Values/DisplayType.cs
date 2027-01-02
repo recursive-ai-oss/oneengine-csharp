@@ -40,6 +40,9 @@ public readonly struct DisplayType : IEquatable<DisplayType>
     /// <summary>True for <c>run-in</c> (<c>run-in flow</c>): an inline-level box that, with the sequence of run-ins around it, is moved into the block that follows (CSS Display 3 §7). Blockifying drops it.</summary>
     public bool IsRunIn { get; }
 
+    /// <summary>The inner display type is <c>math</c> (MathML Core section 4.1); the box is laid out as flow unless a MathML element has it.</summary>
+    public bool IsMath { get; init; }
+
     /// <summary><c>inline flow</c>, the initial value.</summary>
     public static DisplayType Inline => new(OuterDisplay.Inline, InnerDisplay.Flow);
 
@@ -70,7 +73,7 @@ public readonly struct DisplayType : IEquatable<DisplayType>
     /// </summary>
     public DisplayType Blockified() => Outside switch
     {
-        OuterDisplay.Inline => new DisplayType(OuterDisplay.Block, IsRubyInternal ? InnerDisplay.Flow : Inside, IsListItem),
+        OuterDisplay.Inline => new DisplayType(OuterDisplay.Block, IsRubyInternal ? InnerDisplay.Flow : Inside, IsListItem) { IsMath = IsMath },
         OuterDisplay.TableInternal => Block,
         _ => this,
     };
@@ -99,6 +102,11 @@ public readonly struct DisplayType : IEquatable<DisplayType>
         }
 
         bool block = Outside == OuterDisplay.Block;
+        if (IsMath)
+        {
+            return block ? "block math" : "math";
+        }
+
         if (IsRunIn)
         {
             return "run-in";
@@ -136,13 +144,13 @@ public readonly struct DisplayType : IEquatable<DisplayType>
     };
 
     /// <inheritdoc />
-    public bool Equals(DisplayType other) => Outside == other.Outside && Inside == other.Inside && IsListItem == other.IsListItem && IsRunIn == other.IsRunIn;
+    public bool Equals(DisplayType other) => Outside == other.Outside && Inside == other.Inside && IsListItem == other.IsListItem && IsRunIn == other.IsRunIn && IsMath == other.IsMath;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is DisplayType d && Equals(d);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Outside, Inside, IsListItem, IsRunIn);
+    public override int GetHashCode() => HashCode.Combine(Outside, Inside, IsListItem, IsRunIn, IsMath);
 
     /// <summary>Equality.</summary>
     public static bool operator ==(DisplayType left, DisplayType right) => left.Equals(right);
