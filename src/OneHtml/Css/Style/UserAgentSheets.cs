@@ -12,7 +12,7 @@ internal static class UserAgentSheets
     // HTML Rendering "Tables": this rule is for HTML documents only, so it is taken out of the shared sheet (XHTML shows such a form).
     private const string FormInTable = ":is(table, thead, tbody, tfoot, tr) > form { display: none !important; }";
     private static readonly Lazy<Stylesheet> HtmlDocumentSheet = new(() => Stylesheet.Parse("@namespace \"http://www.w3.org/1999/xhtml\";\n" + FormInTable, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
-    private static readonly Lazy<Stylesheet> MathSheet = new(() => Stylesheet.Parse(MathMlText(), "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Stylesheet> MathSheet = new(() => Stylesheet.Parse(MathMlRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<Stylesheet> QuirksSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Quirks, "about:user-agent-quirks", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // What Chrome's computed style of a form control shows beyond the HTML Standard's rendering section (black-box, Chrome for Testing 156 on Linux with light colours):
@@ -31,11 +31,11 @@ internal static class UserAgentSheets
         embed[align=absbottom i], iframe[align=absbottom i], img[align=absbottom i], input[type=image i][align=absbottom i], object[align=absbottom i] { vertical-align: bottom; }
         """;
 
-    // MathML Core appendix A. Every rule names the element it styles, so that none is tried on an HTML element or makes an edit among
-    // HTML siblings look further. math-shift is not a property here: layout reads it from the structure.
-    private static readonly string[] MathMlNames = ["math", "mrow", "mi", "mn", "mo", "mtext", "ms", "mspace", "mfrac", "msqrt", "mroot", "msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts", "mprescripts", "mtable", "mtr", "mtd", "mpadded", "mphantom", "menclose", "merror", "mstyle", "semantics", "annotation", "annotation-xml", "maction", "a", "none"];
-
+    // MathML Core appendix A. The first rule is for every MathML element, unknown ones too; the others name theirs. math-shift is not a
+    // property here: layout reads it from the structure.
     private const string MathMlRules = """
+        @namespace url(http://www.w3.org/1998/Math/MathML);
+        * { font-size: math; display: block math; writing-mode: horizontal-tb !important; }
         math { direction: ltr; text-indent: 0; letter-spacing: normal; line-height: normal; word-spacing: normal; font-family: math; font-size: inherit; font-style: normal; font-weight: normal; display: inline math; math-style: compact; math-depth: 0; }
         math[display="block" i] { display: block math; math-style: normal; }
         math[display="inline" i] { display: inline math; math-style: compact; }
@@ -47,14 +47,6 @@ internal static class UserAgentSheets
         mtd { display: table-cell; text-align: center; padding: 0.5ex 0.4em; }
         mfrac { padding-inline: 1px; }
         """;
-
-    private static string MathMlText()
-    {
-        var text = new StringBuilder("@namespace url(http://www.w3.org/1998/Math/MathML);\n");
-        text.AppendJoin(", ", MathMlNames).Append(" { font-size: math; display: block math; writing-mode: horizontal-tb !important; }\n").Append(MathMlRules).Append('\n');
-
-        return text.ToString();
-    }
 
     // CSS View Transitions 1 section 5: the document element takes part in a view transition under the name "root".
     private const string ViewTransitionRules = """
@@ -284,6 +276,8 @@ internal static class PresentationalHints
     /// <summary>Whether the hints of a child of this MathML element depend on its place.</summary>
     internal static bool StylesByPlace(string parent) => parent is "semantics" or "maction" or "mroot" or "msub" or "msup" or "msubsup" or "mmultiscripts" or "munder" or "mover" or "munderover";
 
+    private static bool IsKeyword(string value) => value.AsSpan().Trim() is [var first, ..] rest && char.IsLetter(first) && rest.IndexOf('(') < 0;
+
     // MathML Core section 2.1: dir, mathcolor, mathbackground, mathsize, displaystyle and scriptlevel.
     private static string? ForMath(Node element)
     {
@@ -297,7 +291,8 @@ internal static class PresentationalHints
         foreach ((string attribute, string property) in ((string, string)[])[("mathcolor", "color"), ("mathbackground", "background-color"), ("mathsize", "font-size")])
         {
             // A value that could end the declaration is no value of the property.
-            if (element.GetAttribute(attribute) is { } value && value.AsSpan().IndexOfAny(";{}!\\") < 0)
+            // mathsize takes a length or a percentage: a keyword, which font-size would take, is not one.
+            if (element.GetAttribute(attribute) is { } value && value.AsSpan().IndexOfAny(";{}!\\") < 0 && (property != "font-size" || !IsKeyword(value)))
             {
                 Append(ref sb, property, value);
             }

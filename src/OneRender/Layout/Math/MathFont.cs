@@ -55,6 +55,9 @@ internal sealed class MathFont
         }
     }
 
+    /// <summary>Whether the face has a MATH table this can read.</summary>
+    public bool Present => _variants != 0 || _constants != 0;
+
     public static MathFont Of(FontFace face) => Cache.GetValue(face, static f => new MathFont(f.HasTable("MATH") ? f.GetTable("MATH") : default));
 
     private int U16(int at) => at >= 0 && at + 2 <= _data.Length ? BinaryPrimitives.ReadUInt16BigEndian(_data.Span[at..]) : 0;

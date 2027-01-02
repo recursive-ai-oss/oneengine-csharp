@@ -179,6 +179,11 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
+        else if (c.Values.Direction == DirectionKind.Rtl)
+        {
+            offset += width - content.W; // what does not fit overflows at the end, which is the left side
+        }
+
         MathPlace(c, frag, content, offset, top, Math.Max(width, content.W), offset - left);
 
         // Their static position is where the math element's content starts.

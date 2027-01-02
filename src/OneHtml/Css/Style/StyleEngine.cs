@@ -3368,9 +3368,11 @@ internal sealed partial class StyleEngine
             BindCountingVars(el, s, ids.AsSpan(0, n), vals.AsSpan(0, n));
         }
 
-        if (topLayer && displayAt >= 0 && DisplayValue.TryParse(vals[displayAt].Tokens, out DisplayValue shown) && shown.Kind == DisplayKind.Contents)
+        // MathML Core section 2.2.2: `display: contents` computes to `none` on a MathML element.
+        bool unboxes = el.Namespace == ElementNamespace.MathMl;
+        if ((topLayer || unboxes) && displayAt >= 0 && DisplayValue.TryParse(vals[displayAt].Tokens, out DisplayValue shown) && shown.Kind == DisplayKind.Contents)
         {
-            vals[displayAt] = Block(shown);
+            vals[displayAt] = unboxes ? Unboxed : Block(shown);
         }
 
         if (blockify)
@@ -3449,6 +3451,8 @@ internal sealed partial class StyleEngine
 
     private static StyleValue Block(DisplayValue contents) => Blockified.GetOrAdd(contents, static _ =>
         new StyleValue(DisplayId, null, CssTree.ParseComponentValueList("block").Values.Trimmed(), CssWideKeyword.None, null, false, null));
+
+    private static readonly StyleValue Unboxed = new(DisplayId, null, CssTree.ParseComponentValueList("none").Values.Trimmed(), CssWideKeyword.None, null, false, null);
 
     // The display value an absolutely positioned or floated box computes to (CSS Display 3 section 2.7), or null when it already is block-level.
     private static StyleValue? BlockifiedDisplay(StyleValue? current)

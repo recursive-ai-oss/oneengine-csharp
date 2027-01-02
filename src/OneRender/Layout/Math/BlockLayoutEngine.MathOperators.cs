@@ -526,7 +526,10 @@ public sealed partial class BlockLayoutEngine
                 continue;
             }
 
-            boxes[i] = MathChild(items[i], frag, target);
+            // With nothing beside them to cover, the items get an empty size, which leaves an operator as it is. A row around an
+            // operator is laid out on its own instead, so that the operator covers the spaces beside it (as the reference browser does).
+            bool group = !any && TryMathElement(items[i], out _, out MathTag tag) && tag is MathTag.Row or MathTag.Padded;
+            boxes[i] = MathChild(items[i], frag, group ? null : target);
 
             // Keep the fragments in document order.
             for (int k = i + 1; k < items.Count; k++)

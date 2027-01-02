@@ -90,4 +90,30 @@ public class MathMlLayoutTests
 
         Assert.Equal(full, Box(p, "b").Height);
     }
+
+    [Fact]
+    public void AnElementMathMlDoesNotKnowIsLaidOutAsARow()
+    {
+        InteractivePage p = Math("<mfenced><mn id=a>1</mn><mn id=b>1</mn></mfenced>");
+
+        Assert.Equal(Box(p, "a").Y, Box(p, "b").Y);
+        Assert.True(Box(p, "b").X >= Box(p, "a").X + Box(p, "a").Width);
+    }
+
+    [Fact]
+    public void ATableCellLaysItsChildrenOutAsARow()
+    {
+        InteractivePage p = Math("<mtable><mtr><mtd><mn id=a>1</mn><mn id=b>1</mn></mtd></mtr></mtable>");
+
+        Assert.Equal(Box(p, "a").Y, Box(p, "b").Y);
+        Assert.True(Box(p, "b").X >= Box(p, "a").X + Box(p, "a").Width);
+    }
+
+    [Fact]
+    public void DisplayContentsMakesNoBox()
+    {
+        InteractivePage p = Math("<mrow id=a style='display:contents'><mn>1</mn></mrow>");
+
+        Assert.Equal(0, Box(p, "a").Width);
+    }
 }
