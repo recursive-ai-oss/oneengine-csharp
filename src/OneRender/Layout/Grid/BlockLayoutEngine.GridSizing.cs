@@ -1750,6 +1750,13 @@ public sealed partial class BlockLayoutEngine
         double extra = it.ES0 + it.EE0 + it.ShimX;
         // Percent margins and paddings count as zero while the column is unsized (the same simplification as for block children).
         double edges = FixedPadding(b.Index, in v) + v.MarginLeft.Resolve(0) + v.MarginRight.Resolve(0);
+        if (maxC >= FixedPercentTableMaxContent)
+        {
+            // A table whose percentage columns ask for all the room there is has no max-content width a track could be sized to;
+            // browsers size the track to its min-content width then.
+            maxC = minC;
+        }
+
         si.MinContent = minC + extra;
         si.MaxContent = maxC + extra;
         _ = basis;
