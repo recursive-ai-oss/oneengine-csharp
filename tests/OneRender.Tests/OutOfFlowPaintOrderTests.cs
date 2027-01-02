@@ -56,6 +56,24 @@ public class OutOfFlowPaintOrderTests
         Assert.InRange(At(10, 30).Item2, 126, 129);
     }
 
+    // The clipping box is the opacity group itself, and the containing block is the scroller around it.
+    [Fact]
+    public void AnOpacityClipDoesNotCutAnAbsoluteBoxHeldFurtherOut()
+    {
+        var page = Ix.Page("<!doctype html><style>body{margin:0}</style><div id=s style='width:80px;height:80px;overflow:auto;position:relative'>"
+            + "<div style='height:0;overflow:hidden;opacity:0.5;margin:100px'><div style='position:absolute;width:40px;height:40px;background:blue'></div>"
+            + "</div></div>", 100, 100);
+        page.ScrollTo(page.Page.Document.GetElementById("s"), new ScrollToOptions { Left = 60, Top = 60 });
+        var list = new DisplayList();
+        page.Page.Paint(list);
+        byte[] pixels = DisplayListRasterizer.Render(list, 100, 100).Pixels;
+        (int, int) At(int x, int y) => (pixels[((y * 100) + x) * 4], pixels[(((y * 100) + x) * 4) + 2]);
+
+        Assert.InRange(At(45, 45).Item1, 126, 129);
+        Assert.InRange(At(75, 75).Item1, 126, 129);
+        Assert.Equal((255, 255), At(35, 35));
+    }
+
     private static (int, int, int) Pixel(string body)
     {
         InteractivePage page = Ix.Page(Style + body, 100, 100);

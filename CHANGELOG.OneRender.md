@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes under an opacity group)
+
+- An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
+- A box positioned by a scroller above an opacity group is no longer scrolled twice.
+
 ### Fixed (container conditions on resize)
 
 - Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
