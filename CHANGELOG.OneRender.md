@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (floats in columns)
+
+- A `break-inside: avoid` float taller than a column starts the next column and carries on through the ones after it instead of overflowing one (CSS Fragmentation 3 section 4.4).
+- Clearance in `column-fill: auto` columns of a set height does not pass floats that stand in a later column, in the overflow of a set-height box (section 5.1).
+
 ### Fixed (columns on pages)
 
 - Balanced columns on pages are no taller than the room left on the page and continue on the next one, so `break-inside: avoid` boxes in them are kept whole (CSS Multi-column Layout 1 section 7.1). Balanced columns grow to hold their tallest unbreakable-by-request box.

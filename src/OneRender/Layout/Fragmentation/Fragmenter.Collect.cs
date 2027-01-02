@@ -1713,7 +1713,9 @@ internal sealed partial class Fragmenter
     {
         ref Walk w = ref _walk[wi];
         // In columns a float needs a filler, and so does a rendered legend: it overflows its column and is never cut.
-        if ((_kind != FragmentationKind.Page && !(_kind == FragmentationKind.Column && (floatBox || v.Control == OneRender.Forms.ControlKind.Legend))) || bottom - top <= Eps || w.KeptWhole || (!wholeGroup && AvoidInside(v.BreakInside)))
+        if ((_kind != FragmentationKind.Page && !(_kind == FragmentationKind.Column && (floatBox || v.Control == OneRender.Forms.ControlKind.Legend))) || bottom - top <= Eps || w.KeptWhole
+            // Break 3 section 4.4: an unbreakable float in columns taller than one is cut all the same.
+            || (!wholeGroup && AvoidInside(v.BreakInside) && !(floatBox && _kind == FragmentationKind.Column)))
         {
             return;
         }
@@ -1723,7 +1725,7 @@ internal sealed partial class Fragmenter
             Array.Resize(ref _fillers, _fillers.Length * 2);
         }
 
-        _fillers[_fn++] = new Filler { Top = top, Bottom = bottom, CloneTop = w.CloneTop, CloneBottom = w.CloneBottom, Mono = true, Float = floatBox, BreakableFloat = floatBox && breakable && _kind == FragmentationKind.Column && _floatsBreak };
+        _fillers[_fn++] = new Filler { Top = top, Bottom = bottom, CloneTop = w.CloneTop, CloneBottom = w.CloneBottom, Mono = true, Avoidable = floatBox && AvoidInside(v.BreakInside), Float = floatBox, BreakableFloat = floatBox && breakable && !AvoidInside(v.BreakInside) && _kind == FragmentationKind.Column && _floatsBreak };
     }
 
     // A float child (not absolutely positioned): it is visited so that it can be cut at the end of a column even when its parent holds nothing else.
