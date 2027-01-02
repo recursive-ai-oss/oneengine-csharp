@@ -11,6 +11,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A float that reaches past its block is no longer left in one column when another multi-column container follows.
 - The blocks around an unbreakable box that starts a column and is taller than it reach to its end (CSS Fragmentation 3 section 4.1).
 - A fixed box inside a positioned box that the columns cut is no longer cut with it (CSS Positioned Layout 3 section 2.1).
+### Fixed (breaks below floats and before flex lines)
+
+- A column or page can end between a float and the formatting context root the float pushed down (CSS Fragmentation 3 section 4.1).
+- A box that clears floats pushed to the next column keeps its place below them, and the floats are not cut off (section 5.2).
+- A wrapped flex line that moves whole to the next column or page loses its items' top margins there (section 5.2).
+
+### Fixed (relative offsets in vertical and positioned content across columns)
+
+- In a vertical writing mode, and inside an absolutely positioned box, a relative offset moves each fragment after the columns are cut and no longer changes where the box breaks (CSS Fragmentation 3 section 5.3).
 
 ### Fixed (infinite times and scale factors)
 

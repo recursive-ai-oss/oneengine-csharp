@@ -1318,6 +1318,7 @@ internal sealed partial class Fragmenter
             }
 
             int mark = _ucN;
+            double trimmed = 0;
             for (int attempt = 0; ; attempt++)
             {
                 _ucN = mark;
@@ -1331,7 +1332,7 @@ internal sealed partial class Fragmenter
                     alone &= !_ui[k].Over || _ui[k].Monolithic;
                 }
 
-                double refY = lineNo == 0 ? fs : lyS;
+                double refY = lineNo == 0 ? fs : lyS + trimmed;
                 bool atTop = refY - (Limit(refY) - SizeAt(refY)) <= Eps;
                 if (over == 0 || atTop)
                 {
@@ -1347,6 +1348,18 @@ internal sealed partial class Fragmenter
                     }
 
                     s += Limit(lyS) - lyS;
+                    if (wrap && !grid)
+                    {
+                        // Break 3 section 5.2: the line starts at a break no one forced, where its items' top margins are cut off.
+                        trimmed = double.MaxValue;
+                        for (int k = i0; k < i1; k++)
+                        {
+                            trimmed = Math.Min(trimmed, Math.Max(0, _ui[k].MTop));
+                        }
+
+                        s -= trimmed;
+                    }
+
                     lyS = fs + ly + s;
                     changed = true;
                     continue;
