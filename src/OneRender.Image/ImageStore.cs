@@ -362,7 +362,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             }
         }
 
-        if (kind == ReplacedKind.Embedded && (!(width > 0) && !(height > 0) || GetSvg(info.Handle) is { RatioOnly: true }))
+        if (kind == ReplacedKind.Embedded && (!(width > 0) && !(height > 0) && GetSvg(info.Handle) is not { ZeroWidth: true, ZeroHeight: true } || GetSvg(info.Handle) is { RatioOnly: true }))
         {
             // An SVG document with no size of its own is 100% by 100% (SVG 2 §8.2): infinity tells layout to use the available width.
             width = height = double.PositiveInfinity;

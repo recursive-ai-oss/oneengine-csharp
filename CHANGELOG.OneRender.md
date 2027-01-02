@@ -128,6 +128,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A table caption aligns its content with `align-content`.
 - A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
+### Fixed (SVG images of no size)
+
+- An SVG image whose root states a width and a height of zero loads, with that natural size; a size given by the page shows what it holds.
 
 ### Fixed (container conditions on resize)
 
