@@ -19,7 +19,7 @@ public sealed partial class Painter
     // The stretches of the fragment being painted that highlights cover, in paint order, as offsets into the fragment's box text.
     private readonly List<(HighlightPaint Paint, int From, int To, int Layer)> _hlSpans = [];
     private readonly List<int> _hlCuts = [];
-    private readonly List<(int From, int To, PaintColor Color)> _hlColors = [];
+    private readonly List<(int From, int To, PaintColor Color, bool Covered)> _hlColors = [];
     private HighlightPaint? _hlSelection;
     private PaintColor _hlBaseColor;
     private int _hlItem;
@@ -144,9 +144,56 @@ public sealed partial class Painter
             int from = _hlCuts[i - 1], to = _hlCuts[i];
             if (to > from)
             {
-                _hlColors.Add((from, to, HighlightColorAt(from, int.MaxValue)));
+                _hlColors.Add((from, to, HighlightColorAt(from, int.MaxValue), IsHighlighted(from)));
             }
         }
+    }
+
+    // Where the uncovered glyphs that go under the highlight backgrounds end. A background covers the glyphs outside it that reach into it,
+    // and shadows alone fall behind them. Stroked glyphs after a highlight stay on top of it, as the text after an element does.
+    private int UnderHighlights(ComputedValues values)
+    {
+        if (!HasHighlightBackground())
+        {
+            return 0;
+        }
+
+        int first = int.MaxValue;
+        if (values.Ext.StrokeWidth > 0)
+        {
+            foreach (var span in _hlSpans)
+            {
+                first = Math.Min(first, span.From);
+            }
+        }
+
+        return first;
+    }
+
+    private bool HasHighlightBackground()
+    {
+        foreach (var span in _hlSpans)
+        {
+            if (span.Paint.BackgroundIsCurrent || !span.Paint.Background.IsTransparent)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsHighlighted(int offset)
+    {
+        foreach (var span in _hlSpans)
+        {
+            if (span.From <= offset && offset < span.To)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The text color in effect at an offset once the layers up to and including one have applied.
@@ -165,11 +212,44 @@ public sealed partial class Painter
         return color;
     }
 
-    private RectF HighlightRect(int f, in TextGeometry g, int from, int to, double top, double height)
+    private RectF HighlightRect(int f, in TextGeometry g, int from, int to, double top, double height, bool selection = false)
     {
         double x0 = _absX[f] + g.LocalX(f, from), x1 = _absX[f] + g.LocalX(f, to);
-        return SnapRect(Math.Min(x0, x1), top, Math.Abs(x1 - x0), height);
+        if (_vertWidth >= 0)
+        {
+            return TurnedHighlightRect(f, x0, x1, selection);
+        }
+
+        RectF r = SnapRect(Math.Min(x0, x1), top, Math.Abs(x1 - x0), height);
+        // A left edge on a half pixel goes down, as the far edge of the stretch before it does (FarEdge), so that the two meet.
+        double near = Math.Min(x0, x1) * _dpr;
+        return Math.Abs(near - (Math.Floor(near) + 0.5)) < 1e-6 ? new RectF(C(Math.Floor(near) / _dpr), r.Y, C(r.X + r.Width - (Math.Floor(near) / _dpr)), r.Height) : r;
     }
+
+    // In the turned frame of vertical text the edges are snapped where they fall on the page, as an element's background's are.
+    private RectF TurnedHighlightRect(int f, double x0, double x1, bool selection)
+    {
+        double a = (SnapEdge(_turnStart + (_turnSign * x0)) - _turnStart) * _turnSign;
+        double b = (SnapEdge(_turnStart + (_turnSign * x1)) - _turnStart) * _turnSign;
+        (double left, double width) = (_turnLeft, _turnWidth);
+        // The selection reaches to the edges of its line (CSS Pseudo-Elements 4, highlight bounds); where the line is as wide as the text's box,
+        // the line's own edges are taken, which the box may miss by half a pixel of its central baseline.
+        int line = _tree.ParentOf(f);
+        if (selection && line >= 0 && _tree.KindOf(line) == (byte)FragmentKind.Line)
+        {
+            Rect of = _tree.AbsoluteBorderBox(_tree.Make(line));
+            if (Math.Abs(of.Width - width) < 1)
+            {
+                (left, width) = (of.X, of.Width);
+            }
+        }
+
+        RectF across = SnapRect(left, 0, width, 1);
+        double y = _turnSign < 0 ? across.X - _turnOrigin : _turnOrigin - (across.X + across.Width);
+        return new RectF(C(Math.Min(a, b)), C(y), C(Math.Abs(b - a)), across.Width);
+    }
+
+    private double SnapEdge(double v) => RoundHalfUp(v * _dpr) / _dpr;
 
     // Each layer's background over its stretches, then its shadows over that background (CSS Pseudo-Elements 4 sections 3.6.1 and 3.6.2).
     private void PaintHighlightBackgrounds(int f, in GlyphRun run, float ox, float oy, double gridOrigin, int first, int kept, int start, int length)
@@ -193,7 +273,7 @@ public sealed partial class Painter
                 {
                     // The selection covers what it covers on text without highlights; the others the text's own box.
                     (double y, double tall) = !turned && ReferenceEquals(span.Paint, _hlSelection) ? SelectionExtent(f, top, height) : (top, height);
-                    _list.FillRect(Id2(f, PartHighlight, _hlItem++), HighlightRect(f, in g, piece.From, piece.To, y, tall), fill);
+                    _list.FillRect(Id2(f, PartHighlight, _hlItem++), HighlightRect(f, in g, piece.From, piece.To, y, tall, ReferenceEquals(span.Paint, _hlSelection)), fill);
                 }
 
                 if (!span.Paint.Shadowed)
@@ -247,21 +327,43 @@ public sealed partial class Painter
         return false;
     }
 
-    // The glyphs once, in stretches of one color.
-    private void PaintHighlightedGlyphs(int f, in GlyphRun run, float ox, float oy, double gridOrigin, int first, int kept, int start, int length)
+    // The glyphs no highlight covers, or those one does, in stretches of one color. A highlight is an overlay above the content it does not
+    // cover, so the former are drawn before its backgrounds (CSS Pseudo-Elements 4 section 3.5). Covered glyphs are drawn without the text's
+    // own stroke, which highlights do not take from the element.
+    private void PaintHighlightedGlyphs(int f, in GlyphRun run, float ox, float oy, double gridOrigin, int first, int kept, int start, int length, ComputedValues values, bool covered, int from = 0, int to = int.MaxValue)
     {
         ReadOnlySpan<int> clusters = _tree.GlyphClusters(in run);
         int g0 = first;
         while (g0 < first + kept)
         {
-            PaintColor color = PieceColor(clusters[g0]);
+            int piece = PieceAt(clusters[g0]);
+            PaintColor color = piece < 0 ? _hlBaseColor : _hlColors[piece].Color;
+            bool over = piece >= 0 && _hlColors[piece].Covered;
             int g1 = g0 + 1;
-            while (g1 < first + kept && PieceColor(clusters[g1]).Equals(color))
+            while (g1 < first + kept)
             {
+                int next = PieceAt(clusters[g1]);
+                if ((next >= 0 && _hlColors[next].Covered) != over || !(next < 0 ? _hlBaseColor : _hlColors[next].Color).Equals(color))
+                {
+                    break;
+                }
+
                 g1++;
             }
 
-            DrawGlyphWindow(Id2(f, PartHighlight, _hlItem++), in run, f, ox, oy, gridOrigin, g0, g1, start, length, color);
+            if (over == covered && (covered || (clusters[g0] >= from && clusters[g0] < to)))
+            {
+                ItemId id = Id2(f, PartHighlight, _hlItem++);
+                if (covered)
+                {
+                    DrawGlyphWindow(id, in run, f, ox, oy, gridOrigin, g0, g1, start, length, color);
+                }
+                else
+                {
+                    DrawStrokedGlyphWindow(id, in run, f, ox, oy, gridOrigin, g0, g1, start, length, color, values);
+                }
+            }
+
             g0 = g1;
         }
 
@@ -276,28 +378,28 @@ public sealed partial class Painter
         }
     }
 
-    private PaintColor PieceColor(int offset)
+    private int PieceAt(int offset)
     {
-        foreach (var piece in _hlColors)
+        for (int i = 0; i < _hlColors.Count; i++)
         {
-            if (offset < piece.To)
+            if (offset < _hlColors[i].To)
             {
-                return piece.Color;
+                return i;
             }
         }
 
-        return _hlBaseColor;
+        return -1;
     }
 
     // Underlines and overlines (under the text) or line-throughs (over it): the text's own, then those of each layer (section 3.6.3).
-    private void PaintHighlightDecorations(int f, in GlyphRun run, int decorators, PaintColor textColor, bool under)
+    private void PaintHighlightDecorations(int f, in GlyphRun run, int decorators, PaintColor textColor, bool under, bool? covered = null)
     {
         var g = new TextGeometry(_tree, default, default, 0, false);
         bool savedOverride = _decoOverride, savedInk = _decoInkRange;
         double savedX = _decoX, savedW = _decoW;
         if (decorators > 0)
         {
-            if (!_hlColored)
+            if (!_hlColored && covered is null)
             {
                 PaintDecorations(f, in run, decorators, textColor, under);
             }
@@ -306,6 +408,11 @@ public sealed partial class Painter
                 // A highlight that sets a color draws the text's own decorations in it, over its stretch.
                 foreach (var piece in _hlColors)
                 {
+                    if (covered is { } wanted && piece.Covered != wanted)
+                    {
+                        continue;
+                    }
+
                     DecorateOver(f, in g, piece.From, piece.To);
                     _decoForce = piece.Color.Equals(_hlBaseColor) ? null : piece.Color;
                     PaintDecorations(f, in run, decorators, textColor, under);
@@ -321,7 +428,7 @@ public sealed partial class Painter
         bool replaced = false;
         foreach (var span in _hlSpans)
         {
-            if (!span.Paint.Decorated)
+            if (!span.Paint.Decorated || covered == false)
             {
                 continue;
             }

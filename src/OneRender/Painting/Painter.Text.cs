@@ -55,6 +55,8 @@ public sealed partial class Painter
         _list.PushTransform(Id2(f, 40, 0), m);
         _scopes++;
         _vertWidth = bb.Height;
+        (_turnStart, _turnSign) = frame == FlowFrame.SidewaysLr ? (top + bb.Height, -1) : (top, 1);
+        (_turnOrigin, _turnLeft, _turnWidth) = (m.M31, savedX, bb.Width);
         // Where the box's block-start side is in the turned frame, for what is painted over the box rather than from the baseline.
         _turnedTop = frame == FlowFrame.SidewaysLr ? savedX - m.M31 : m.M31 - savedX - bb.Width;
         _shadowTurn = frame == FlowFrame.SidewaysLr ? 2 : 1;
@@ -106,6 +108,9 @@ public sealed partial class Painter
     private bool _decoInkRange;
     private double _vertWidth = -1;
     private double _turnedTop;
+    private double _turnStart; // where the turned frame's x = 0 falls on the page's y axis, and the way x runs along it
+    private int _turnSign;
+    private double _turnOrigin, _turnLeft, _turnWidth; // the turned box across the line, on the page
     private int _shadowTurn; // 1 when the text is painted in a frame turned like vertical-rl, 2 like sideways-lr
 
     // The factor that fits a run into the combined-text cell around it (1 when it is not in one, or already fits).
@@ -362,8 +367,12 @@ public sealed partial class Painter
         if (highlighted)
         {
             ColorHighlightPieces(f, ToColor(v.Ext.FillColor, color));
+            PaintHighlightDecorations(f, in run, decorators, color, true, false);
+            int under = UnderHighlights(v);
+            PaintHighlightedGlyphs(f, in run, ox, oy, gridOrigin, first, kept, start, length, v, false, 0, under);
             PaintHighlightBackgrounds(f, in run, ox, oy, gridOrigin, first, kept, start, length);
-            PaintHighlightDecorations(f, in run, decorators, color, true);
+            PaintHighlightedGlyphs(f, in run, ox, oy, gridOrigin, first, kept, start, length, v, false, under);
+            PaintHighlightDecorations(f, in run, decorators, color, true, true);
         }
         else if (decorators > 0)
         {
@@ -372,16 +381,18 @@ public sealed partial class Painter
 
         if (highlighted)
         {
-            PaintHighlightedGlyphs(f, in run, ox, oy, gridOrigin, first, kept, start, length);
+            PaintHighlightedGlyphs(f, in run, ox, oy, gridOrigin, first, kept, start, length, v, true);
         }
         else if (_selFgFrom >= 0 && !_maskText && !trimmed && SelectedGlyphWindow(in run, first, kept, start, out int selLo, out int selHi))
         {
             // Selected text (::selection { color }): the glyphs inside the highlight are drawn in its color instead of the text's, and the rest as usual,
             // so no glyph is drawn twice and no edge of the text's own color shows around the selected one.
             PaintColor fill = ToColor(v.Ext.FillColor, color);
-            DrawGlyphWindow(Id(f, 2), in run, f, ox, oy, gridOrigin, first, selLo, start, length, fill);
+            // The unselected glyphs go under the highlight's background, where one was held back for them.
+            DrawStrokedGlyphWindow(Id(f, 2), in run, f, ox, oy, gridOrigin, first, selLo, start, length, fill, v);
+            DrawStrokedGlyphWindow(Id2(f, 44, 1), in run, f, ox, oy, gridOrigin, selHi + 1, first + kept, start, length, fill, v);
+            PaintHeldSelection(f);
             DrawGlyphWindow(Id2(f, 44, 0), in run, f, ox, oy, gridOrigin, selLo, selHi + 1, start, length, _selFg);
-            DrawGlyphWindow(Id2(f, 44, 1), in run, f, ox, oy, gridOrigin, selHi + 1, first + kept, start, length, fill);
             for (int k = 0; k < kept; k++)
             {
                 _gx[k] = C(Q4096(_absX[f] + xs[first + k]) - gridOrigin);
@@ -391,6 +402,7 @@ public sealed partial class Painter
         }
         else
         {
+            PaintHeldSelection(f);
             PaintColor fill = _maskText ? color : ToColor(v.Ext.FillColor, color);
             ItemId id = _maskText ? Id2(f, PartTextMask, _maskLayer) : Id(f, 2);
             // -webkit-text-stroke. Glyphs with color layers are not stroked, and a selection's recolor keeps to the fill.
@@ -467,8 +479,33 @@ public sealed partial class Painter
         return matches > 0 && hi - lo + 1 == matches;
     }
 
+    // The glyphs of a window with the text's own stroke (-webkit-text-stroke), before or after the fill as paint-order says.
+    private void DrawStrokedGlyphWindow(ItemId id, in GlyphRun run, int f, float ox, float oy, double gridOrigin, int g0, int g1, int start, int length, PaintColor fill, ComputedValues values)
+    {
+        float stroke = values.Ext.StrokeWidth > 0 && ColorGlyphLayers.For(run.Face) is null ? Math.Min(C(values.Ext.StrokeWidth), 1e4f) : 0f;
+        PaintColor current = new(values.Color.R, values.Color.G, values.Color.B, values.Color.A);
+        PaintColor line = stroke > 0 ? ToColor(values.Ext.StrokeColor, current) : default;
+        if (stroke <= 0 || line.IsTransparent)
+        {
+            DrawGlyphWindow(id, in run, f, ox, oy, gridOrigin, g0, g1, start, length, fill);
+            return;
+        }
+
+        var strokeId = new ItemId(id.Value ^ 0x5700000000000000UL);
+        if (values.Ext.StrokeBeforeFill)
+        {
+            DrawGlyphWindow(strokeId, in run, f, ox, oy, gridOrigin, g0, g1, start, length, line, stroke: stroke);
+        }
+
+        DrawGlyphWindow(id, in run, f, ox, oy, gridOrigin, g0, g1, start, length, fill);
+        if (!values.Ext.StrokeBeforeFill)
+        {
+            DrawGlyphWindow(strokeId, in run, f, ox, oy, gridOrigin, g0, g1, start, length, line, stroke: stroke);
+        }
+    }
+
     // Draws the glyphs g0 to g1 (exclusive) of a run as one item that carries only their part of the text.
-    private void DrawGlyphWindow(ItemId id, in GlyphRun run, int f, float ox, float oy, double gridOrigin, int g0, int g1, int start, int length, PaintColor color, float blur = 0f, bool shadow = false)
+    private void DrawGlyphWindow(ItemId id, in GlyphRun run, int f, float ox, float oy, double gridOrigin, int g0, int g1, int start, int length, PaintColor color, float blur = 0f, bool shadow = false, float stroke = 0f)
     {
         int n = g1 - g0;
         if (n <= 0)
@@ -508,7 +545,7 @@ public sealed partial class Painter
         ReadOnlySpan<char> all = _boxes.Make(_tree.BoxOf(f)).Text;
         int s0 = Math.Clamp(start, 0, all.Length);
         ReadOnlySpan<char> text = all.Slice(s0, Math.Clamp(length, 0, all.Length - s0)).Slice(tmin, Math.Max(0, tend - tmin));
-        DrawRun(id, in run, ox, oy, color, n, text, blur, g0, shadow);
+        DrawRun(id, in run, ox, oy, color, n, text, blur, g0, shadow, stroke);
     }
 
     // CSS Text 3 §4.1.1: a control character other than a tab or a segment break is not removed or hidden; it is shown. A face has no
@@ -1048,7 +1085,8 @@ public sealed partial class Painter
             // percentage lengths still follow the font size itself.
             double scale = fs * adjust / upem;
             double baseline = DecoratorBaseline(f, in run, _decorators[d]);
-            _waveOrigin = _decoStyle is null && !_decoPiece ? _absX[_decorators[d]] : _decoX;
+            // A wave starts where the decorating box's content does, as browsers draw it, not at its border edge.
+            _waveOrigin = _decoStyle is null && !_decoPiece ? _absX[_decorators[d]] + (_decorators[d] == f ? 0 : _tree.BorderOf(_decorators[d]).Left + _tree.PaddingOf(_decorators[d]).Left) : _decoX;
             PaintColor color = _maskText ? PaintColor.Black : _decoForce ?? ToColor(dv.TextDecorationColor, new PaintColor(dv.Color.R, dv.Color.G, dv.Color.B, dv.Color.A));
             if (color.IsTransparent)
             {
