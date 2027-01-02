@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (fieldsets and framesets)
+
+- A fieldset with `display: list-item` no longer counts in `list-item` on a page that uses counters, as on one that does not, so removing the counter properties leaves the same numbers as a fresh load.
+- A frameset that has no frames is not painted.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
