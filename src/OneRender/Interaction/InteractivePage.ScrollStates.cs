@@ -47,8 +47,19 @@ public sealed partial class InteractivePage
             return;
         }
 
-        _scrolled[key] = (dx > 0 ? ContainerScroll.ScrolledRight : dx < 0 ? ContainerScroll.ScrolledLeft : ContainerScroll.None)
-            | (dy > 0 ? ContainerScroll.ScrolledBottom : dy < 0 ? ContainerScroll.ScrolledTop : ContainerScroll.None);
+        // Each axis keeps its own last direction: a scroll along the other one leaves it as it was (CSS Conditional 5 section 6.3.3).
+        ContainerScroll state = _scrolled.GetValueOrDefault(key);
+        if (dx != 0)
+        {
+            state = (state & ~(ContainerScroll.ScrolledRight | ContainerScroll.ScrolledLeft)) | (dx > 0 ? ContainerScroll.ScrolledRight : ContainerScroll.ScrolledLeft);
+        }
+
+        if (dy != 0)
+        {
+            state = (state & ~(ContainerScroll.ScrolledBottom | ContainerScroll.ScrolledTop)) | (dy > 0 ? ContainerScroll.ScrolledBottom : ContainerScroll.ScrolledTop);
+        }
+
+        _scrolled[key] = state;
     }
 
     private ulong? ScrollerKey(int fragment)

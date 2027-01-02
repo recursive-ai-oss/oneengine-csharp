@@ -514,16 +514,16 @@ public sealed partial class HtmlPage
                 // The open state of a details element reaches the cascade and the style of its content wrapper, which is marked below.
                 bool detailsOpen = d.LocalName == "open" && el.IsElement && el.Namespace == ElementNamespace.Html && el.LocalName == "details";
                 // Quotation marks left to the language (quotes: auto) change with it on boxes whose styles do not.
-                if (d.LocalName == "lang" && (_front.UsesQuotes || _front.UsesCounters))
+                if (d.LocalName is "lang" or "xml:lang" && (_front.UsesQuotes || _front.UsesCounters))
                 {
                     _recount = true;
                 }
 
                 // Casing, hyphenation and font choice read the language kept with the styled node.
-                if (d.LocalName == "lang")
+                if (d.LocalName is "lang" or "xml:lang")
                 {
                     int node = st.FindBySource(el.Index).Index;
-                    st.SetLanguage(node, el.GetAttribute("lang") ?? (st.ParentOf(node) < 0 ? el.Language : null));
+                    st.SetLanguage(node, HtmlFrontEnd.OwnLanguage(el) ?? (st.ParentOf(node) < 0 ? el.Language : null));
                     AddWithDescendants(st, node, images ??= []);
                 }
 
@@ -1732,7 +1732,7 @@ public sealed partial class HtmlPage
             {
                 foreach (AttributeDelta d in a.Deltas)
                 {
-                    if (d.LocalName == "lang")
+                    if (d.LocalName is "lang" or "xml:lang")
                     {
                         return false;
                     }

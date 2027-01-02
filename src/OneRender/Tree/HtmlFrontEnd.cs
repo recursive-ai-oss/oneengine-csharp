@@ -890,7 +890,7 @@ public sealed partial class HtmlFrontEnd
             NeedsCounters = true;
         }
 
-        if (element.GetAttribute("lang") is { } lang)
+        if (OwnLanguage(element) is { } lang)
         {
             _tree.SetLanguage(idx, lang);
         }
@@ -2934,5 +2934,28 @@ public sealed partial class HtmlFrontEnd
         // An inline svg's foreignObject elements, built in place of the svg's children (see HtmlFrontEnd.Foreign.cs), and how many are done.
         public List<LayoutNode>? Foreign;
         public int ForeignNext;
+    }
+    // The language the element itself declares, or null: <c>xml:lang</c> over <c>lang</c> (HTML section 3.2.6.1), the former as a
+    // namespaced attribute or, in an XML document, by that name.
+    internal static string? OwnLanguage(Node element)
+    {
+        string? plain = null;
+        AttributeList attributes = element.Attributes;
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            Attr a = attributes[i];
+            if ((a.Namespace == AttributeNamespace.Xml && a.LocalName == "lang")
+                || (a.Namespace == AttributeNamespace.None && a.LocalName == "xml:lang" && element.Document!.IsXmlContent))
+            {
+                return a.Value.ToString();
+            }
+
+            if (a.Namespace == AttributeNamespace.None && a.LocalName == "lang" && element.Namespace is ElementNamespace.Html or ElementNamespace.Svg)
+            {
+                plain = a.Value.ToString();
+            }
+        }
+
+        return plain;
     }
 }

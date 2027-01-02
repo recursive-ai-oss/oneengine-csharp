@@ -1363,6 +1363,11 @@ public sealed partial class HtmlFrontEnd
         if (kind is ControlKind.TextField or ControlKind.Password or ControlKind.ButtonInput or ControlKind.SelectMenu or ControlKind.Temporal)
         {
             v.InnerBaseline = InnerBaselineOf(fonts, in v, kind == ControlKind.SelectMenu && (native || !HasLineHeight(in v)));
+            if (kind == ControlKind.SelectMenu && !native && HasLineHeight(in v))
+            {
+                // A drop-down that shows nothing sits where its line would, and a line rounds the leading above it down.
+                v.InnerBaseline = Math.Floor(v.InnerBaseline);
+            }
         }
 
         return table.Derive(style, in v);
