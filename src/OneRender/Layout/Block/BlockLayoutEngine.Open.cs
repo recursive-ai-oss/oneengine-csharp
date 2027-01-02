@@ -433,6 +433,7 @@ public sealed partial class BlockLayoutEngine
             if (clearK != ClearKind.None && !parentIsRoot && _bsp > 0)
             {
                 bool certain = false;
+                double reached = double.NaN;
                 if (HasDeferred && DeferredClearedBy(clearK))
                 {
                     certain = true;
@@ -442,7 +443,9 @@ public sealed partial class BlockLayoutEngine
                 {
                     clearsFloats = true;
                     int j = SettledOf(pi);
-                    certain = _frames[j].BfcTop + _frames[j].Cursor + CollapsedTopMargin(c, w, mt) < ClearEdge(in _bfcs[_bsp - 1], clearK);
+                    double hypothetical = _frames[j].BfcTop + _frames[j].Cursor + CollapsedTopMargin(c, w, mt);
+                    reached = ClearEdgeInColumn(pi, clearK, hypothetical);
+                    certain = hypothetical < reached;
                 }
 
                 if (certain)
@@ -450,7 +453,7 @@ public sealed partial class BlockLayoutEngine
                     double before = ResolveStrut();
                     f = ref _frames[pi];
                     f.Cursor += before;
-                    clearEdge = ClearEdge(in _bfcs[_bsp - 1], clearK);
+                    clearEdge = double.IsNaN(reached) ? ClearEdge(in _bfcs[_bsp - 1], clearK) : reached;
                     clearing = true;
                 }
             }

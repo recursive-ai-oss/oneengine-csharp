@@ -1115,6 +1115,18 @@ internal sealed partial class Fragmenter
                 colY = cTop - YsV(k, in p) + TV(k, in p);
             }
 
+            // CSS Break 3 section 5.1: a positioned box that cannot be cut and starts above its containing block's first piece lies in
+            // the fragmentainer that holds its start, which may be an earlier one than any its containing block reaches.
+            if (_kind == FragmentationKind.Column && !_rNest && !_rPlan.Wrap && pi > 0 && k == p.KStart && r.Y < 0 && !box.IsNull && IsAbsolute(box)
+                && box.Values.Position == PositionKind.Absolute && HasTopOffset(box) && (IsMono(c, box) || box.Values.HasSizeContainment)
+                && FindK(cTop, _af[0].KStart, _af[0].KEnd) is int earlier && earlier < p.KStart)
+            {
+                k = earlier;
+                parentPiece = AncestorPiece(pi, k, out double fromAncestor, out _);
+                nestedXShift = fromAncestor - p.XShift;
+                colY = cTop - YsV(k, in p) + TV(k, in p);
+            }
+
             // CSS Position 3 §4.1 / Break 3 §5.1: an absolutely positioned box whose containing block is the fragmented container
             // itself and whose offset is not given is positioned where it would sit in the flow: after the previous in-flow sibling,
             // which is in the fragmentainer where that sibling ends, even when the next content was pushed to a later one.

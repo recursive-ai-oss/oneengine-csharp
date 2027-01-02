@@ -30,6 +30,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (Shift+End at the end of a line)
 
 - Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
+### Fixed (forced breaks after flex and grid items)
+
+- A `break-after` on any item of a flex line or grid row, not only the last, breaks after the line (CSS Flexible Box Layout 1 section 10).
+
+### Fixed (floats in columns)
+
+- A `break-inside: avoid` float taller than a column starts the next column and carries on through the ones after it instead of overflowing one (CSS Fragmentation 3 section 4.4).
+- Clearance in `column-fill: auto` columns of a set height does not pass floats that stand in a later column, in the overflow of a set-height box (section 5.1).
+
+### Fixed (columns on pages)
+
+- Balanced columns on pages are no taller than the room left on the page and continue on the next one, so `break-inside: avoid` boxes in them are kept whole (CSS Multi-column Layout 1 section 7.1). Balanced columns grow to hold their tallest unbreakable-by-request box.
+
+### Fixed (positioned boxes pulled above their containing block in columns)
+
+- An unbreakable positioned box whose top offset puts it before the column its containing block starts in is placed in the column where it starts.
 
 ### Added (style images still loading)
 

@@ -93,4 +93,27 @@ public class PagedAvoidBreakTests
 
         Assert.Equal([doc.GetPage(0).ContentRegion, doc.GetPage(1).ContentRegion], canvas);
     }
+
+    [Fact]
+    public void ColumnsOnPagesKeepUnbreakableBoxesWholeAndBreakBetweenPages()
+    {
+        // Multicol 1 section 7.1: balanced columns are no taller than the page, and each page holds its own row of them.
+        (PagedDocument doc, DisplayList list) = Paginate("</style><div style='columns:2;column-gap:0'>"
+            + "<div class=avoid><p></p><p></p></div><div class=avoid><p></p><p></p></div>"
+            + "<div class=avoid><p></p><p></p></div></div>");
+
+        Assert.Equal(2, doc.PageCount);
+        // Each page is painted from the whole flow and clipped to its area.
+        Assert.Equal([(0, 0), (0, 96), (0, 0), (0, 96), (1, 0), (1, 96)], Squares(doc, list).FindAll(s => s.Y is >= 0 and < 192));
+    }
+
+    [Fact]
+    public void ABreakAfterAnyItemOfAFlexLineBreaksAfterTheLine()
+    {
+        // Flexbox section 10: forced breaks of the items belong to their line.
+        (PagedDocument doc, DisplayList list) = Paginate("div{display:flex;flex-wrap:wrap;width:192px}</style><div><p style='break-after:page'></p><p></p><p></p></div>");
+
+        Assert.Equal(2, doc.PageCount);
+        Assert.Equal([(0, 0), (0, 0), (1, 0)], Squares(doc, list).FindAll(s => s.Y == 0));
+    }
 }

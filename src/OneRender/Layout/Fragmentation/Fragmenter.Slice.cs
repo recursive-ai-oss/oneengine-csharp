@@ -656,6 +656,10 @@ internal sealed partial class Fragmenter
             hi = Math.Min(upper, reach);
         }
 
+        // Columns no taller than the container allows still stretch to hold the tallest box that asks not to be broken, as browsers do,
+        // before an avoid rule gives way (Fragmentation 3 section 4.4 leaves the height to the user agent).
+        double avoided = Math.Min(upper, TallestAvoided(rowStart, rowEnd));
+
         for (int strict = 1; strict >= 0; strict--)
         {
             long loU = 63;
@@ -689,7 +693,7 @@ internal sealed partial class Fragmenter
 
             // An even share of the content is the height balancing starts from, and it may cut anywhere a column of that height would.
             double share = Math.Ceiling(total / columns * 64) / 64;
-            return strict == 1 && share >= 1 && share < hiU / 64.0 && Fits(c0, c1, rowStart, rowEnd, share, columns, true) ? share : hiU / 64.0;
+            return Math.Max(avoided, strict == 1 && share >= 1 && share < hiU / 64.0 && Fits(c0, c1, rowStart, rowEnd, share, columns, true) ? share : hiU / 64.0);
         }
 
         // Forced breaks can need more columns than the container has at any block size. The columns then run on past the last one
@@ -749,6 +753,21 @@ internal sealed partial class Fragmenter
         }
 
         return r.Count <= columns && !r.Overflow && (!strict || r.MaxLevel == 0);
+    }
+
+    private double TallestAvoided(double rowStart, double rowEnd)
+    {
+        double tallest = 0;
+        for (int i = 0; i < _fn; i++)
+        {
+            ref readonly Filler f = ref _fillers[i];
+            if (f.Avoidable && f.Mono && f.Top >= rowStart - Eps && f.Top < rowEnd)
+            {
+                tallest = Math.Max(tallest, Math.Max(f.Bottom - f.Top, f.Span));
+            }
+        }
+
+        return tallest;
     }
 
     // Whether breaking after line candidate i leaves fewer lines of its block in the fragmentainer than the block's orphans, when the
