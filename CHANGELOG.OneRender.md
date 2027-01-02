@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`calc-size(auto)` minimum heights)
+
+- A `min-height` calculated on `auto` also raises a given height, as the 24 px minimum of a select with its base appearance does.
+
 ### Fixed (buttons with other display values)
 
 - A button that is not a flex or grid container is a flow root also with `display: block`, `flow`, `run-in` or a ruby or table value, so it sits beside floats and keeps its content's floats and margins inside.
