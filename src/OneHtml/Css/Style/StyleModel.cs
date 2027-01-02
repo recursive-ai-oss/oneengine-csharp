@@ -916,7 +916,8 @@ internal sealed class ParsedDeclaration
 
     public StyleValue[] Values { get; private set; } = [];
 
-    public DeclarationSource Source => _source ??= Rule.MakeSource(this);
+    // A sheet's declarations and the kept ones of hints are read from several threads: all of them get the same source.
+    public DeclarationSource Source => Volatile.Read(ref _source) ?? Interlocked.CompareExchange(ref _source, Rule.MakeSource(this), null) ?? _source;
 
     /// <summary>A longhand whose value is already known to be valid: no substitution, no CSS-wide keyword.</summary>
     public static ParsedDeclaration CreateValid(CssNode node, StyleRule rule, int index, int propertyId)

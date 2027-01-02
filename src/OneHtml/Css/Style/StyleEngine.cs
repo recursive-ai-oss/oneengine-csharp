@@ -1501,7 +1501,8 @@ internal sealed partial class StyleEngine
 
     private readonly BoundedCache<(string Property, string Value, int Index), SvgDeclaration> _svgDeclarations = new(MaxSvgDeclarations);
 
-    // The rule the kept declarations name as theirs: as any rule of presentational hints, with no address and not in quirks mode.
+    // A kept declaration belongs to many rules, so it names this one as its own. What is read of a declaration's rule (its source, quirks
+    // and address) comes from fields that every rule made by NewHintRuleShell has alike, so it reads the same as from the rule carrying it.
     private StyleRule? _svgDeclarationRule;
 
     private sealed record SvgDeclaration(CssNode Node, bool Accepted, ParsedDeclaration? Parsed);
@@ -1565,7 +1566,6 @@ internal sealed partial class StyleEngine
 
         StyleRule rule = NewHintRuleShell();
         rule.DeclNodes = nodes;
-        rule.DeclTree = nodes[0].Tree;
         rule.SetParsed([.. parsed]);
         return rule;
     }
