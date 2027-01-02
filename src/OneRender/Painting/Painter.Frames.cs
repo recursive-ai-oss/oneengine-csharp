@@ -422,11 +422,6 @@ public sealed partial class Painter
             // A view transition of the frame's document is part of what the frame shows (CSS View Transitions 1 section 4.2).
             Transition = child.Interactive?.TransitionToPaint(),
         };
-        if (child.Interactive is { } shownPage)
-        {
-            shownPage.ShownInFrame = true;
-        }
-
         int mine = _running ? _painted.Count - 1 : -1;
         int slot = _running ? mine : _repaintingAt;
         ulong serial = (ulong)++_list.FrameSerial;

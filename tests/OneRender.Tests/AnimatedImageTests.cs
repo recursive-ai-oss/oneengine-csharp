@@ -245,19 +245,19 @@ public class AnimatedImageTests
     }
 
     [Fact]
-    public void ADelayOfTwentyMillisecondsOrLessShowsForOneHundredAndFiftyIsKept()
+    public void ADelayOfTenMillisecondsOrLessShowsForOneHundredAndTwentyIsKept()
     {
-        var h = new Harness(Gif(4, 0, (0, 0), (1, 2)));
+        var h = new Harness(Gif(4, 0, (0, 0), (1, 1)));
         Assert.Equal((255, 0, 0), Rgb(h.At(0)));
         Assert.Equal((255, 0, 0), Rgb(h.At(99)));
         Assert.Equal((0, 200, 0), Rgb(h.At(101)));
         Assert.Equal((0, 200, 0), Rgb(h.At(199)));
         Assert.Equal((255, 0, 0), Rgb(h.At(201)));
 
-        var g = new Harness(Gif(4, 0, (0, 5), (1, 5)));
+        var g = new Harness(Gif(4, 0, (0, 2), (1, 2)));
         Assert.Equal((255, 0, 0), Rgb(g.At(0)));
-        Assert.Equal((0, 200, 0), Rgb(g.At(60)));
-        Assert.Equal((255, 0, 0), Rgb(g.At(110)));
+        Assert.Equal((0, 200, 0), Rgb(g.At(25)));
+        Assert.Equal((255, 0, 0), Rgb(g.At(45)));
     }
 
     [Fact]

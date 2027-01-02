@@ -1075,6 +1075,14 @@ public sealed partial class HtmlFrontEnd
             // The address of a frame the host runs stays on the node, for a document the frame host leaves to the engine, but no lookup is made.
             bool hostsDocument = _tree.HostRunsFrames && contentImage.Kind == ImageSourceKind.None && tag is "iframe" or "frame";
             _tree.SetDefaultNaturalSize(idx, replaced, src, askHost: !refused && !hostsDocument);
+            if (replaced == ReplacedKind.Embedded && contentImage.Kind == ImageSourceKind.None && _tree.Frames is { } shown
+                && shown.TryGetDocumentSize(element.Index, element.GetAttribute("data") ?? element.GetAttribute("src"), out double sw, out double sh, out double sr))
+            {
+                // The host's page showed an SVG document here: the element has that document's natural size.
+                _tree.SetNatural(idx, sw, sh);
+                _tree.SetNaturalRatio(idx, sr);
+            }
+
             if (replaced == ReplacedKind.Image && _tree.Styles[_tree.StyleOf(idx)].BrokenImage == 2)
             {
                 // HTML rendering §15.4.1: a broken image with no alt attribute is as large as its icon.
@@ -1457,7 +1465,7 @@ public sealed partial class HtmlFrontEnd
                 return false;
             }
 
-            CounterStyles.UserSet? user = _gcConfigured ? _gc!.UserFor(el.Dom) : null;
+            CounterStyles.UserSet? user = _gcConfigured ? _gc!.UserForList(el.Dom) : null;
             int mode = (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0);
             if (user is not null)
             {
@@ -1494,7 +1502,7 @@ public sealed partial class HtmlFrontEnd
     // Keeps the counter styles of a list item in a shadow tree for the painter and inline layout, which have no DOM.
     private void TakeItemCounterStyles(int idx, LayoutNode element)
     {
-        CounterStyles.UserSet? set = !_styles.IsNull && _styles.HasScopedCounterStyles ? Generated().UserFor(element.Dom) : null;
+        CounterStyles.UserSet? set = !_styles.IsNull && _styles.HasScopedCounterStyles ? Generated().UserForList(element.Dom) : null;
         _tree.SetItemCounterStyles(idx, set);
     }
 
@@ -1694,7 +1702,7 @@ public sealed partial class HtmlFrontEnd
                 return MarkerKind.None;
             }
 
-            CounterStyles.UserSet? own = _gcConfigured ? _gc!.UserFor(element.Dom) : null;
+            CounterStyles.UserSet? own = _gcConfigured ? _gc!.UserForList(element.Dom) : null;
             if (own is { } modes)
             {
                 modes.Mode = (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0);
@@ -1708,7 +1716,7 @@ public sealed partial class HtmlFrontEnd
                 "disc" => "• ",
                 "circle" => "◦ ",
                 "square" => "▪ ",
-                _ => CounterStyles.Prefix(type, own) + (counted ? Generated().Evaluate("counter(list-item, " + type + ")", element, false, "auto") : OrdinalText(_listOrdinal, type, (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0), own)) + CounterStyles.Suffix(type, own),
+                _ => CounterStyles.Prefix(type, own) + (counted ? Generated().Evaluate("counter(list-item, " + type + ")", element, false, "auto", counterScope: _gcConfigured ? _gc!.ListStyleScope(element.Dom) : default) : OrdinalText(_listOrdinal, type, (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0), own)) + CounterStyles.Suffix(type, own),
             };
         }
 

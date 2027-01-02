@@ -320,6 +320,13 @@ public class AccessibilityFactsTests
         Assert.Equal(0, pre.TextBoxes[1].Bounds.Width);
     }
 
+    [Fact]
+    public void UppercaseLeavesGeorgianMkhedruliAsItIsWritten()
+    {
+        RenderedPage r = Render("<p id=u style='text-transform:uppercase;margin:0'>a \u10D0\u10FF \u00E9</p>");
+        Assert.Equal("A \u10D0\u10FF \u00C9", r.Facts[r.Document.GetElementById("u").FirstChild].Layout.LayoutText);
+    }
+
     // ------------------------------------------------------------------ levels
 
     [Fact]

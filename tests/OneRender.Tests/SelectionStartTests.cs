@@ -310,4 +310,28 @@ public class SelectionStartTests
         r.Press(2, Ed);
         Assert.Equal("#ed:0..#ed:0", r.Selection);
     }
+
+    // A script can put a caret after a block's child that is the same place as the end of that child's text: End has nowhere to go, and a
+    // selection between the two spellings would be one no selectstart was asked for.
+    [Fact]
+    public void ShiftEndFromACaretAlreadyAtTheLineEndLeavesItACaret()
+    {
+        InteractivePage page = InteractivePage.Create("<!DOCTYPE html><div id=h contenteditable>abc<br>def<br></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        Node host = page.Page.Document.GetElementById("h");
+        page.Focus(host);
+        page.CollapseSelection(host, 1);
+        int asked = 0;
+        page.BeforeSelectionStart = (_, _) => ++asked > 0;
+
+        page.HandleKey(Ix.Key("End", m: KeyModifiers.Shift));
+
+        PageSelection selection = page.DocumentSelection;
+        Assert.Equal(SelectionType.Caret, selection.Type);
+        Assert.Equal(0, asked);
+
+        // From there Home does move, and is asked about.
+        page.HandleKey(Ix.Key("Home", m: KeyModifiers.Shift));
+        Assert.Equal(1, asked);
+    }
 }

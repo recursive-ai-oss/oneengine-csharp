@@ -991,8 +991,9 @@ internal static partial class PropertyAnimator
         }
         else if (t == 1 && b.Kind != LengthKind.Calc)
         {
-            // At the end of the range the result is the end value itself, not a calc() that adds up to it.
-            return b;
+            // At the end of the range the result is the end value itself, not a calc() that adds up to it; a sum that had a percentage
+            // still says so.
+            return a.Kind == LengthKind.Calc && b.Kind == LengthKind.Px && a.ToCss().Contains('%', StringComparison.Ordinal) ? Length.PxWithZeroPercent(b.Value) : b;
         }
 
         if (a.Kind == LengthKind.Px && b.Kind == LengthKind.Px)
@@ -1016,7 +1017,13 @@ internal static partial class PropertyAnimator
         string text = "calc(" + UnzoomedCss(a) + " * " + CssText.Number(1 - t) + " + " + UnzoomedCss(b) + " * " + CssText.Number(t) + ")";
         if (CssQuantity.TryParse(CssTree.ParseComponentValueList(text).Values, QuantityKinds.LengthPercentage, out CssQuantity q))
         {
-            return new Length(LengthKind.Calc, 0, new CalcValue(q, LengthContext.Default, AnimZoom));
+            var sum = new CalcValue(q, LengthContext.Default, AnimZoom);
+            // CSS Values 4 section 10.13: a sum whose length part is zero is its percentage.
+            string written = sum.Text;
+            return written.StartsWith("calc(", StringComparison.Ordinal) && written.EndsWith("% + 0px)", StringComparison.Ordinal)
+                && double.TryParse(written.AsSpan(5, written.Length - 13), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double percent)
+                ? Length.FromPercent(nonNegative ? Math.Max(0, percent) : percent)
+                : new Length(LengthKind.Calc, 0, sum);
         }
 
         return t < 0.5 ? a : b;

@@ -98,6 +98,11 @@ public class ShapeOutsideTests
         Assert.Equal(LineStart(Size + "circle(45px at 45px 100px)", padding), LineStart(Size + Path, padding));
     }
 
+    // The line over the band from 0 to 20 of a circle of radius 80 starts at 80 + the root of 2800, and no coarser.
+    [Fact]
+    public void ACircleEdgeIsNotMovedToACoarserGrid() =>
+        Assert.Equal(80 + Math.Sqrt(2800), LineStart("width:160px;height:160px;shape-outside:circle(80px at 80px 80px)"), 0.01);
+
     [Fact]
     public void AnInsetShapeIsClippedToItsEdges()
     {
