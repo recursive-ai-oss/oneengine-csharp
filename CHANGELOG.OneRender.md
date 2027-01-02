@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (columns on pages)
+
+- Balanced columns on pages are no taller than the room left on the page and continue on the next one, so `break-inside: avoid` boxes in them are kept whole (CSS Multi-column Layout 1 section 7.1). Balanced columns grow to hold their tallest unbreakable-by-request box.
+
+### Fixed (positioned boxes pulled above their containing block in columns)
+
+- An unbreakable positioned box whose top offset puts it before the column its containing block starts in is placed in the column where it starts.
+
 ### Added (style images still loading)
 
 - A host can say that an image or SVG file is still on its way (`IImageSource.IsImagePending`, `IResourceResolver.IsSvgPending`, both false by default). Until `ImageAvailable`, an element with a pending `mask-image` layer is not painted, a pending `clip-path` file is an empty path, and other pictures paint as missing ones without a diagnostic.

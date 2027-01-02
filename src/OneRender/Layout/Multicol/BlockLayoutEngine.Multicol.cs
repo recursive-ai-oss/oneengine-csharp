@@ -362,15 +362,16 @@ public sealed partial class BlockLayoutEngine
     /// where its content starts and how tall the outer columns are. The position is the one the strip gives; a break the outer container
     /// takes early (before content that must not split) is not accounted for.
     /// </summary>
-    // Multicol 1 section 7.1: column-fill: auto fills the columns in turn up to their block size, which on pages is the room left on the
-    // page when the container has none of its own. The pages then act as the rows of an outer fragmentation context.
+    // Multicol 1 section 7.1: where a container has no block size of its own, its columns on pages are no taller than the room left on the
+    // page, and each page holds its own row of columns (balanced on the last one unless column-fill is auto). The pages then act as the rows
+    // of an outer fragmentation context.
     private bool PagedFillContext(int ti, out double firstH, out double outerH)
     {
         firstH = outerH = 0;
         double page = _out.PageBlockSize;
         ref Frame t = ref _frames[ti];
         ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
-        if (page < 1 || v.ColumnFill != ColumnFillKind.Auto || v.ColumnHeight.Kind == LengthKind.Px || !double.IsNaN(t.SpecH) || !double.IsInfinity(t.MaxH)
+        if (page < 1 || v.ColumnHeight.Kind == LengthKind.Px || !double.IsNaN(t.SpecH) || !double.IsInfinity(t.MaxH)
             || HasPositionedDescendant(_boxes.Make(t.Box)))
         {
             return false;
