@@ -170,6 +170,24 @@ internal sealed class GeneratedContent
         return set;
     }
 
+    // A counter style name is looked up from the tree of the declaration that wrote it (CSS Scoping 1 section 3.4): a list-style-type
+    // set by an outer tree's ::part() rule, or inherited from the host, names that tree's style.
+    internal CounterStyles.UserSet? UserForList(Node element) =>
+        element.IsNull || _styles is not { HasScopedCounterStyles: true } ? _user : UserFor(ListStyleScope(element));
+
+    // A node of the tree the element's list-style-type was declared in; the element itself when no sheet of the page said it.
+    internal Node ListStyleScope(Node element)
+    {
+        if (_styles is not { HasScopedCounterStyles: true }
+            || _styles.GetStyle(element).GetSource("list-style-type")?.Owner is not { IsNull: false } owner)
+        {
+            return element;
+        }
+
+        // A sheet gathered before a change names the element of the earlier document.
+        return ReferenceEquals(owner.Document, element.Document) ? owner : element.Document!.GetNode(owner.Index);
+    }
+
     public GeneratedContent()
     {
     }
@@ -1242,11 +1260,12 @@ internal sealed class GeneratedContent
     /// <param name="forStringSet">True when evaluating a <c>string-set</c> value, where <c>content()</c> reads the element's own text.</param>
     /// <param name="quotes">The box's computed <c>quotes</c>: <c>auto</c>, <c>none</c> or the strings joined by U+0001.</param>
     /// <param name="keepImages">True when the caller builds image boxes from the image marks of the list; otherwise the marks and addresses are dropped.</param>
-    public string Evaluate(string raw, Node owner, bool forStringSet = false, string quotes = "auto", bool keepImages = false)
+    /// <param name="counterScope">A node of the tree that counter style names are looked up from, when not the owner's.</param>
+    public string Evaluate(string raw, Node owner, bool forStringSet = false, string quotes = "auto", bool keepImages = false, Node counterScope = default)
     {
         _quotes = quotes;
         _quoteLang = quotes == "auto" ? LanguageOfContext(owner) : string.Empty;
-        _active = UserFor(owner);
+        _active = UserFor(counterScope.IsNull ? owner : counterScope);
         if (_active is not null && !owner.IsNull && (_active.NeedsMode || raw.Contains("disclosure", StringComparison.OrdinalIgnoreCase)))
         {
             _active.Mode = ModeOf(owner);

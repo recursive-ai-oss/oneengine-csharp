@@ -128,6 +128,7 @@ internal static partial class PropertyAnimator
     // §2.1 and CSS Shapes 1 "Interpolation of basic shapes": the same function and coord-box with matching arguments.
     private static bool PathsInterpolable(OffsetPathSpec a, OffsetPathSpec b)
     {
+        AsOneFunction(ref a, ref b);
         if (a.Kind != b.Kind || a.Box != b.Box)
         {
             return false;
@@ -149,12 +150,81 @@ internal static partial class PropertyAnimator
                     : SameStructure(a.PathGeometry, b.PathGeometry);
             case OffsetPathKind.Rect:
             case OffsetPathKind.Xywh:
-                return a.Radii.Length == b.Radii.Length && AllLengthsNoAuto(a.Lengths) && AllLengthsNoAuto(b.Lengths) && AllLengths(a.Radii) && AllLengths(b.Radii);
+                return a.Radii.Length == b.Radii.Length && AllLengthsNoAuto(EdgeLengths(a)) && AllLengthsNoAuto(EdgeLengths(b)) && AllLengths(a.Radii) && AllLengths(b.Radii);
             case OffsetPathKind.Shape:
                 return ShapesInterpolable(a, b);
             default:
                 return false;
         }
+    }
+
+    // CSS Shapes 2 "Interpolating the shape() Function": a path() beside a shape() takes the form of a shape() with the same commands.
+    private static void AsOneFunction(ref OffsetPathSpec a, ref OffsetPathSpec b)
+    {
+        if (a.Kind == OffsetPathKind.Path && b.Kind == OffsetPathKind.Shape)
+        {
+            a = AsShape(a);
+        }
+        else if (b.Kind == OffsetPathKind.Path && a.Kind == OffsetPathKind.Shape)
+        {
+            b = AsShape(b);
+        }
+        else if (a.Kind != b.Kind && IsRectangle(a.Kind) && IsRectangle(b.Kind))
+        {
+            // CSS Shapes 1 section 4: rect() and xywh() interpolate as the inset() they are equivalent to.
+            (a, b) = (AsInsetPath(a), AsInsetPath(b));
+        }
+    }
+
+    private static bool IsRectangle(OffsetPathKind kind) => kind is OffsetPathKind.Inset or OffsetPathKind.Rect or OffsetPathKind.Xywh;
+
+    private static OffsetPathSpec AsInsetPath(OffsetPathSpec path)
+    {
+        if (path.Kind == OffsetPathKind.Inset)
+        {
+            return path;
+        }
+
+        var clip = new ClipPathSpec(ClipPathKind.Shape, path.Text) { Shape = path.Kind == OffsetPathKind.Rect ? ShapeKind.Rect : ShapeKind.Xywh, Lengths = path.Lengths, Radii = path.Radii };
+        return new OffsetPathSpec(OffsetPathKind.Inset, path.Text) { Box = path.Box, Clip = clip };
+    }
+
+    private static OffsetPathSpec AsShape(OffsetPathSpec path)
+    {
+        if (path.Clip is not { PathData: { } data } clip || PathInterpolation.ToShape(data, clip.PathZoom, OffsetPathSpec.MaxShapeCommands, out PositionSpec from) is not { } commands)
+        {
+            return path;
+        }
+
+        return new OffsetPathSpec(OffsetPathKind.Shape, path.Text)
+        {
+            Box = path.Box,
+            StartX = from.X.Offset,
+            StartY = from.Y.Offset,
+            Commands = commands,
+            EvenOdd = clip.EvenOdd,
+        };
+    }
+
+    // CSS Shapes 1 section 3.1: an auto edge of rect() is that edge of the reference box (top and left 0%, right and bottom 100%).
+    private static Length[] EdgeLengths(OffsetPathSpec spec)
+    {
+        Length[] items = spec.Lengths;
+        if (spec.Kind != OffsetPathKind.Rect || items.Length != 4 || !(items[0].IsAuto || items[1].IsAuto || items[2].IsAuto || items[3].IsAuto))
+        {
+            return items;
+        }
+
+        var edges = (Length[])items.Clone();
+        for (int i = 0; i < 4; i++)
+        {
+            if (edges[i].IsAuto)
+            {
+                edges[i] = Length.FromPercent(i is 1 or 2 ? 100 : 0);
+            }
+        }
+
+        return edges;
     }
 
     private static bool AllLengthsNoAuto(Length[] items)
@@ -242,6 +312,7 @@ internal static partial class PropertyAnimator
 
     private static OffsetPathSpec LerpPaths(OffsetPathSpec a, OffsetPathSpec b, double t)
     {
+        AsOneFunction(ref a, ref b);
         string boxText = a.Box == GeometryBox.BorderBox ? string.Empty : " " + OffsetPathSpec.CoordBoxName(a.Box);
         switch (a.Kind)
         {
@@ -304,7 +375,7 @@ internal static partial class PropertyAnimator
             case OffsetPathKind.Rect:
             case OffsetPathKind.Xywh:
                 {
-                    Length[] l = LerpAll(a.Lengths, b.Lengths, t, false);
+                    Length[] l = LerpAll(EdgeLengths(a), EdgeLengths(b), t, false);
                     Length[] r = LerpAll(a.Radii, b.Radii, t, true);
                     var sb = new StringBuilder(a.Kind == OffsetPathKind.Rect ? "rect(" : "xywh(");
                     for (int i = 0; i < 4; i++)

@@ -89,7 +89,7 @@ public class MotionPathTests
     {
         Assert.Equal("normal", Computed("", "offset-position"));
         Assert.Equal("auto", Computed("", "offset-anchor"));
-        Assert.Equal("auto", Computed("", "offset-rotate"));
+        Assert.Equal("auto 0deg", Computed("", "offset-rotate"));
         Assert.Equal("0px", Computed("", "offset-distance"));
         Assert.Equal("none", Computed("", "offset-path"));
     }

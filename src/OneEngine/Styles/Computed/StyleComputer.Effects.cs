@@ -930,7 +930,9 @@ internal sealed partial class StyleComputer
         else
         {
             // [ x | y | z | <number>{3} ] && <angle>, in either order.
-            int axisAt = TryAnglePart(_parts[n - 1], out double rad) ? 0 : n > 0 && TryAnglePart(_parts[0], out rad) ? 1 : -1;
+            // Reading a calculation splits it into parts of its own, over the ones being read here.
+            ComponentValue[] parts = [.. _parts.AsSpan(0, n)];
+            int axisAt = TryAnglePart(parts[n - 1], out double rad) ? 0 : TryAnglePart(parts[0], out rad) ? 1 : -1;
             if (axisAt < 0)
             {
                 return false;
@@ -939,7 +941,7 @@ internal sealed partial class StyleComputer
             f.Angle = rad;
             int start = axisAt == 0 ? 0 : 1;
             int count = n - 1;
-            if (count == 1 && IsIdentPart(_parts[start], out ReadOnlySpan<char> w))
+            if (count == 1 && IsIdentPart(parts[start], out ReadOnlySpan<char> w))
             {
                 if (w.Equals("x", StringComparison.OrdinalIgnoreCase))
                 {
@@ -957,11 +959,9 @@ internal sealed partial class StyleComputer
             else if (count == 3)
             {
                 Span<double> x = [0, 0, 0];
-                // Reading a calculation splits it into parts of its own, over the ones being read here.
-                ComponentValue[] axis = [_parts[start], _parts[start + 1], _parts[start + 2]];
                 for (int i = 0; i < 3; i++)
                 {
-                    if (!MathNumberOf([axis[i]], out x[i]))
+                    if (!MathNumberOf([parts[start + i]], out x[i]))
                     {
                         return false;
                     }

@@ -189,7 +189,7 @@ public sealed class MutableDocumentOptions
     /// </summary>
     public long JournalBytes { get; init; } = 8 * 1024 * 1024;
 
-    /// <summary>The longest XML text <see cref="MutableDocument.ParseXml"/> accepts, in characters; longer input is refused before any work. Default 67,108,864.</summary>
+    /// <summary>The longest XML text <see cref="MutableDocument.ParseXml(string, string, MutableDocumentOptions?)"/> accepts, in characters; longer input is refused before any work. Default 67,108,864.</summary>
     public int MaxXmlInputLength { get; init; } = 64 * 1024 * 1024;
 
     /// <summary>The most characters all entity references of one XML parse may expand to, counted as each reference is expanded. Bounds entity-expansion attacks. Default 4,194,304.</summary>

@@ -1144,9 +1144,17 @@ public sealed partial class InteractivePage
         target = HostDom.Canonical(target);
         _hostActivity = time;
 
-        // Extending from a caret starts a selection; extending one that is there does not, nor does a key that cannot move.
-        if (shift && c.Collapsed && BeforeSelectionStart is not null && !target.Equals(HostDom.Canonical(c.Focus))
-            && !MaySelectionStart(SnapNode(c.Focus.Node), c.Focus.Offset))
+        // A key that cannot move leaves a caret as it is. A script may have put it where the same place has another spelling (after a
+        // block's child rather than at the end of that child's text), and the two as ends of one range would be a selection that nothing
+        // was told of.
+        if (shift && c.Collapsed && target.Equals(HostDom.Canonical(c.Focus)))
+        {
+            RefreshHostView(time, restart: true);
+            return _hostMoveScrolled | RevealHostCaret() | FlushStates(ct);
+        }
+
+        // Extending from a caret starts a selection; extending one that is there does not.
+        if (shift && c.Collapsed && BeforeSelectionStart is not null && !MaySelectionStart(SnapNode(c.Focus.Node), c.Focus.Offset))
         {
             return _hostMoveScrolled | FlushStates(ct);
         }

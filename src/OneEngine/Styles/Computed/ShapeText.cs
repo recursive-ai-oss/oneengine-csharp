@@ -142,7 +142,7 @@ internal static class ShapeText
             if (c.Op == ShapeOp.Arc)
             {
                 sb.Append(" of ").Append(c.RadiusX.ToCss());
-                if (c.RadiusPair && !c.RadiusX.Equals(c.RadiusY))
+                if (c.RadiusPair)
                 {
                     sb.Append(' ').Append(c.RadiusY.ToCss());
                 }

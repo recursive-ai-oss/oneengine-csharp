@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text;
+using OneRender.Painting;
 using OneRender.Interaction;
 using OneRender.Style;
 using OneRender.Tree;
@@ -123,6 +125,13 @@ public sealed partial class BlockLayoutEngine
             v.TransformOrigin = PositionSpec.Origin;
             v.TransformOriginZ = 0;
             v.TransformBox = TransformBoxKind.BorderBox;
+            if (v.ClipPath.Kind == ClipPathKind.None && p.ClipId is { } clip && host.Node.Tree is { } tree
+                && tree.ClipPaths.TryGetValue(clip, out ClipPathDef? def) && !def.ObjectBoundingBox && m.TryInvert(out SvgHitScene.M back))
+            {
+                string data = Mapped(def.PathData, p.ClipCtm, back);
+                v.ClipPath = new ClipPathSpec(ClipPathKind.Shape, "path(\"" + data + "\")") { Shape = ShapeKind.Path, PathData = data, PathZoom = 1, EvenOdd = def.EvenOdd };
+            }
+
             _boxes.SetForeignFrame(c.Index, new BoxTree.ForeignFrame(-p.X * z, -p.Y * z, p.ViewportWidth * z, p.ViewportHeight * z));
             _boxes.SetStyleRow(c.Index, _boxes.Styled.Styles.Derive(_boxes.StyleOf(c.Index), in v));
 
@@ -140,5 +149,36 @@ public sealed partial class BlockLayoutEngine
                 Cb = hf.Index,
             };
         }
+    }
+
+    // CSS Masking 1 section 5: a clip-path on a group clips the HTML of a foreignObject in it. The box takes it as its own, so the shapes
+    // are carried from the group's user space into the box's.
+    private static string Mapped(string pathData, SvgHitScene.M from, SvgHitScene.M to)
+    {
+        var path = new PathBuffer();
+        PathDataParser.Parse(pathData, path, 0, 0, out _);
+        ReadOnlySpan<float> at = path.Coords;
+        var data = new StringBuilder();
+        int c = 0;
+        foreach (byte verb in path.Verbs)
+        {
+            (char command, int points) = (PathVerb)verb switch
+            {
+                PathVerb.Move => ('M', 1),
+                PathVerb.Line => ('L', 1),
+                PathVerb.Quad => ('Q', 2),
+                PathVerb.Cubic => ('C', 3),
+                _ => ('Z', 0),
+            };
+            data.Append(command);
+            for (int i = 0; i < points; i++, c += 2)
+            {
+                from.Apply(at[c], at[c + 1], out double x, out double y);
+                to.Apply(x, y, out x, out y);
+                data.Append(CultureInfo.InvariantCulture, $" {(float)x} {(float)y}");
+            }
+        }
+
+        return data.ToString();
     }
 }
