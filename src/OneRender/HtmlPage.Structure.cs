@@ -32,7 +32,7 @@ public sealed partial class HtmlPage
     {
         "abbr", "accept", "accesskey", "align", "alink", "allow", "allowfullscreen", "alt", "as", "autocapitalize", "autocomplete", "autocorrect",
         "autofocus", "autoplay", "background", "bgcolor", "border", "bordercolor", "capture", "cellpadding", "cellspacing", "char", "charoff",
-        "charset", "checked", "class", "clear", "closedby", "color", "cols", "colspan", "command", "commandfor", "compact", "content",
+        "charset", "checked", "class", "clear", "closedby", "color", "cols", "colspan", "columnspan", "command", "commandfor", "compact", "content",
         "contenteditable", "controls", "controlslist", "coords", "crossorigin", "data", "decoding", "default", "dir", "dirname", "disabled",
         "draggable", "enctype", "exportparts", "face", "fetchpriority", "for", "form", "formaction", "formenctype", "formmethod", "formnovalidate",
         "formtarget", "frame", "frameborder", "headers", "height", "hidden", "high", "href", "hreflang", "hspace", "http-equiv", "id", "inert",

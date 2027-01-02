@@ -2333,6 +2333,22 @@ public sealed partial class DocumentStyles
             }
         }
 
+        // The children of some MathML elements have hints by their place and by the element's accents (PresentationalHints).
+        foreach (ElementChange ch in change.Elements)
+        {
+            if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.GetNode(ch.NodeIndex) is { IsElement: true, Namespace: ElementNamespace.MathMl } math
+                && PresentationalHints.StylesByPlace(math.LocalName))
+            {
+                for (Node child = math.FirstChild; !child.IsNull; child = child.NextSibling)
+                {
+                    if (child.IsElement)
+                    {
+                        affected.Add(child.Index);
+                    }
+                }
+            }
+        }
+
         foreach (ElementChange ch in change.Elements)
         {
             if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element
@@ -3329,6 +3345,9 @@ public sealed partial class DocumentStyles
         var plan = new InvalidationPlan();
         var attrs = new HashSet<string>(StringComparer.Ordinal);
         var tokens = new HashSet<string>(StringComparer.Ordinal);
+        // The names of attributes are few and mostly the same objects, and every element of a chart changes the same ones: each is
+        // lowered and looked up in the map once.
+        var named = new Dictionary<string, (string Name, IReadOnlyList<Invalidation> Sets)>(ReferenceEqualityComparer.Instance);
         bool emptiness = map.Get(FeatureKind.Empty, string.Empty, pseudo).Count > 0;
         foreach (ElementChange ch in change.Elements)
         {
@@ -3349,9 +3368,19 @@ public sealed partial class DocumentStyles
             IEnumerable<string> names = ch.AttributeNames ?? AllAttributeNames(oldE, newE);
             foreach (string raw in names)
             {
-                string name = raw.AsciiLower();
-                attrs.Add(name);
-                plan.Add(map.Get(FeatureKind.Attribute, name, pseudo), ch.NodeIndex);
+                if (!named.TryGetValue(raw, out (string Name, IReadOnlyList<Invalidation> Sets) known))
+                {
+                    string lowered = raw.AsciiLower();
+                    attrs.Add(lowered);
+                    named[raw] = known = (lowered, map.Get(FeatureKind.Attribute, lowered, pseudo));
+                }
+
+                string name = known.Name;
+                if (known.Sets.Count > 0)
+                {
+                    plan.Add(known.Sets, ch.NodeIndex);
+                }
+
                 if (name == "class")
                 {
                     tokens.Clear();

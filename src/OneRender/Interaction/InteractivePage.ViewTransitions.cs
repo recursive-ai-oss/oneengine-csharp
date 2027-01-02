@@ -999,7 +999,7 @@ public sealed partial class InteractivePage
 
         var names = new HashSet<string>(StringComparer.Ordinal);
         var order = new PaintOrder();
-        new Painter { Observer = order }.Paint(_page.Fragments, new DisplayList(), CaptureOptions() with { Scroll = null }, cancellationToken);
+        new Painter { Observer = order, UnvisitedOnly = true }.Paint(_page.Fragments, new DisplayList(), CaptureOptions() with { Scroll = null }, cancellationToken);
         var result = new List<Captured>(rendered.Count);
         // The element the transition belongs to lies under everything in it, whether or not it is a stacking context of the page's.
         int Below((Captured Element, int Fragment) e) => !active.Scope.IsNull && e.Element.Element.Index == root.Index ? -1 : order.Of(e.Fragment);

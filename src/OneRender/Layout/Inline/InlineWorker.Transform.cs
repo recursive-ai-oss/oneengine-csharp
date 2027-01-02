@@ -70,7 +70,9 @@ internal sealed partial class InlineWorker
         // MathML Core, math-auto: a text of one character shows it as the mathematical italic letter.
         if (v.Ext.TransformFlags == TextExt.MathAuto && s.Length == i + 1 - src && src == 0 && MathItalic(cp) is var italic and not 0)
         {
-            n = new Rune(italic).EncodeToUtf16(buf);
+            // Where no font has it, the letter stays as it is rather than showing nothing.
+            int mapped = new Rune(italic).EncodeToUtf16(buf);
+            n = _fonts.Shape(buf[..mapped], in v).MissingGlyphCount == 0 ? mapped : new Rune(cp).EncodeToUtf16(buf);
         }
 
         bool wide = (v.Ext.TransformFlags & 1) != 0;

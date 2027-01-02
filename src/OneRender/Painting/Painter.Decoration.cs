@@ -308,7 +308,7 @@ public sealed partial class Painter
             // nothing into the list, so that a host sees nothing lying over what is behind it.
             Rect hb = _tree.BorderBoxOf(f);
             if (box.Kind == BoxKind.Replaced && box.Node.Replaced == ReplacedKind.Svg && hb.Width > 0 && hb.Height > 0
-                && (!v.Filter.IsNone || MayShowWhenHidden(box.Node.PaintSource ?? box.Node.ReplacedSource)))
+                && (!v.Filter.IsNone || MayShowWhenHidden(_boxes.DrawnMarkup(box.Node))))
             {
                 BoxGeometry hg = GeometryOf(f, in v);
                 PaintSvg(f, box, in v, in hg);
@@ -501,6 +501,14 @@ public sealed partial class Painter
         for (int i = 0; i < count; i++)
         {
             GapRuleRecord r = _tree.GapRuleAt(first + i);
+            if (r.Axis == GapRuleRecord.MathBar)
+            {
+                var top = new BorderSide(SnapWidth(r.Size), BorderStyle.Solid, cur);
+                var nothing = new BorderSide(0f, BorderStyle.None, cur);
+                _list.DrawBorder(Id2(f, 17, i), SnapRect(_absX[f] + r.Start, _absY[f] + r.Cross, r.End - r.Start, top.Width), default, nothing, nothing, top, nothing);
+                continue;
+            }
+
             GapRuleSet set = r.Axis == 0 ? v.ColumnRules : v.RowRules;
             double wd = set.WidthOf(r.Gap, r.Count);
             if (!(wd > 0))

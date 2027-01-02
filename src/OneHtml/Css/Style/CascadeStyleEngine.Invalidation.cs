@@ -717,8 +717,8 @@ public sealed partial class CascadeStyleEngine
             QueueSubtree(host);
         }
 
-        // Presentational hints and inherited languages reach below the element.
-        if (lower is "dir" or "lang" or "xml:lang" || node.LocalName is "table" or "colgroup")
+        // Presentational hints and inherited languages reach below the element. A MathML script's accents are hints on its children.
+        if (lower is "dir" or "lang" or "xml:lang" || node.LocalName is "table" or "colgroup" || (lower is "accent" or "accentunder" && node.Namespace == ElementNamespace.MathMl))
         {
             QueueSubtree(slot);
         }
@@ -767,6 +767,18 @@ public sealed partial class CascadeStyleEngine
         {
             QueueThrough(parent, Positional());
             Apply(parent, FeatureKind.Empty, string.Empty);
+        }
+
+        // The children of some MathML elements have hints by their place (PresentationalHints).
+        if (ownChildren && element && NodeOf(parent).Namespace == ElementNamespace.MathMl && PresentationalHints.StylesByPlace(NodeOf(parent).LocalName))
+        {
+            for (int c = Store.FirstChild(parent); c >= 0; c = Store.NextSibling(c))
+            {
+                if (Store.IsElement(c))
+                {
+                    Queue(c);
+                }
+            }
         }
 
         StyleEngine engine = _styles!.Engine;

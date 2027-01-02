@@ -54,6 +54,100 @@ public class SvgPresentationAttributeTests
         }
     }
 
+    private static readonly string[] Geometry = ["fill", "x", "y", "width", "height", "stroke-width"];
+
+    // Declarations are kept and shared between elements: one element's rule is made of some read before and some read for it.
+    [Fact]
+    public void Elements_sharing_some_attributes_each_get_their_own_values()
+    {
+        const string Html = "<svg>"
+            + "<rect id=a fill=red x=1 width=10 height=5 stroke-width=2 />"
+            + "<rect id=b fill=red x=2 width=10 height=-5 stroke-width=bogus />"
+            + "<rect id=c fill=blue x=1 width=-10 height=5 stroke-width=2 />"
+            + "<rect id=d fill=nonsense x=1e2 y=.5 width=10 />"
+            + "</svg>";
+        DocumentStyles styles = Of(Html);
+        string Read(string id) => string.Join(' ', Geometry
+            .Select(p => styles.GetStyle(styles.Document.GetElementById(id)).GetPropertyValue(p)));
+        string Css(string style) => Prop($"<svg><rect id=x style='{style}'/></svg>", "x", "fill") is var fill
+            ? string.Join(' ', Geometry.Select(p => Prop($"<svg><rect id=x style='{style}'/></svg>", "x", p)))
+            : fill;
+
+        Assert.Equal(Css("fill:red;x:1px;width:10px;height:5px;stroke-width:2px"), Read("a"));
+        Assert.Equal(Css("fill:red;x:2px;width:10px"), Read("b"));
+        Assert.Equal(Css("fill:blue;x:1px;height:5px;stroke-width:2px"), Read("c"));
+        Assert.Equal(Css("x:100px;y:0.5px;width:10px"), Read("d"));
+    }
+
+    // A value that the tokenizer splits elsewhere than where it was written must not give its neighbours, or another element with the
+    // same attribute, a declaration of its own.
+    [Theory]
+    [InlineData("\"&#13;;fill:red;\"")]
+    [InlineData("url(a\")\")")]
+    [InlineData("url(a')')")]
+    public void A_broken_value_leaves_other_elements_their_own(string broken)
+    {
+        string quoted = broken.Replace("\"", "&quot;", System.StringComparison.Ordinal);
+        DocumentStyles styles = Of($"<svg><rect id=a font-family=\"{quoted}\" stroke=blue stroke-linecap=round /><rect id=b font-family=serif stroke=blue stroke-linecap=round /></svg>");
+        styles.GetStyle(styles.Document.GetElementById("a"));
+        var b = styles.GetStyle(styles.Document.GetElementById("b"));
+        Assert.Equal(Prop("<svg><rect id=x style='stroke:blue'/></svg>", "x", "stroke"), b.GetPropertyValue("stroke"));
+        Assert.Equal("round", b.GetPropertyValue("stroke-linecap"));
+        Assert.Equal(Default("rect", "fill"), b.GetPropertyValue("fill"));
+    }
+
+    // The same for elements styled afterwards: declarations are kept by the engine, which later versions of a document and other
+    // documents of the same attributes must not take a broken value's neighbours from.
+    [Fact]
+    public void A_broken_value_does_not_reach_a_later_version_or_another_document()
+    {
+        const string Broken = "<svg id=s><rect id=a font-family='&quot;&#13;;fill:red;&quot;' stroke=blue stroke-linecap=round /></svg>";
+        const string Plain = "<rect id=b font-family=serif stroke=blue stroke-linecap=round />";
+        string blue = Prop("<svg><rect id=x style='stroke:blue'/></svg>", "x", "stroke");
+        void Own(DocumentStyles styles, Node b)
+        {
+            ComputedStyle style = styles.GetStyle(b);
+            Assert.Equal((blue, "round", Default("rect", "fill")),
+                (style.GetPropertyValue("stroke"), style.GetPropertyValue("stroke-linecap"), style.GetPropertyValue("fill")));
+        }
+
+        MutableDocument md = MutableDocument.Parse(Broken);
+        DocumentStyles first = DocumentStyles.Create(md.Snapshot().Document);
+        first.GetStyle(first.Document.GetElementById("a"));
+
+        md.GetElementById("s").SetInnerHtml(Plain);
+        DocumentStyles later = first.Restyle(md.Commit()).Styles;
+        Own(later, later.Document.GetElementById("b"));
+
+        DocumentStyles other = Of("<svg>" + Plain + "</svg>");
+        Own(other, other.Document.GetElementById("b"));
+    }
+
+    // A kept declaration is shared by elements, here of two trees, whose other declarations were read at other times.
+    [Fact]
+    public void A_kept_declaration_says_where_it_is_from_on_every_element_that_has_it()
+    {
+        DocumentStyles styles = Of("<svg><rect id=a fill=red stroke=blue /></svg>"
+            + "<div id=host><template shadowrootmode=open><svg><rect fill=red stroke=green /></svg></template></div>");
+        Node a = styles.Document.GetElementById("a");
+        Node inShadow = styles.Document.GetElementById("host").ShadowRoot.Descendants.Single(n => n.IsElement && n.LocalName == "rect");
+        foreach (Node element in new[] { a, inShadow })
+        {
+            ComputedStyle style = styles.GetStyle(element);
+            foreach (string property in new[] { "fill", "stroke" })
+            {
+                DeclarationSource source = style.GetSource(property)!;
+                Assert.Same(source, style.GetSource(property));
+                Assert.Equal((DeclarationKind.PresentationalHint, StyleOrigin.Author, false, ""), (source.Kind, source.Origin, source.IsImportant, source.LayerName));
+                Assert.Equal((null, null, null), (source.Sheet, source.SelectorText, source.SheetUrl));
+                Assert.True(source.Owner.IsNull);
+                Assert.Equal(property, source.Declaration.Name);
+            }
+        }
+
+        Assert.Same(styles.GetStyle(a).GetSource("fill"), styles.GetStyle(inShadow).GetSource("fill"));
+    }
+
     // Later versions of a document reuse the rule made for the same attributes; an element whose attributes differ never takes it.
     [Fact]
     public void Hints_follow_the_attributes_from_version_to_version()

@@ -9,16 +9,18 @@ public sealed partial class HtmlFrontEnd
 {
     // HTML Standard 4.16.3 and Selectors 4 section 8.3: a visited link paints only the color-type properties of its :visited rules, and a
     // descendant of one inherits them. The second cascade (DocumentStyles.GetVisitedStyle) is read for those properties alone, alpha stays the
-    // unvisited style's, and the style every query and layout reads is the unvisited one, so nothing but the pixels shows the history.
+    // unvisited style's, and the element keeps its unvisited style: the visited colors go beside it (see VisitedPaint).
     // CSS Color Adjust 1 section 3.1: under forced colors a link is LinkText (VisitedText when visited) whatever the author's color says.
     /// <summary>The host's visited-link function, from the style context the page was built under; null when no link is visited.</summary>
     internal Func<Node, bool>? VisitedLinks { get; init; }
 
-    private StyleId _unvisitedStyle;
+    // The visited colors of the element being styled, and those its parent paints with.
+    private VisitedPaint? _visitedPaint;
+    private StyleId _visitedParent;
 
     private StyleId ApplyLinkColors(LayoutNode element, StyleId style, StyleId parentStyle)
     {
-        _unvisitedStyle = default;
+        _visitedPaint = null;
         if (_current.IsNull || element.Namespace != ElementNamespace.Html)
         {
             return style;
@@ -56,18 +58,28 @@ public sealed partial class HtmlFrontEnd
             v.Color = c;
         }
 
-        // What queries read: the unvisited style, forced colors included.
         style = table.Derive(style, in v);
         if (!visited)
         {
             return style;
         }
 
-        _unvisitedStyle = style;
         // The visited style is read from an immutable view; one serves every link from here on.
         _current = _current.ToSnapshot();
-        StyleId vid = Resolve(_current.GetVisitedStyle(element), parentStyle, !parentStyle.IsNone, parentStyle.IsNone);
+        ComputedStyle cascaded = _current.GetVisitedStyle(element);
+        StyleId above = _visitedParent.IsNone ? parentStyle : _visitedParent;
+        StyleId vid = Resolve(cascaded, above, !above.IsNone, above.IsNone);
         ref readonly ComputedValues w = ref table[vid];
+        int declared = above.IsNone ? (1 << VisitedColors.Count) - 1 : VisitedColors.Differences(in w, in table[above]);
+        int important = 0;
+        for (int i = 0; i < VisitedColors.Count; i++)
+        {
+            if (cascaded.GetSource(VisitedColors.Names[i]) is { IsImportant: true })
+            {
+                important |= 1 << i;
+            }
+        }
+
         v.Color = Unveil(v.Color, w.Color);
         v.BackgroundColor = Unveil(v.BackgroundColor, w.BackgroundColor);
         v.BorderTopColor = Unveil(v.BorderTopColor, w.BorderTopColor);
@@ -84,9 +96,30 @@ public sealed partial class HtmlFrontEnd
         {
             SystemColors.TryResolve("VisitedText", dark, palette, out ColorValue c);
             v.Color = c;
+            declared |= 1;
         }
 
-        return table.Derive(style, in v);
+        _visitedPaint = new VisitedPaint(style, table.Derive(style, in v), declared, important);
+        return style;
+    }
+
+    // What the nearest element above paints with, which a visited cascade inherits from.
+    private StyleId VisitedAbove(int node)
+    {
+        if (!_tree.HasVisitedPaint)
+        {
+            return default;
+        }
+
+        for (; node >= 0; node = _tree.ParentOf(node))
+        {
+            if (_tree.TryGetVisitedPaint(node, out VisitedPaint paint))
+            {
+                return paint.Visited;
+            }
+        }
+
+        return default;
     }
 
     // The visited color with the unvisited alpha, so a :visited rule cannot tell the page which pixels are translucent (Selectors 4 section 8.3).

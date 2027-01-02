@@ -352,8 +352,8 @@ public sealed partial class BoxTree
             flags |= BoxTraits.ListItem;
         }
 
-        // CSS Display 3 §2.7: children of flex and grid containers are blockified.
-        if (parentBox >= 0 && (FormattingContext)_ctx[parentBox] is FormattingContext.Flex or FormattingContext.Grid)
+        // CSS Display 3 §2.7: children of flex and grid containers are blockified, and so are those of math containers (MathML Core 2.2.2).
+        if (parentBox >= 0 && ((FormattingContext)_ctx[parentBox] is FormattingContext.Flex or FormattingContext.Grid || IsMathRow(parentBox)))
         {
             DisplayType blockified = d.Blockified();
             if (blockified != d)
@@ -381,6 +381,12 @@ public sealed partial class BoxTree
         else
         {
             Classify(d, out bk, out level, out ctx);
+            if (d.IsMath && bk == BoxKind.Inline && Styled.Make(s).TagName == "math")
+            {
+                // Inline math is an atomic box on its line.
+                bk = BoxKind.Container;
+                ctx = FormattingContext.FlowRoot;
+            }
         }
 
         // CSS Tables 3 §2.2.1: a table part directly in an inline box does not split it; the parts are wrapped in an anonymous
@@ -584,6 +590,11 @@ public sealed partial class BoxTree
 
     /// <summary>The box a first-line twin copies; any other box is its own.</summary>
     internal int CanonicalOf(int box) => _twinOrigin.Count > 0 && _twinOrigin.TryGetValue(box, out int o) ? o : box;
+
+    // A box with math display whose element is not a token: its children are laid out by the math algorithms, each as a box of its own.
+    private bool IsMathRow(int box) =>
+        (BoxKind)_kind[box] == BoxKind.Container && _node[box] >= 0 && Styled.Styles[new StyleId(_style[box])].Display.IsMath
+        && Styled.Make(_node[box]).TagName is not ("mi" or "mn" or "mo" or "mtext" or "ms" or "annotation" or "annotation-xml");
 
     private static void Classify(DisplayType d, out BoxKind kind, out BoxLevel level, out FormattingContext ctx)
     {
