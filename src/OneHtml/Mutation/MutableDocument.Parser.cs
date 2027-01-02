@@ -152,6 +152,8 @@ public sealed partial class MutableDocument
         return s;
     }
 
+    internal void ParserReserveAttributes(int e, int count) => ReserveAttrs(e, count);
+
     // DOM 4.9 "append an attribute": the element is new, so no observer can see it and nothing is journaled.
     internal void ParserAddAttribute(int e, AttributeNamespace ns, int atom, ReadOnlySpan<char> value)
     {

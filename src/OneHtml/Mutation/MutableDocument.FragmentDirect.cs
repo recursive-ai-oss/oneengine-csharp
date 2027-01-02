@@ -235,6 +235,7 @@ public sealed partial class MutableDocument
 
     private bool DirectAttributes(int element, AttributeViewList list, int count)
     {
+        ReserveAttrs(element, count);
         for (int i = 0; i < count; i++)
         {
             AttributeView attribute = list[i];

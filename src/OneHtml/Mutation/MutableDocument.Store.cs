@@ -1103,6 +1103,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
                 }
 
                 bool nullMarker = false;
+                ReserveAttrs(s, n.Attributes.Count);
                 foreach (Attr a in n.Attributes)
                 {
                     if (a.Namespace == AttributeNamespace.Other)
@@ -1277,6 +1278,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
                     _pfxOf![d] = _pfxOf[s];
                 }
 
+                ReserveAttrs(d, _attrCount[s]);
                 for (int k = 0; k < _attrCount[s]; k++)
                 {
                     AttrRec r = AttrRecAt(_attrStart[s] + k);

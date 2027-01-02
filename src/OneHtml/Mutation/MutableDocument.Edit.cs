@@ -1333,6 +1333,26 @@ public sealed partial class MutableDocument
         return -1;
     }
 
+    // For a maker of an element that knows how many attributes it will have: rows for just those. Added one at a time, the first takes
+    // room for four, and rows no element uses are carried into every page version.
+    private void ReserveAttrs(int e, int count)
+    {
+        if (count <= 0 || count > _opt.MaxAttributesPerElement || _attrCap[e] != 0)
+        {
+            return;
+        }
+
+        if (_attrDead > _attrLive + AttrSlack)
+        {
+            CompactAttrs();
+        }
+
+        EnsureAttrs(count);
+        _attrStart[e] = _attrLen;
+        _attrCap[e] = count;
+        _attrLen += count;
+    }
+
     private void AddAttrCore(int e, AttributeNamespace ns, int atom, ReadOnlySpan<char> value, int uriIdx = 0, int prefixPlus1 = 0)
     {
         if (_attrCount[e] >= _opt.MaxAttributesPerElement)
@@ -1959,7 +1979,7 @@ public sealed partial class MutableDocument
         _liveEpoch++;
         if (_lrOn)
         {
-            LrRelease(order);
+            LrRelease();
         }
 
         // Remember which released nodes had a sheet-relevant node in their subtree, so a commit can still classify the removal after the

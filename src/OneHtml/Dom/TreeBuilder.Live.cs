@@ -194,6 +194,7 @@ internal sealed partial class TreeBuilder : MutableDocument.IAdoptionListener
                     slot = doc.ParserCreateElement((ElementNamespace)_a.Ns[id], AtomIn(doc, _a.Name[id]), (ushort)(_a.Flags[id] & (F.IntegrationPoint | F.DuplicateAttribute)));
                     SetKey(id, doc, slot);
                     int start = _a.AttrStart[id];
+                    doc.ParserReserveAttributes(slot, _a.AttrCount[id]);
                     for (int i = 0; i < _a.AttrCount[id]; i++)
                     {
                         int row = start + i;

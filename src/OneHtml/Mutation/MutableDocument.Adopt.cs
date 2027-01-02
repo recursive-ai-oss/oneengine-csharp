@@ -108,6 +108,7 @@ public sealed partial class MutableDocument
                         SetElementNamespace(d, src.ElementUriOf(s), src.ElementPrefixOf(s));
                     }
 
+                    ReserveAttrs(d, src._attrCount[s]);
                     for (int k = 0; k < src._attrCount[s]; k++)
                     {
                         int row = src._attrStart[s] + k;
