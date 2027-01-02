@@ -32,7 +32,7 @@ public sealed partial class HtmlPage
     {
         "abbr", "accept", "accesskey", "align", "alink", "allow", "allowfullscreen", "alt", "as", "autocapitalize", "autocomplete", "autocorrect",
         "autofocus", "autoplay", "background", "bgcolor", "border", "bordercolor", "capture", "cellpadding", "cellspacing", "char", "charoff",
-        "charset", "checked", "class", "clear", "closedby", "color", "cols", "colspan", "command", "commandfor", "compact", "content",
+        "charset", "checked", "class", "clear", "closedby", "color", "cols", "colspan", "columnspan", "command", "commandfor", "compact", "content",
         "contenteditable", "controls", "controlslist", "coords", "crossorigin", "data", "decoding", "default", "dir", "dirname", "disabled",
         "draggable", "enctype", "exportparts", "face", "fetchpriority", "for", "form", "formaction", "formenctype", "formmethod", "formnovalidate",
         "formtarget", "frame", "frameborder", "headers", "height", "hidden", "high", "href", "hreflang", "hspace", "http-equiv", "id", "inert",
@@ -1530,6 +1530,27 @@ public sealed partial class HtmlPage
         return true;
     }
 
+    // Whether the change that has an element built again also gives a generated pseudo-element of it a transition, which is taken from the
+    // new style (CSS Transitions 1 section 3): a box made in place has no earlier style to start from.
+    private static bool PseudoGainsTransition(StyledTree st, StyleSource view, int node, Node element)
+    {
+        for (int child = st.FirstChildOf(node); child >= 0; child = st.NextSiblingOf(child))
+        {
+            PseudoElementKind? pseudo = (StyledNodeKind)st.KindOf(child) switch
+            {
+                StyledNodeKind.Before => PseudoElementKind.Before,
+                StyledNodeKind.After => PseudoElementKind.After,
+                _ => null,
+            };
+            if (pseudo is { } kind && view.GetPseudoStyle(element, kind)?.GetPropertyValue("transition-duration") is { Length: > 0 } duration && duration != "0s")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Builds elements again where they stand, as a build of the whole page makes them. False when the page has to be built again instead.
     // Content split into pictures and text is followed only when every element that holds some is among them.
     private bool TryRebuildElements(StyledTree st, StyleSource view, List<int> nodes, double now, CancellationToken cancellationToken, bool everySplitAgain = false)
@@ -1602,7 +1623,7 @@ public sealed partial class HtmlPage
             {
                 Motion?.CancelUnder(st, node, now);
             }
-            else if (Motion?.MovesUnder(st, node) == true)
+            else if (Motion is not null && (Motion.MovesUnder(st, node) || PseudoGainsTransition(st, view, node, el)))
             {
                 return Fail("animated element built again");
             }

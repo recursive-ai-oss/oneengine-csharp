@@ -274,7 +274,7 @@ internal sealed class AnimationInstance : TimedAnimation
 
     // The phase the events of an animation on a progress timeline were last sent for.
     public EffectPhase EventPhase = EffectPhase.Idle;
-    public double LastStart;
+    public double LastStart = double.NaN;
     public bool WasInEffect;
     public double LastProgress = double.NaN;
     public EffectPhase LastPhase = EffectPhase.Idle;

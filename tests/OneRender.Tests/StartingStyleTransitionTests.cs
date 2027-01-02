@@ -50,4 +50,41 @@ public class StartingStyleTransitionTests
         p.Advance(2600);
         Assert.Equal("150px", Width(p, "a"));
     }
+
+    [Fact]
+    public void ALegendIsBlockifiedInItsStartingStyleToo()
+    {
+        InteractivePage p = Page("legend{transition:display 1s step-end allow-discrete} @starting-style{legend{display:inline}}", "<legend id=l></legend>");
+        p.Advance(0);
+        p.Advance(100);
+        Assert.Equal("block", p.GetResolvedValue(Ix.Id(p, "l"), "display"));
+    }
+
+    [Fact]
+    public void InheritsFromTheParentsAfterChangeStyle()
+    {
+        InteractivePage p = Page("#p,#c{transition:color 1s linear} #p{color:rgb(0,128,0)} @starting-style{#p{color:rgb(0,0,0)}} #c{color:rgb(0,255,0)} @starting-style{#c{color:inherit}}", "<div id=p><div id=c></div></div>");
+        p.Advance(0);
+        p.Advance(500);
+        Assert.Equal("rgb(0, 192, 0)", p.GetResolvedValue(Ix.Id(p, "c"), "color"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IsAnsweredByTheContainerSizesOfTheSameChange(bool styleChangesToo)
+    {
+        // The target's own style is the same under both widths of the container unless asked otherwise; only its starting style differs.
+        string css = "#c{container-type:inline-size;width:100px} #t{display:none;background-color:rgb(0,255,0);transition:background-color 1s linear}"
+            + " #h:hover + #c{width:400px} #h:hover + #c > #t{display:block}"
+            + " @container (width > 300px){@starting-style{#t{background-color:rgb(255,255,255)}}}"
+            + " @container (width < 200px){@starting-style{#t{background-color:rgb(255,0,0)}}}"
+            + (styleChangesToo ? " @container (width > 300px){#t{height:7px}}" : string.Empty);
+        InteractivePage p = Page(css, "<div id=h style='height:20px'></div><div id=c><div id=t></div></div>");
+        p.Advance(0);
+        p.HandlePointer(Ix.Move(10, 10, 100));
+        p.Advance(100);
+        p.Advance(600);
+        Assert.Equal("rgb(128, 255, 128)", p.GetResolvedValue(Ix.Id(p, "t"), "background-color"));
+    }
 }
