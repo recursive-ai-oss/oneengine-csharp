@@ -114,20 +114,11 @@ internal sealed partial class Fragmenter
         _masked.Clear();
         _consumedReach.Clear();
         _consumedFlex.Clear();
-        _floatReach.Clear();
     }
 
     // A trial layout gave up its fragments, and their indices are used again.
     private void DropConsumedFrom(int fragmentCount)
     {
-        foreach (int frag in _floatReach.Keys)
-        {
-            if (frag >= fragmentCount)
-            {
-                _floatReach.Remove(frag);
-            }
-        }
-
         if (_consumed.Count == 0 && _consumedAfter.Count == 0 && _consumedReach.Count == 0 && _masked.Count == 0 && _consumedFlex.Count == 0)
         {
             return;
