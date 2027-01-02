@@ -12,7 +12,7 @@ internal static class UserAgentSheets
     // HTML Rendering "Tables": this rule is for HTML documents only, so it is taken out of the shared sheet (XHTML shows such a form).
     private const string FormInTable = ":is(table, thead, tbody, tfoot, tr) > form { display: none !important; }";
     private static readonly Lazy<Stylesheet> HtmlDocumentSheet = new(() => Stylesheet.Parse("@namespace \"http://www.w3.org/1999/xhtml\";\n" + FormInTable, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
-    private static readonly Lazy<Stylesheet> MathSheet = new(() => Stylesheet.Parse(MathMlRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Stylesheet> MathSheet = new(() => Stylesheet.Parse(MathMlText(), "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<Stylesheet> QuirksSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Quirks, "about:user-agent-quirks", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // What Chrome's computed style of a form control shows beyond the HTML Standard's rendering section (black-box, Chrome for Testing 156 on Linux with light colours):
@@ -31,15 +31,14 @@ internal static class UserAgentSheets
         embed[align=absbottom i], iframe[align=absbottom i], img[align=absbottom i], input[type=image i][align=absbottom i], object[align=absbottom i] { vertical-align: bottom; }
         """;
 
-    // MathML Core appendix A. The rule for every element names each one, so that it costs an HTML element nothing. math-shift is not a
-    // property here: layout reads it from the structure.
+    // MathML Core appendix A. Every rule names the element it styles, so that none is tried on an HTML element or makes an edit among
+    // HTML siblings look further. math-shift is not a property here: layout reads it from the structure.
+    private static readonly string[] MathMlNames = ["math", "mrow", "mi", "mn", "mo", "mtext", "ms", "mspace", "mfrac", "msqrt", "mroot", "msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts", "mprescripts", "mtable", "mtr", "mtd", "mpadded", "mphantom", "menclose", "merror", "mstyle", "semantics", "annotation", "annotation-xml", "maction", "a", "none"];
+
     private const string MathMlRules = """
-        @namespace url(http://www.w3.org/1998/Math/MathML);
-        math, mrow, mi, mn, mo, mtext, ms, mspace, mfrac, msqrt, mroot, msub, msup, msubsup, munder, mover, munderover, mmultiscripts, mprescripts, mtable, mtr, mtd, mpadded, mphantom, menclose, merror, mstyle, semantics, annotation, annotation-xml, maction, a, none { font-size: math; display: block math; writing-mode: horizontal-tb !important; }
         math { direction: ltr; text-indent: 0; letter-spacing: normal; line-height: normal; word-spacing: normal; font-family: math; font-size: inherit; font-style: normal; font-weight: normal; display: inline math; math-style: compact; math-depth: 0; }
         math[display="block" i] { display: block math; math-style: normal; }
         math[display="inline" i] { display: inline math; math-style: compact; }
-        semantics > :not(:first-child), maction > :not(:first-child) { display: none; }
         merror { border: 1px solid red; background-color: lightYellow; }
         mphantom { visibility: hidden; }
         mi { text-transform: math-auto; }
@@ -47,11 +46,15 @@ internal static class UserAgentSheets
         mtr { display: table-row; }
         mtd { display: table-cell; text-align: center; padding: 0.5ex 0.4em; }
         mfrac { padding-inline: 1px; }
-        mfrac > * { math-depth: auto-add; math-style: compact; }
-        mroot > :not(:first-child) { math-depth: add(2); math-style: compact; }
-        msub > :not(:first-child), msup > :not(:first-child), msubsup > :not(:first-child), mmultiscripts > :not(:first-child), munder > :not(:first-child), mover > :not(:first-child), munderover > :not(:first-child) { math-depth: add(1); math-style: compact; }
-        munder[accentunder="true" i] > :nth-child(2), mover[accent="true" i] > :nth-child(2), munderover[accentunder="true" i] > :nth-child(2), munderover[accent="true" i] > :nth-child(3) { font-size: inherit; }
         """;
+
+    private static string MathMlText()
+    {
+        var text = new StringBuilder("@namespace url(http://www.w3.org/1998/Math/MathML);\n");
+        text.AppendJoin(", ", MathMlNames).Append(" { font-size: math; display: block math; writing-mode: horizontal-tb !important; }\n").Append(MathMlRules).Append('\n');
+
+        return text.ToString();
+    }
 
     // CSS View Transitions 1 section 5: the document element takes part in a view transition under the name "root".
     private const string ViewTransitionRules = """
@@ -233,10 +236,56 @@ internal static class UserAgentSheets
 /// </summary>
 internal static class PresentationalHints
 {
+    // MathML Core appendix A styles some children by their place. These are hints and not rules of the user-agent sheet, where a selector
+    // on a place would make an edit among any elements look at all their siblings.
+    private static void MathChildHints(Node element, ref StringBuilder? sb)
+    {
+        Node parent = element.Parent;
+        if (parent.IsNull || !parent.IsElement || parent.Namespace != ElementNamespace.MathMl)
+        {
+            return;
+        }
+
+        // 0, 1, or 2 for any later element child.
+        int place = 0;
+        for (Node s = parent.FirstChild; !s.IsNull && s.Index != element.Index && place < 2; s = s.NextSibling)
+        {
+            place += s.IsElement ? 1 : 0;
+        }
+
+        string name = parent.LocalName;
+        switch (name)
+        {
+            case "semantics" or "maction" when place > 0:
+                Append(ref sb, "display", "none");
+                break;
+            case "mfrac":
+                Append(ref sb, "math-depth", "auto-add");
+                Append(ref sb, "math-style", "compact");
+                break;
+            case "mroot" when place > 0:
+                Append(ref sb, "math-depth", "add(2)");
+                Append(ref sb, "math-style", "compact");
+                break;
+            case "msub" or "msup" or "msubsup" or "mmultiscripts" or "munder" or "mover" or "munderover" when place > 0:
+                Append(ref sb, "math-depth", "add(1)");
+                Append(ref sb, "math-style", "compact");
+                bool under = string.Equals(parent.GetAttribute("accentunder"), "true", StringComparison.OrdinalIgnoreCase);
+                bool over = string.Equals(parent.GetAttribute("accent"), "true", StringComparison.OrdinalIgnoreCase);
+                if (name == "munder" ? under : name == "mover" ? over : name == "munderover" && (place == 1 ? under : over))
+                {
+                    Append(ref sb, "font-size", "inherit");
+                }
+
+                break;
+        }
+    }
+
     // MathML Core section 2.1: dir, mathcolor, mathbackground, mathsize, displaystyle and scriptlevel.
     private static string? ForMath(Node element)
     {
         StringBuilder? sb = null;
+        MathChildHints(element, ref sb);
         if (element.GetAttribute("dir")?.ToLowerInvariant() is { } dir && dir is "ltr" or "rtl")
         {
             Append(ref sb, "direction", dir);
@@ -269,7 +318,7 @@ internal static class PresentationalHints
     {
         if (element.Namespace == ElementNamespace.MathMl)
         {
-            return element.HasAttributes ? ForMath(element) : null;
+            return ForMath(element);
         }
 
         if (element.Namespace != ElementNamespace.Html)
