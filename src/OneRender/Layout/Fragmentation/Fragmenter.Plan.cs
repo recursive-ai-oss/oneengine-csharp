@@ -807,6 +807,7 @@ internal sealed partial class Fragmenter
         _monoH = 0;
         _nestMode = false;
         cost = res.Overflow ? 4 : res.MaxLevel;
+        _firstColumnCost = res.Overflow ? 4 : res.FirstColumnLevel;
         // Content that does not fit a whole outer column, cut or not.
         _nestedDidNotFit |= res.Overflow || res.MaxExtent > rest + Eps;
     }
@@ -926,6 +927,9 @@ internal sealed partial class Fragmenter
         return top;
     }
 
+    // The worst rule broken by the cut that ends the first column of the nested container last sliced.
+    private int _firstColumnCost;
+
     private bool FirstRowEmpty(int cols)
     {
         int empty = 0;
@@ -1005,7 +1009,8 @@ internal sealed partial class Fragmenter
 
         double lead = 0;
         bool pushed = false;
-        if (first < rest - Eps && cost > 0)
+        // Only a rule broken where the first column ends is a reason to start further on: a later column is cut as best it can be.
+        if (first < rest - Eps && cost > 0 && _firstColumnCost > 0)
         {
             // Fragmentation 3 section 4.4: breaking before the container is a break between siblings, so when the first row cannot be cut
             // without breaking a rule (or at all) and the whole of the next outer column can, the container starts there instead.

@@ -63,4 +63,49 @@ public class FlexFragmentationTests
         Assert.Equal(50, l["d"].X, 2);
         Assert.Equal(30, l["d"].Y, 2);
     }
+
+    // Two columns of 100 by 100, the first half of the first one taken, with two columns of 25 inside: the inner columns are 50 tall in
+    // the first outer column and 100 in the second.
+    private static MulticolTests.Lay Nested(string container) => MulticolTests.Run(
+        "<div id=m>" + Box("lead", 50) + "<div style='columns:2;column-fill:auto;column-gap:0'>" + container + "</div></div>",
+        "#m{columns:2;column-gap:0;column-fill:auto;height:100px;width:100px}");
+
+    [Fact]
+    public void ARowKeptWithTheNextOneWaitsForATallerNestedColumn()
+    {
+        // Fragmentation 3 section 4.4: the second line asks for no break after it, and the later columns have room for it and the third.
+        MulticolTests.Lay l = Nested("<div style='display:flex;flex-wrap:wrap'>" + Box("a", 50, "width:100%")
+            + Box("b", 50, "width:100%;break-after:avoid") + Box("c", 150, "width:100%") + "</div>");
+        Assert.Equal(0, l["a"].X, 2);
+        Assert.Equal(50, l["a"].Y, 2);
+        Assert.Equal(50, l["b"].X, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+    }
+
+    [Fact]
+    public void AnUnbreakableItemLeavesAShortNestedColumnEmpty()
+    {
+        MulticolTests.Lay l = Nested("<div style='display:flex;flex-direction:column;flex-wrap:wrap;height:250px'>" + Box("a", 50, "width:100%;flex:none")
+            + Box("b", 200, "width:100%;flex:none;break-inside:avoid") + "</div>");
+        Assert.Equal(50, l["b"].X, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+    }
+
+    [Fact]
+    public void AnItemStretchedToAFixedRowDoesNotGrowWithWhatABreakPushedDown()
+    {
+        string lines = "<div id=i style='line-height:0'><div style='display:inline-block;width:100px;height:50px'></div>"
+            + "<div style='display:inline-block;width:100px;height:100px'></div><div style='display:inline-block;width:100px;height:100px'></div></div>";
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div id=g style='display:grid;grid-template-rows:200px'>" + lines + "</div></div>", Columns);
+        Assert.Equal(2, l.Pieces("i").Length);
+    }
+
+    [Fact]
+    public void TheMarginCutAfterAFieldsetsLastChildDoesNotCarryOn()
+    {
+        string body = "<div id=m><fieldset id=f style='margin:0;border:none;padding:0'>" + Box("a", 70, "margin-bottom:50px") + "</fieldset>"
+            + Box("b", 100, "break-before:column") + "</div>";
+        MulticolTests.Lay l = MulticolTests.Run(body, "#m{column-count:2;column-gap:0;column-fill:auto;height:100px;width:200px}");
+        Assert.Equal(100, l["b"].X, 2);
+    }
 }
