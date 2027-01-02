@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (content after a float moved to the next column)
 
 - An unbreakable float below the top padding of its block moves to the next column when it does not fit below the padding.
+- A float that reaches past its block is cut into the following columns also when nothing else reaches that far.
 - Lines and blocks below a float that moves to the next column start after it, not in the float's column past its end (CSS Fragmentation 3 section 4.1).
 
 ### Fixed (breaks below floats and before flex lines)

@@ -262,4 +262,14 @@ public class MulticolBreakEdgeTests
         Assert.Equal(100, l["f"].X, 2);
         Assert.Equal(0, l["f"].Y, 2);
     }
+
+    [Fact]
+    public void AFloatThatReachesPastAnEmptyHeightBlockIsCutIntoTheNextColumn()
+    {
+        // Break 3 section 5.1: the float overflows its block and fragments, whatever other columns the same document has.
+        string columns = "#m,#n{columns:2;column-gap:0;column-fill:auto;height:50px;width:150px}";
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div id=o><div id=f style='float:left;width:50px'><div style='height:50px;contain:size'></div><div style='height:50px;contain:size'></div></div></div></div>"
+            + "<div id=n><div style='height:100px'></div></div>", columns);
+        Assert.Equal(2, l.Pieces("f").Length);
+    }
 }

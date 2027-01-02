@@ -318,7 +318,6 @@ internal sealed partial class Fragmenter
         _cn = 0;
         _fn = 0;
         _flN = 0;
-        _floatReach.Clear();
         _overflowReach = 0;
         _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
@@ -372,8 +371,17 @@ internal sealed partial class Fragmenter
                     {
                         _floatReach[_walk[top].Frag] = reach;
                     }
+                    else
+                    {
+                        _floatReach.Remove(_walk[top].Frag);
+                    }
 
                     _walk[top - 1].FloatReach = Math.Max(_walk[top - 1].FloatReach, reach);
+                    if (_walk[top - 1].IsRoot)
+                    {
+                        // A float that reaches past everything else still asks for the columns it runs through.
+                        NoteRowChild(reach, reach);
+                    }
                 }
 
                 EndGap(top);
