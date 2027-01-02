@@ -79,6 +79,22 @@ public class SvgPresentationAttributeTests
         Assert.Equal(Css("x:100px;y:0.5px;width:10px"), Read("d"));
     }
 
+    // A value that the tokenizer splits elsewhere than where it was written must not give its neighbours, or another element with the
+    // same attribute, a declaration of its own.
+    [Theory]
+    [InlineData("\"&#13;;fill:red;\"")]
+    [InlineData("url(a\")\")")]
+    [InlineData("url(a')')")]
+    public void A_broken_value_leaves_other_elements_their_own(string broken)
+    {
+        string quoted = broken.Replace("\"", "&quot;", System.StringComparison.Ordinal);
+        DocumentStyles styles = Of($"<svg><rect id=a font-family=\"{quoted}\" stroke=blue stroke-linecap=round /><rect id=b font-family=serif stroke=blue stroke-linecap=round /></svg>");
+        var b = styles.GetStyle(styles.Document.GetElementById("b"));
+        Assert.Equal(Prop("<svg><rect id=x style='stroke:blue'/></svg>", "x", "stroke"), b.GetPropertyValue("stroke"));
+        Assert.Equal("round", b.GetPropertyValue("stroke-linecap"));
+        Assert.Equal(Default("rect", "fill"), b.GetPropertyValue("fill"));
+    }
+
     // Later versions of a document reuse the rule made for the same attributes; an element whose attributes differ never takes it.
     [Fact]
     public void Hints_follow_the_attributes_from_version_to_version()

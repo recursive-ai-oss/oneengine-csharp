@@ -1529,17 +1529,17 @@ internal sealed partial class StyleEngine
         }
 
         var made = new SvgDeclaration?[n];
-        StringBuilder? unread = null;
+        bool unread = false;
         for (int i = 0; i < n; i++)
         {
             (string property, string value) = declarations[i];
             if (!MayRepeat(property, value) || !_svgDeclarations.TryGet((property, value, i), out made[i]!))
             {
-                (unread ??= new StringBuilder()).Append(property).Append(": ").Append(value).Append("; ");
+                unread = true;
             }
         }
 
-        if (unread is not null && !ReadSvgDeclarations(unread.ToString(), declarations.AsSpan(0, n), made))
+        if (unread && !ReadSvgDeclarations(declarations.AsSpan(0, n), made))
         {
             return null;
         }
@@ -1575,59 +1575,96 @@ internal sealed partial class StyleEngine
     private static bool MayRepeat(string property, string value) =>
         value.Length <= MaxSvgDeclarationLength && property is not ("x" or "y" or "cx" or "cy" or "d" or "transform");
 
-    // Reads the declarations not found made, in one parse, and fills their places.
-    private bool ReadSvgDeclarations(string text, ReadOnlySpan<(string Property, string Value)> declarations, SvgDeclaration?[] made)
+    // Reads the declarations not found made and fills their places. They are parsed in one text while each comes out as the
+    // declaration written; a value that does not (a quote the tokenizer ends elsewhere) would shift the ones after it, so then each is
+    // parsed by itself and none is kept.
+    private bool ReadSvgDeclarations(ReadOnlySpan<(string Property, string Value)> declarations, SvgDeclaration?[] made)
     {
-        CssTree tree;
+        var text = new StringBuilder();
+        var expected = new List<(int Place, int Start, int End)>(made.Length);
+        for (int i = 0; i < made.Length; i++)
+        {
+            if (made[i] is null)
+            {
+                int start = text.Length;
+                text.Append(declarations[i].Property).Append(": ").Append(declarations[i].Value).Append(';');
+                expected.Add((i, start, text.Length));
+                text.Append(' ');
+            }
+        }
+
+        var nodes = new List<CssNode>(expected.Count);
+        bool together;
         try
         {
-            tree = CssTree.ParseDeclarationList(text, _parse);
+            foreach (CssNode node in CssTree.ParseDeclarationList(text.ToString(), _parse).Nodes)
+            {
+                nodes.Add(node);
+            }
+
+            together = nodes.Count == expected.Count;
+            for (int k = 0; together && k < nodes.Count; k++)
+            {
+                together = IsDeclarationAt(nodes[k], expected[k].Start, expected[k].End);
+            }
+
+            StyleRule shell = _svgDeclarationRule ??= NewHintRuleShell();
+            for (int k = 0; k < expected.Count; k++)
+            {
+                int i = expected[k].Place;
+                (string property, string value) = declarations[i];
+                CssNode node;
+                if (together)
+                {
+                    node = nodes[k];
+                }
+                else
+                {
+                    string alone = property + ": " + value + ";";
+                    CssNode? only = null;
+                    int count = 0;
+                    foreach (CssNode n in CssTree.ParseDeclarationList(alone, _parse).Nodes)
+                    {
+                        only = n;
+                        count++;
+                    }
+
+                    if (count != 1 || !IsDeclarationAt(only!.Value, 0, alone.Length))
+                    {
+                        continue;
+                    }
+
+                    node = only.Value;
+                }
+
+                SvgDeclaration d;
+                if (SvgPresentationAttributes.IsValidAsMade(property, value))
+                {
+                    d = new(node, true, ParsedDeclaration.CreateValid(node, shell, i, PropertyIds.Get(property)));
+                }
+                else
+                {
+                    // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
+                    d = DeclarationSupport.IsSupported(node.Name, node.Value) ? new(node, true, ParsedDeclaration.Create(node, shell, i)) : new(node, false, null);
+                }
+
+                made[i] = d;
+                if (together && MayRepeat(property, value))
+                {
+                    _svgDeclarations.Add((property, value, i), d);
+                }
+            }
         }
         catch (CssLimitExceededException)
         {
             return false;
         }
 
-        StyleRule shell = _svgDeclarationRule ??= NewHintRuleShell();
-        int i = 0;
-        foreach (CssNode node in tree.Nodes)
-        {
-            if (node.Kind != CssNodeKind.Declaration)
-            {
-                continue;
-            }
-
-            while (i < made.Length && made[i] is not null)
-            {
-                i++;
-            }
-
-            if (i == made.Length)
-            {
-                break;
-            }
-
-            (string property, string value) = declarations[i];
-            SvgDeclaration d;
-            if (SvgPresentationAttributes.IsValidAsMade(property, value))
-            {
-                d = new(node, true, ParsedDeclaration.CreateValid(node, shell, i, PropertyIds.Get(property)));
-            }
-            else
-            {
-                // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
-                d = DeclarationSupport.IsSupported(node.Name, node.Value) ? new(node, true, ParsedDeclaration.Create(node, shell, i)) : new(node, false, null);
-            }
-
-            made[i] = d;
-            if (MayRepeat(property, value))
-            {
-                _svgDeclarations.Add((property, value, i), d);
-            }
-        }
-
         return true;
     }
+
+    private static bool IsDeclarationAt(CssNode node, int start, int end) =>
+        node.Kind == CssNodeKind.Declaration && node.Range.Start == start && node.Range.End == end;
 
     // The same presentation attributes in the same order: the order of the declarations is theirs.
     private static bool SameHintSource(SvgHint known, Node el, string tag, int count)

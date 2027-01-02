@@ -221,7 +221,7 @@ internal static class SvgPresentationAttributes
                 {
                     quote = '\0';
                 }
-                else if (c is '\\' or '\n')
+                else if (c is '\\' or '\n' or '\r' or '\f')
                 {
                     return false;
                 }
