@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (logical properties in keyframes)
+
+- An animation whose keyframes use logical properties follows a later change of `writing-mode` or `direction`.
+
 ### Fixed (outline widths animated to zero)
 
 - The resolved `outline-width` of a styled outline is `0px` when an animation takes it there, not the declared width.
