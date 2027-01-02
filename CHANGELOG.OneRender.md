@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (flow-relative floats)
+
+- `float` and `clear` with `inline-start` or `inline-end` follow the direction of the containing block.
+
 ### Fixed (flex factors in math functions)
 
 - A negative math function as `flex-grow` or `flex-shrink` is clamped to zero instead of dropping the declaration.
