@@ -337,9 +337,10 @@ internal static partial class PropertyAnimator
         var r = new GridTrackSize[a.Length];
         for (int i = 0; i < a.Length; i++)
         {
-            r[i] = BreadthMatches(a[i].Min, b[i].Min) && BreadthMatches(a[i].Max, b[i].Max)
-                ? new GridTrackSize(LerpBreadth(a[i].Min, b[i].Min, t), LerpBreadth(a[i].Max, b[i].Max, t))
-                : t < 0.5 ? a[i] : b[i];
+            // The two arguments of minmax() interpolate each on its own: one that cannot changes halfway while the other moves.
+            GridBreadth min = BreadthMatches(a[i].Min, b[i].Min) ? LerpBreadth(a[i].Min, b[i].Min, t) : t < 0.5 ? a[i].Min : b[i].Min;
+            GridBreadth max = BreadthMatches(a[i].Max, b[i].Max) ? LerpBreadth(a[i].Max, b[i].Max, t) : t < 0.5 ? a[i].Max : b[i].Max;
+            r[i] = new GridTrackSize(min, max);
         }
 
         return r;

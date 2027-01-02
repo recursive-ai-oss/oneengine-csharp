@@ -1165,12 +1165,15 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         bool positioned = v.Position != PositionKind.Static;
+        // CSS2 §9.2.1.1 and §9.4.3: a block that splits a relatively positioned inline box moves with it, and paints where that box's
+        // content does: with its z-index, in its stacking context if it makes one.
+        Box holder = !positioned && box.Level == BoxLevel.Block && v.Floating == FloatKind.None ? PositionedSplitInline(boxIndex) : default;
         // Flexbox §4.3 and Grid 2 §9.1: flex and grid items paint like inline blocks, and z-index applies to them although they are not positioned.
         int parentBox = _tree.BoxOf(parent);
         bool item = parentBox >= 0 && v.Position != PositionKind.Absolute && v.Position != PositionKind.Fixed && v.Floating == FloatKind.None
             && _boxes.Make(parentBox).Context is FormattingContext.Flex or FormattingContext.Grid;
         bool zApplies = positioned || item;
-        bool stacking = (positioned && (v.Position is PositionKind.Fixed or PositionKind.Sticky || !v.ZIndexAuto)) || (item && !v.ZIndexAuto) || ((positioned || item) && v.WillChangeZIndex) || (box.IsTransformable ? v.CreatesEffectContext : v.CreatesEffectContextOnInline || v.HasHostScope || v.WillChangePosition)
+        bool stacking = (!holder.IsNull && !holder.Values.ZIndexAuto) || (positioned && (v.Position is PositionKind.Fixed or PositionKind.Sticky || !v.ZIndexAuto)) || (item && !v.ZIndexAuto) || ((positioned || item) && v.WillChangeZIndex) || (box.IsTransformable ? v.CreatesEffectContext : v.CreatesEffectContextOnInline || v.HasHostScope || v.WillChangePosition)
             || v.HasLayoutOrPaintContainment // Containment 2 §3.2, §3.3: layout and paint containment make a stacking context
             || v.TopLayerOrder > 0
             // CSS View Transitions 1 section 3.1: a captured element is a stacking context, so its picture holds its positioned descendants.
@@ -1189,7 +1192,7 @@ public sealed partial class Painter : IBoxMatrixSource
         if (stacking)
         {
             // Compositing 1 §3: opacity below 1 paints like a positioned element with z-index 0 in a stacking context of its own.
-            int z = zApplies && !v.ZIndexAuto ? v.ZIndex : 0;
+            int z = zApplies && !v.ZIndexAuto ? v.ZIndex : holder.IsNull || holder.Values.ZIndexAuto ? 0 : holder.Values.ZIndex;
             _has3D |= v.TransformStyle == TransformStyleKind.Preserve3D;
             bool backface = v.BackfaceHidden && ThreeDimensional.Participates(this, i);
             if ((box.IsTransformable && (v.HasTransform || v.WillChangeContainingBlock) || backface || (positioned && _has3D && ThreeDimensional.Unmoved(this, i))) && box.IsTransformable && v.TopLayerOrder == 0 && ThreeDimensional.Participates(this, i))
@@ -1209,7 +1212,7 @@ public sealed partial class Painter : IBoxMatrixSource
             return;
         }
 
-        if (positioned)
+        if (positioned || !holder.IsNull)
         {
             // CSS2 §E.2 step 8: z-index auto is painted as if it made a stacking context, but its positioned descendants
             // belong to the parent's; they are found by this same walk and linked to the enclosing context.
@@ -1275,6 +1278,26 @@ public sealed partial class Painter : IBoxMatrixSource
                 AddEntry(owner, PhaseInlines, content);
             }
         }
+    }
+
+    // The nearest relatively or sticky positioned inline box among those a block split, or the null box; the nearest 64 ancestors are asked.
+    private Box PositionedSplitInline(int box)
+    {
+        for (int i = _boxes.SplitOriginOf(box), n = 0; i >= 0 && n < 64; i = _boxes.ParentOf(i), n++)
+        {
+            Box inline = _boxes.Make(i);
+            if (inline.Kind != BoxKind.Inline)
+            {
+                break;
+            }
+
+            if (inline.Values.Position is PositionKind.Relative or PositionKind.Sticky)
+            {
+                return inline;
+            }
+        }
+
+        return default;
     }
 
     private int FirstEntry(int owner, int phase)

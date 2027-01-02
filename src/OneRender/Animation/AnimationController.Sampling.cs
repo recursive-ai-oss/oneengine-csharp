@@ -176,6 +176,12 @@ internal sealed partial class AnimationController
                 level = l;
             }
 
+            // The same for a finished transition, whose box layout last saw where it started (see SampleAnimation).
+            if (done && !e.Svg && (t.Override is { } replaced ? MovesOverflow(replaced) : t.CustomName is null && IsTransformProperty(t.Property)))
+            {
+                level = MotionLevel.Layout;
+            }
+
             if (done)
             {
                 e.Transitions.RemoveAt(i--);
@@ -212,6 +218,13 @@ internal sealed partial class AnimationController
                     level = MotionLevel.Paint;
                 }
             }
+        }
+
+        // CSS UI 4: only the author origin takes a widget's native look away, so a background or border that an animation or a transition
+        // brings leaves it as it was, drawn with its own colors.
+        if (row.Control != Forms.ControlKind.None && row.Appearance != AppearanceKind.None && !row.AppearanceDisabled)
+        {
+            row.NativeFrame = e.Base.NativeFrame || DrivesFrame(e.Touched);
         }
 
         SampleDeferredCustomTracks(e);
@@ -613,6 +626,9 @@ internal sealed partial class AnimationController
         MotionLevel level = MotionLevel.None;
         bool inEffect = s.InEffect;
         bool changed = !a.LastProgress.Equals(inEffect ? progress : double.NaN) || a.LastPhase != s.Phase;
+        // CSS Transforms 1: a transformed box extends the scrollable overflow of its containers, which layout records. The frames
+        // of a running effect only move what is painted, so the one that ends it lays the element out again.
+        bool ends = !e.Svg && (inEffect ? s.Phase == EffectPhase.After && a.LastPhase != EffectPhase.After : a.WasInEffect) && MovesOverflow(a);
         a.LastProgress = inEffect ? progress : double.NaN;
         a.LastPhase = s.Phase;
         if (!inEffect)
@@ -620,7 +636,7 @@ internal sealed partial class AnimationController
             // Leaving the effect (an animation without fill that ended or was cancelled) takes its values off the element.
             bool was = a.WasInEffect;
             a.WasInEffect = false;
-            return Retracked(a, was ? a.Level : MotionLevel.None);
+            return Retracked(a, ends ? MotionLevel.Layout : was ? a.Level : MotionLevel.None);
         }
 
         if (changed || !a.WasInEffect)
@@ -628,7 +644,7 @@ internal sealed partial class AnimationController
             level = a.Level;
         }
 
-        level = Retracked(a, level);
+        level = Retracked(a, ends ? MotionLevel.Layout : level);
 
         a.WasInEffect = true;
         var sample = new EffectSample(s.Phase, true, progress, s.Iteration, s.Reversed);
@@ -643,6 +659,35 @@ internal sealed partial class AnimationController
         }
 
         return level;
+    }
+
+    private static bool DrivesFrame(PropertyId[] touched)
+    {
+        foreach (PropertyId id in touched)
+        {
+            if (id is PropertyId.BackgroundColor or PropertyId.BackgroundImage or PropertyId.BorderTopColor or PropertyId.BorderRightColor
+                or PropertyId.BorderBottomColor or PropertyId.BorderLeftColor or PropertyId.BorderTopWidth or PropertyId.BorderRightWidth
+                or PropertyId.BorderBottomWidth or PropertyId.BorderLeftWidth or PropertyId.BorderTopStyle or PropertyId.BorderRightStyle
+                or PropertyId.BorderBottomStyle or PropertyId.BorderLeftStyle)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MovesOverflow(AnimationInstance a)
+    {
+        for (int i = 0; i < a.Tracks.Length; i++)
+        {
+            if (IsTransformProperty(a.Tracks[i].Property))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A property whose track went away is back at the element's own value, which the level of the remaining tracks would not say.
