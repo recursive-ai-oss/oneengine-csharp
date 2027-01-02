@@ -1073,6 +1073,12 @@ public sealed partial class HtmlFrontEnd
             {
                 _tree.SetNatural(idx, 0, 0);
             }
+            else if (contentImage.Kind == ImageSourceKind.Url && _tree.Lookups is not null && !_tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _))
+            {
+                // The image an element's content names has no size until the host has it (observed in Chrome): zero both ways, stated,
+                // so that it does not take the default size of replaced content.
+                _tree.SetNatural(idx, 0, 0, statedZero: 3);
+            }
 
             UseStoredOrientationSize(idx, replaced, src);
             // CSS Images 4 section 2.4: an image-set() candidate's resolution divides the natural size.

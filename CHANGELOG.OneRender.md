@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (content images not there yet)
+
+- An element replaced by a `content` image the host does not have has no size, not the 300 by 150 default.
+
 ### Fixed (`white-space` on `::placeholder`)
 
 - `white-space` and its longhands declared for `::placeholder` apply to the placeholder, so a `nowrap` one scrolls its text area.

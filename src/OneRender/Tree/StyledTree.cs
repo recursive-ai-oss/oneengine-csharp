@@ -1420,12 +1420,12 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalH[idx] /= by;
     }
 
-    internal void SetNatural(int idx, double w, double h)
+    internal void SetNatural(int idx, double w, double h, byte statedZero = 0)
     {
         _naturalW[idx] = w;
         _naturalH[idx] = h;
         _naturalDefault[idx] = false;
-        _naturalZero[idx] = 0;
+        _naturalZero[idx] = statedZero;
     }
 
     /// <summary>Gives replaced content its natural size: the host's answer, else the HTML defaults.</summary>
