@@ -36,6 +36,7 @@ public sealed partial class MutableDocument
 
     private MutableNode _hover;
     private MutableNode _active;
+    private bool _activeAlone;
     private MutableNode _target;
     private MutableNode _targetCurrent;
     private List<MutableNode>? _targetCurrentSet;
@@ -72,8 +73,23 @@ public sealed partial class MutableDocument
         set
         {
             _active = CheckOwn(value);
+            _activeAlone = false;
             ForwardChain(ref _activeChain, _active, OneEngine.ElementState.Active);
         }
+    }
+
+    /// <summary>
+    /// Sets <see cref="ActiveElement"/> for an element held active by a key, such as a button while Space is down: as in browsers, it matches
+    /// <c>:active</c> and its ancestors do not. This holds for queries on the live tree until <see cref="ActiveElement"/> is set again;
+    /// the styles a cascade computes still take the ancestors for active.
+    /// </summary>
+    /// <param name="element">The element, or the null node for none.</param>
+    /// <exception cref="DomException">The node belongs to another document.</exception>
+    public void SetKeyActiveElement(MutableNode element)
+    {
+        _active = CheckOwn(element);
+        _activeAlone = true;
+        ForwardChain(ref _activeChain, _active, OneEngine.ElementState.Active, alone: true);
     }
 
     /// <summary>The element the URL fragment names; it matches <c>:target</c> and its ancestors <c>:target-within</c>. Default the null node. Set by the host.</summary>
@@ -526,6 +542,7 @@ public sealed partial class MutableDocument
         }
 
         _liveState.SetForm(form);
+        _liveState.ActiveAlone = _activeAlone;
         SelectorMatchOptions o = _liveOptions ??= new SelectorMatchOptions { State = _liveState };
         o.ScopeOverride = scope;
         o.Custom = _probe ??= new DocumentProbe(this);

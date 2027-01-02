@@ -40,7 +40,7 @@ public sealed partial class MutableDocument
         }
     }
 
-    private void ForwardChain(ref List<OneEngine.NodeId>? had, MutableNode now, OneEngine.ElementState bit)
+    private void ForwardChain(ref List<OneEngine.NodeId>? had, MutableNode now, OneEngine.ElementState bit, bool alone = false)
     {
         if (had is null && now.IsNull)
         {
@@ -48,7 +48,7 @@ public sealed partial class MutableDocument
         }
 
         var chain = new List<OneEngine.NodeId>();
-        for (int s = now.IsNull || now.IsStale ? -1 : now.RawSlot; s >= 0; s = _store.FlatParent(s))
+        for (int s = now.IsNull || now.IsStale ? -1 : now.RawSlot; s >= 0; s = alone ? -1 : _store.FlatParent(s))
         {
             if (_store.IsElement(s))
             {

@@ -285,6 +285,9 @@ public sealed class SelectorLimitExceededException : SelectorSyntaxException
 /// </summary>
 public sealed class InteractionState
 {
+    // The active element is held by a key: its ancestors are not active.
+    internal bool ActiveAlone { get; set; }
+
     private Node _focus;
     private bool _focusVisible;
     private Node _hover;

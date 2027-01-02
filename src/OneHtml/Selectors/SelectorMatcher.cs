@@ -2209,6 +2209,11 @@ internal static class SelectorMatcher
                 }
 
                 InteractionState? st = c.State;
+                if (st is { ActiveAlone: true })
+                {
+                    return !st.Active.IsNull && st.Active.Index == el;
+                }
+
                 return st is not null && (InChain(ref c, st.Active, el, false, true) || InChain(ref c, st.ActiveControl, el, false, true));
             }
 
