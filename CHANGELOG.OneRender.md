@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (baseline of an empty unstyled drop-down)
+
+- A drop-down with `appearance: none`, a `line-height` and no option lines up with one that has a label.
+
 ### Fixed (minimum length of vertical boxes in horizontal flow)
 
 - `min-height: min-content` or `max-content` on a vertical box among horizontal ones is the length of its lines, so a vertical fieldset holds its content.
