@@ -869,6 +869,14 @@ internal sealed partial class StyleComputer
             _r.Floating = FloatKind.None;
         }
 
+        // MathML Core (CSS styling): math layout places its children itself, so float and clear have no effect on them. The parent's
+        // display decides: in a MathML element with display: block they work.
+        if ((_r.Floating != FloatKind.None || _r.Clear != ClearKind.None) && _hasParent && _parent.Display.IsMath)
+        {
+            _r.Floating = FloatKind.None;
+            _r.Clear = ClearKind.None;
+        }
+
         // A detached style (a keyframe or a position option) has no position of its own to go by.
         if (!KeepWidthsUnresolved && _r.AnchorData?.Exprs is not null && _r.Position is not (PositionKind.Absolute or PositionKind.Fixed))
         {

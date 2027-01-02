@@ -105,6 +105,7 @@ public sealed partial class Painter
         ImageHandle? frame = m?.FrameHandle;
         int fw = m?.VideoWidth ?? 0, fh = m?.VideoHeight ?? 0;
         PaintReplacedCore(f, box, in v, in g, frame, fw, fh);
+        PaintVideoOverlay(f, box, in g);
         if (controls && !cr.IsEmpty)
         {
             PaintMediaControls(f, in v, cr, false, m, n.Tree?.MediaFlagsOf(n.Index) ?? 0);

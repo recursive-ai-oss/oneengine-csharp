@@ -1922,7 +1922,8 @@ public sealed partial class MutableDocument
                 // HTML 4.10.18.3: the first element with the id decides, and it owns the control only when it is a form.
                 if (n != root && AttrValueOf(n, "id") == fa && CeTreeRoot(n) == root)
                 {
-                    return CeIsHtml(n, "form") ? n : -1;
+                    MutableNode named = RecursiveAI.OneHtml.Events.BuiltInActivation.FollowReferenceTargets(Make(n));
+                    return !named.IsNull && CeIsHtml(named.Slot, "form") ? named.Slot : -1;
                 }
             }
 

@@ -142,6 +142,16 @@ public readonly partial struct MutableNode : IEquatable<MutableNode>
     public SourcePosition? ScriptTextPosition => D.ScriptTextPositionOf(S);
 
     /// <summary>
+    /// For a <c>script</c> element (HTML or SVG) that an <see cref="Parsing.IncrementalParser"/> built: the text the parser inserted into it,
+    /// when at the end tag the element's child text was not that text, because something else changed it meanwhile.
+    /// </summary>
+    /// <value>
+    /// <see langword="null"/> when the child text at the end tag was the parser's own, and for every other node. A host that enforces
+    /// Trusted Types takes this, where it is not null, as the element's "script text", and the child text otherwise.
+    /// </value>
+    public string? ParserScriptText => D.ParserScriptTextOf(S);
+
+    /// <summary>
     /// The node's custom element registry (<c>Element.customElementRegistry</c>, <c>ShadowRoot.customElementRegistry</c>, <c>Document.customElementRegistry</c>):
     /// the document's global registry unless one was given or the registry is null. Null for a node that has none (text, comments, fragments).
     /// </summary>

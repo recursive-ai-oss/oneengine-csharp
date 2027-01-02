@@ -114,6 +114,7 @@ public sealed partial class MutableDocument
         var document = new Document(a, NamesForSnapshot(), s_emptySource, _mode, isFragment, documentElement, doctype, publicId, systemId, [])
         {
             ScriptingEnabled = _scripting,
+            ContentLanguage = _contentLanguage,
             SlotOrdered = true,
             Recycled = true,
             ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null,
