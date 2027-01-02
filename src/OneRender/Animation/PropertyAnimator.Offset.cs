@@ -169,6 +169,24 @@ internal static partial class PropertyAnimator
         {
             b = AsShape(b);
         }
+        else if (a.Kind != b.Kind && IsRectangle(a.Kind) && IsRectangle(b.Kind))
+        {
+            // CSS Shapes 1 section 4: rect() and xywh() interpolate as the inset() they are equivalent to.
+            (a, b) = (AsInsetPath(a), AsInsetPath(b));
+        }
+    }
+
+    private static bool IsRectangle(OffsetPathKind kind) => kind is OffsetPathKind.Inset or OffsetPathKind.Rect or OffsetPathKind.Xywh;
+
+    private static OffsetPathSpec AsInsetPath(OffsetPathSpec path)
+    {
+        if (path.Kind == OffsetPathKind.Inset)
+        {
+            return path;
+        }
+
+        var clip = new ClipPathSpec(ClipPathKind.Shape, path.Text) { Shape = path.Kind == OffsetPathKind.Rect ? ShapeKind.Rect : ShapeKind.Xywh, Lengths = path.Lengths, Radii = path.Radii };
+        return new OffsetPathSpec(OffsetPathKind.Inset, path.Text) { Box = path.Box, Clip = clip };
     }
 
     private static OffsetPathSpec AsShape(OffsetPathSpec path)

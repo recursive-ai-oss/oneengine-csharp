@@ -253,6 +253,14 @@ internal static partial class PropertyAnimator
         return Math.Abs((a.A / la) - (b.A / lb)) < 1e-9 && Math.Abs((a.B / la) - (b.B / lb)) < 1e-9 && Math.Abs((a.C / la) - (b.C / lb)) < 1e-9;
     }
 
+    // One offset of a translation. In a function of transform, a zero percentage met by a zero length is no offset and reads 0px, as a
+    // function that leaves the offset out does. The translate property (whose function has no name) keeps the percentage.
+    private static Length Offset(Length a, Length b, double t, bool inList)
+    {
+        Length r = LerpLength(a, b, t, false);
+        return inList && a.Kind != b.Kind && r is { Kind: LengthKind.Percent, Value: 0 } ? Length.Zero : r;
+    }
+
     private static void LerpFunction(TransformFunction r, TransformFunction? a, TransformFunction? b, double t, in InterpolationContext ctx)
     {
         switch (r.Kind)
@@ -260,8 +268,9 @@ internal static partial class PropertyAnimator
             case TransformKind.Translate:
             {
                 Length ax = a?.X ?? Length.Zero, ay = a?.Y ?? Length.Zero, bx = b?.X ?? Length.Zero, by = b?.Y ?? Length.Zero;
-                r.X = LerpLength(ax, bx, t, false);
-                r.Y = LerpLength(ay, by, t, false);
+                bool inList = (a ?? b)!.Name != TransformName.Unnamed;
+                r.X = Offset(ax, bx, t, inList);
+                r.Y = Offset(ay, by, t, inList);
                 r.Z = Lerp(a?.Z ?? 0, b?.Z ?? 0, t);
                 break;
             }
@@ -841,10 +850,13 @@ internal static partial class PropertyAnimator
                 Ends = x.Ends,
                 C1From = x.C1From,
                 C2From = x.C2From,
-                RadiusPair = x.RadiusPair || y.RadiusPair,
+                // Two radii that came to the same length are written as one; percentages are taken of different sides and stay two.
+                RadiusPair = (x.RadiusPair || y.RadiusPair) && !SameLengths(LerpLength(x.RadiusX, y.RadiusX, t, true), LerpLength(x.RadiusY, y.RadiusY, t, true)),
             };
         }
 
         return r;
     }
+
+    private static bool SameLengths(Length a, Length b) => a.Kind == LengthKind.Px && b.Kind == LengthKind.Px && a.Value.Equals(b.Value);
 }

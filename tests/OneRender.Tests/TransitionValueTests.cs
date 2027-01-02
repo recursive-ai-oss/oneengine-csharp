@@ -46,4 +46,15 @@ public class TransitionValueTests
     [Fact]
     public void MatricesOfThePlaneMixToAMatrixOfThePlane() =>
         Assert.StartsWith("matrix(", AtHalf("transform", "transform", "skewX(45deg) skewY(45deg)", "skewY(45deg) skewX(45deg)"), StringComparison.Ordinal);
+
+    [Fact]
+    public void AnXywhMixesWithAnInsetAsAnOffsetPath() =>
+        Assert.Equal("inset(30px calc(50% - 80px) calc(50% - 30px) 30px)", AtHalf("offset-path", "offset-path", "xywh(10px 10px 200px 100px)", "inset(50px)"));
+
+    [Fact]
+    public void ATranslateKeepsAZeroPercentage() => Assert.Equal("4px 0%", AtHalf("translate", "translate", "0px 0%", "8px"));
+
+    [Fact]
+    public void RotateTakesCalculationsInEveryPart() =>
+        Assert.Equal("0.57735 0.57735 0.57735 3deg", AtHalf("rotate", "rotate", "calc(sign(1em - 1px) * 2) calc(sign(1em - 1px) * 2) calc(sign(1em - 1px) * 2) calc(sign(1em - 1px) * 2deg)", "2 2 2 4deg"));
 }
