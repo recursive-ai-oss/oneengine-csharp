@@ -551,15 +551,16 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in a, id), lb = GetLength(in b, id);
-                if (IsSizingProperty(id) && (SideOf(la) != SizeSide.Length || SideOf(lb) != SizeSide.Length))
-                {
-                    return CalcSizePair(la, lb, allowKeywords);
-                }
-
+                // A size written with anchor-size() computes to auto until layout, so the anchor functions are asked about first.
                 AnchorExpr? ea = AnchorExprOf(in a, id), eb = AnchorExprOf(in b, id);
                 if (ea is not null || eb is not null)
                 {
                     return AnchorSideInterpolable(ea, la) && AnchorSideInterpolable(eb, lb);
+                }
+
+                if (IsSizingProperty(id) && (SideOf(la) != SizeSide.Length || SideOf(lb) != SizeSide.Length))
+                {
+                    return CalcSizePair(la, lb, allowKeywords);
                 }
 
                 if (id == PropertyId.TabSize)

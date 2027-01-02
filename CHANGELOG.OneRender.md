@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (animating anchor sizes)
+
+- Animations and transitions of a width or height written with `anchor-size()` interpolate instead of switching.
+
 ### Fixed (anchors in vertical scroll containers)
 
 - In `vertical-rl` and `sideways-lr`, a box positioned outside a scroll container measures an anchor inside it beside the scrollbar, where it shows.
