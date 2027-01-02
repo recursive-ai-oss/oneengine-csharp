@@ -937,6 +937,31 @@ internal sealed partial class AnimationController : IStyleHolder
         RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, false, in NoStartingStyle, now);
     }
 
+    // CSS Backgrounds 3 section 3.3: the computed width of a border does not depend on its style, although a border of style none or hidden
+    // takes no room. A transition of the width starts from the computed one when the change makes the border show.
+    private static void ComputeHiddenBorderWidths(ref ComputedValues before, in ComputedValues after)
+    {
+        if (!StyleComputer.VisibleBorder(before.BorderTopStyle) && StyleComputer.VisibleBorder(after.BorderTopStyle))
+        {
+            before.BorderTopWidth = before.SpecifiedBorderTopWidth;
+        }
+
+        if (!StyleComputer.VisibleBorder(before.BorderRightStyle) && StyleComputer.VisibleBorder(after.BorderRightStyle))
+        {
+            before.BorderRightWidth = before.SpecifiedBorderRightWidth;
+        }
+
+        if (!StyleComputer.VisibleBorder(before.BorderBottomStyle) && StyleComputer.VisibleBorder(after.BorderBottomStyle))
+        {
+            before.BorderBottomWidth = before.SpecifiedBorderBottomWidth;
+        }
+
+        if (!StyleComputer.VisibleBorder(before.BorderLeftStyle) && StyleComputer.VisibleBorder(after.BorderLeftStyle))
+        {
+            before.BorderLeftWidth = before.SpecifiedBorderLeftWidth;
+        }
+    }
+
     // Passed where there is no starting style; never read then.
     private static readonly ComputedValues NoStartingStyle;
 
@@ -1015,6 +1040,11 @@ internal sealed partial class AnimationController : IStyleHolder
             before = starting;
             beforeCustom = tree.CustomOf(i);
             hasBefore = true;
+        }
+
+        if (hasBefore && wantsTransitions)
+        {
+            ComputeHiddenBorderWidths(ref before, in after);
         }
 
         InheritAnimated(tree, i, ref baseValues, ref before, hasBefore);
