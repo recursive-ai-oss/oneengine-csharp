@@ -149,12 +149,33 @@ internal static partial class PropertyAnimator
                     : SameStructure(a.PathGeometry, b.PathGeometry);
             case OffsetPathKind.Rect:
             case OffsetPathKind.Xywh:
-                return a.Radii.Length == b.Radii.Length && AllLengthsNoAuto(a.Lengths) && AllLengthsNoAuto(b.Lengths) && AllLengths(a.Radii) && AllLengths(b.Radii);
+                return a.Radii.Length == b.Radii.Length && AllLengthsNoAuto(EdgeLengths(a)) && AllLengthsNoAuto(EdgeLengths(b)) && AllLengths(a.Radii) && AllLengths(b.Radii);
             case OffsetPathKind.Shape:
                 return ShapesInterpolable(a, b);
             default:
                 return false;
         }
+    }
+
+    // CSS Shapes 1 section 3.1: an auto edge of rect() is that edge of the reference box (top and left 0%, right and bottom 100%).
+    private static Length[] EdgeLengths(OffsetPathSpec spec)
+    {
+        Length[] items = spec.Lengths;
+        if (spec.Kind != OffsetPathKind.Rect || items.Length != 4 || !(items[0].IsAuto || items[1].IsAuto || items[2].IsAuto || items[3].IsAuto))
+        {
+            return items;
+        }
+
+        var edges = (Length[])items.Clone();
+        for (int i = 0; i < 4; i++)
+        {
+            if (edges[i].IsAuto)
+            {
+                edges[i] = Length.FromPercent(i is 1 or 2 ? 100 : 0);
+            }
+        }
+
+        return edges;
     }
 
     private static bool AllLengthsNoAuto(Length[] items)
@@ -304,7 +325,7 @@ internal static partial class PropertyAnimator
             case OffsetPathKind.Rect:
             case OffsetPathKind.Xywh:
                 {
-                    Length[] l = LerpAll(a.Lengths, b.Lengths, t, false);
+                    Length[] l = LerpAll(EdgeLengths(a), EdgeLengths(b), t, false);
                     Length[] r = LerpAll(a.Radii, b.Radii, t, true);
                     var sb = new StringBuilder(a.Kind == OffsetPathKind.Rect ? "rect(" : "xywh(");
                     for (int i = 0; i < 4; i++)
