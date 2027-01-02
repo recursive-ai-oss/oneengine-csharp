@@ -895,6 +895,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         store.Owners[s] = -1;
         _idIndexes?.Remove(s);
         _scriptPositions?.Remove(s);
+        _parserScriptTexts?.Remove(s);
         _liveEpoch++;
         _structVersion++;
     }

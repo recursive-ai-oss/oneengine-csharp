@@ -1940,6 +1940,8 @@ public sealed partial class MutableDocument
             _scriptPositions.Remove(s);
         }
 
+        _parserScriptTexts?.Remove(s);
+
         if (_kind[s] == (byte)NodeKind.DocumentType)
         {
             _doctypeIds?.Remove(s);
