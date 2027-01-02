@@ -116,4 +116,51 @@ public class MathMlLayoutTests
 
         Assert.Equal(0, Box(p, "a").Width);
     }
+
+    [Fact]
+    public void AMathTableOfAnyBytesIsReadWithoutAFault()
+    {
+        var random = new System.Random(1);
+        for (int round = 0; round < 3000; round++)
+        {
+            byte[] table = new byte[random.Next(0, 400)];
+            random.NextBytes(table);
+
+            // Small numbers, so that offsets and counts often point inside the table.
+            for (int i = 0; round % 3 != 0 && i < table.Length; i += 2)
+            {
+                table[i] = 0;
+            }
+
+            if (table.Length > 1 && round % 2 == 0)
+            {
+                (table[0], table[1]) = (0, 1);
+            }
+
+            MathFont font = MathFont.Read(table);
+            foreach (MathConstant constant in System.Enum.GetValues<MathConstant>())
+            {
+                font.TryGet(constant, out _);
+            }
+
+            for (int glyph = 0; glyph < 64; glyph++)
+            {
+                font.TryGetItalicsCorrection(glyph, out _);
+                font.TryGetTopAccent(glyph, out _);
+                font.Construction(glyph, vertical: true);
+                font.Construction(glyph, vertical: false);
+            }
+
+            _ = font.MinConnectorOverlap;
+        }
+    }
+
+    [Fact]
+    public void AVariableShowsWhenNoFontHasItsItalicLetter()
+    {
+        InteractivePage p = Math("<mi id=a>x</mi>");
+
+        Assert.True(Box(p, "a").Height > 20);
+        Assert.True(Box(p, "a").Width > 20);
+    }
 }
