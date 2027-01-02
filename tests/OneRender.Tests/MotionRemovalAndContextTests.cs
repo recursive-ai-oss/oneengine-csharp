@@ -22,6 +22,28 @@ public class MotionRemovalAndContextTests
         return p;
     }
 
+    [Fact]
+    public void AMovedElementWithAPausedAnimationHearsTheCancelBeforeTheStart()
+    {
+        InteractivePage p = InteractivePage.Create(
+            MutableDocument.Parse("<!DOCTYPE html><style>@keyframes s{from{left:0}}#a{animation:s 100s paused}</style><div id=c></div><div id=a></div>"),
+            new HtmlPageOptions(FontProviders.CreateDefault()));
+        MutableDocument doc = p.MutableDocument!;
+        var log = new List<string>();
+        foreach (string type in (string[])["animationstart", "animationcancel"])
+        {
+            p.Events.AddEventListener(EventTarget.Of(p.Page.Document.GetElementById("a")), type, e => log.Add(e.Type));
+        }
+
+        p.Advance(100);
+        MutableNode a = doc.GetElementById("a");
+        doc.GetElementById("c").AppendChild(a);
+        p.GetResolvedValue(a, "left");
+        p.Advance(200);
+        p.Advance(300);
+        Assert.Equal(["animationstart", "animationcancel", "animationstart"], log);
+    }
+
     [Theory]
     [InlineData("go", "transitionrun,transitionstart", "transitioncancel")]
     [InlineData("n", "animationstart", "animationcancel")]
