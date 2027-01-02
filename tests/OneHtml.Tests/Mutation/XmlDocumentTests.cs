@@ -36,6 +36,31 @@ public class XmlDocumentTests
     }
 
     [Fact]
+    public void TheStepParserCreatesCustomElementsForTheirTokens()
+    {
+        var parser = new XmlDocumentParser(
+            "<h:html xmlns:h='http://www.w3.org/1999/xhtml' xmlns='http://www.w3.org/1999/xhtml'><div is='x-early' id='e'/><script/><div is='x-div' id='d'/><x-own id='o' a='1'/><h:x-own id='p'/></h:html>",
+            "application/xhtml+xml");
+        MutableDocument d = parser.Document;
+        _ = d.CustomElements;
+        Assert.True(parser.ParseToNextScript(out _));
+        var early = new Mutation.CustomElementTests.Def("x-early", "div");
+        var div = new Mutation.CustomElementTests.Def("x-div", "div");
+        var own = new Mutation.CustomElementTests.Def("x-own", observed: ["a"]);
+        d.CustomElements.Define(early);
+        d.CustomElements.Define(div);
+        d.CustomElements.Define(own);
+        Assert.False(parser.ParseToNextScript(out _));
+        Assert.Null(parser.Error);
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("e")));
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("d")));
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("o")));
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("p")));
+        Assert.Equal("h", d.GetElementById("p").Prefix);
+        Assert.Equal("1", d.GetElementById("o").GetAttribute("a"));
+    }
+
+    [Fact]
     public void TheStepParserReportsWhereItStopped()
     {
         var parser = new XmlDocumentParser("<a><script/></b>");

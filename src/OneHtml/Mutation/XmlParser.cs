@@ -85,6 +85,7 @@ internal sealed class XmlParser
     private readonly StringBuilder _scratch = new();
     private readonly List<(string Name, string Value)> _attrs = [];
     private readonly HashSet<string> _attrNames = new(StringComparer.Ordinal);
+    private readonly List<(string? Uri, string Name, string Value)> _resolved = [];
 
     private Dictionary<string, string?>? _entities;
     private int _dtd; // 0 none or internal subset only, 1 an XHTML public identifier, 2 another external subset
@@ -1182,20 +1183,23 @@ internal sealed class XmlParser
             throw Fail("Namespace prefix " + prefix + " on " + local + " is not defined");
         }
 
-        MutableNode el = _d.XmlNewElement(uri, prefix, local);
+        // Every name is resolved before the element is made: a custom element constructor must not run for a tag that is refused.
+        _resolved.Clear();
         _attrNames.Clear();
+        string? isValue = null;
         foreach ((string name, string value) in _attrs)
         {
             if (name == "xmlns" || name.StartsWith("xmlns:", StringComparison.Ordinal))
             {
-                el.SetAttributeNS(XmlNames.Xmlns, name, value);
+                _resolved.Add((XmlNames.Xmlns, name, value));
                 continue;
             }
 
             SplitQName(name, out string? ap, out string alocal);
             if (ap is null)
             {
-                el.SetAttributeNS(null, name, value);
+                isValue = name == "is" ? value : isValue;
+                _resolved.Add((null, name, value));
                 continue;
             }
 
@@ -1210,12 +1214,25 @@ internal sealed class XmlParser
                 throw Fail("Namespaced Attribute " + alocal + " in '" + auri + "' redefined");
             }
 
-            el.SetAttributeNS(auri, name, value);
+            _resolved.Add((auri, name, value));
         }
 
+        _attrNames.Clear();
         FlushText();
-        _d.CeXmlElementCreated(el, Parent);
-        Parent.AppendChild(el);
+        MutableDocument document = _d;
+        MutableNode el;
+        if (!_fragment && uri == XmlNames.Html && document.ParserHasRegistry && (isValue is not null || MutableDocument.IsValidCustomName(local)))
+        {
+            el = document.CeCreateForXmlToken(local, prefix, isValue, Parent, SetResolved);
+        }
+        else
+        {
+            el = document.XmlNewElement(uri, prefix, local);
+            SetResolved(el);
+            document.CeXmlElementCreated(el, Parent);
+        }
+
+        el = Parent.AppendChild(el);
         if (empty)
         {
             Unbind(mark);
@@ -1225,6 +1242,14 @@ internal sealed class XmlParser
 
         MutableNode target = uri == XmlNames.Html && local == "template" ? el.TemplateContent : el;
         _open.Add(new Open { Node = el, Target = target.IsNull ? el : target, QName = qname, BindMark = mark });
+    }
+
+    private void SetResolved(MutableNode element)
+    {
+        foreach ((string? uri, string name, string value) in _resolved)
+        {
+            element.SetAttributeNS(uri, name, value);
+        }
     }
 
     // Namespaces in XML 6.1/6.2: what a declaration may bind.
