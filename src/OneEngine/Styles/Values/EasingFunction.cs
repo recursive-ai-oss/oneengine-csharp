@@ -46,7 +46,7 @@ internal sealed class EasingFunction : IEquatable<EasingFunction>
     /// <summary>Most steps <c>steps()</c> accepts; larger counts are invalid (the output would be a staircase finer than a double can show).</summary>
     public const int MaxSteps = 1 << 20;
 
-    private const double Epsilon = 1e-7;
+    private const double Epsilon = 1e-12;
 
     private readonly double _x1;
     private readonly double _y1;
