@@ -112,6 +112,14 @@ public class ReferenceTargetTests
     }
 
     [Fact]
+    public void The_attribute_is_serialized_before_the_registry_attribute()
+    {
+        MutableDocument m = MutableDocument.Parse("<body><div id=h></div></body>");
+        m.Root.GetElementById("h").AttachShadow(new ShadowRootInit(ShadowRootMode.Open) { Serializable = true, ReferenceTarget = "t", CustomElementRegistry = m.CreateScopedCustomElementRegistry(), CustomElementRegistryIsSet = true });
+        Assert.Equal("<template shadowrootmode=\"open\" shadowrootserializable=\"\" shadowrootreferencetarget=\"t\" shadowrootcustomelementregistry=\"\"></template>", m.Root.GetElementById("h").GetHtml(serializableShadowRoots: true));
+    }
+
+    [Fact]
     public void Activation_follows_the_target_for_form_owners_and_labels()
     {
         MutableDocument m = MutableDocument.Parse("<body><button id=reset type=reset form=ff></button><x-form id=ff><template shadowrootmode=open shadowrootreferencetarget=f><form id=f><input id=in value=a></form></template></x-form>"
