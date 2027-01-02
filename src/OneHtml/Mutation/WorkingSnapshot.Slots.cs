@@ -249,7 +249,8 @@ public sealed partial class MutableDocument
             }
             else
             {
-                BlankAbove(a, 0, n);
+                // Arrays made just now hold zeros: only what a free slot reads as otherwise is written.
+                BlankAbove(a, 0, n, zeroed: c.Fresh);
                 c.IndexOfSlot.AsSpan().Fill(-1);
                 c.Keys.AsSpan().Clear();
                 blankFrom = n;
@@ -457,10 +458,21 @@ public sealed partial class MutableDocument
     }
 
     // The places above the last slot read as free slots do.
-    private static void BlankAbove(Arena a, int slots, int n)
+    private static void BlankAbove(Arena a, int slots, int n, bool zeroed = false)
     {
         int more = n - slots;
         a.Kind.AsSpan(slots, more).Fill((byte)NodeKind.Comment);
+        a.Parent.AsSpan(slots, more).Fill(-1);
+        a.First.AsSpan(slots, more).Fill(-1);
+        a.Last.AsSpan(slots, more).Fill(-1);
+        a.Next.AsSpan(slots, more).Fill(-1);
+        a.Prev.AsSpan(slots, more).Fill(-1);
+        a.Aux.AsSpan(slots, more).Fill(-1);
+        if (zeroed)
+        {
+            return;
+        }
+
         a.Ns.AsSpan(slots, more).Clear();
         a.Flags.AsSpan(slots, more).Clear();
         a.Name.AsSpan(slots, more).Clear();
@@ -468,12 +480,6 @@ public sealed partial class MutableDocument
         a.AttrCount.AsSpan(slots, more).Clear();
         a.DataOff.AsSpan(slots, more).Clear();
         a.DataLen.AsSpan(slots, more).Clear();
-        a.Parent.AsSpan(slots, more).Fill(-1);
-        a.First.AsSpan(slots, more).Fill(-1);
-        a.Last.AsSpan(slots, more).Fill(-1);
-        a.Next.AsSpan(slots, more).Fill(-1);
-        a.Prev.AsSpan(slots, more).Fill(-1);
-        a.Aux.AsSpan(slots, more).Fill(-1);
     }
 
     // The tree is written alone when it takes no more than one slot in this many.
@@ -798,9 +804,13 @@ internal sealed class SlotColumns
         return _map is { } map && map.Length == count ? map : _map = new int[count];
     }
 
+    // Whether the last Fit made the columns anew, so that they hold zeros.
+    public bool Fresh { get; private set; }
+
     public void Fit(int nodes)
     {
         MapTaken = false;
+        Fresh = false;
         // The maps may be longer than the slots there are: what lies beyond reads as no node.
         if (IndexOfSlot.Length < nodes)
         {
@@ -817,6 +827,7 @@ internal sealed class SlotColumns
 
         // A document that is loading grows at every version: generous room keeps that from new arrays each time.
         BlankFrom = -1;
+        Fresh = true;
         int room = nodes + (nodes >> 1) + 16;
         a.Kind = new byte[room];
         a.Ns = new byte[room];
