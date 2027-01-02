@@ -195,6 +195,12 @@ public static partial class Shorthands
             }
         }
 
+        // CSS Multi-column Layout 2 section 4.5: what the shorthand leaves out takes its initial value.
+        foreach (string longhand in (ReadOnlySpan<string>)["column-width", "column-count", "column-height", "column-wrap"])
+        {
+            slots.TryAdd(longhand, new Slot { Text = "auto" });
+        }
+
         return true;
     }
 

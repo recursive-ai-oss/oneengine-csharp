@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (longhands the columns shorthand leaves out)
+
+- `columns` sets the longhands it leaves out to `auto`, not `initial`.
 ### Fixed (`reading-order` math)
 
 - The computed value of `reading-order` rounds a math function to an integer.

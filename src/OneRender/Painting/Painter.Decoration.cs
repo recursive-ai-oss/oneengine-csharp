@@ -102,6 +102,18 @@ public sealed partial class Painter
     // The page sides of an inline box's piece that box-decoration-break: slice leaves open (bit 1 left, 2 right, 4 top, 8 bottom). The
     // inline axis runs along the page's horizontal sides in a horizontal mode and along its vertical sides in the vertical ones, and
     // right-to-left (or sideways-lr) turns its start to the far side (CSS Writing Modes 4 §6.2, CSS Break 4 §5.4).
+    // The sides (as ResolveRadii counts them) on which a column or page break cut the box: its block-start and block-end in its writing mode.
+    private static int BrokenSides(in ComputedValues v, FragmentTraits traits)
+    {
+        (int start, int end) = v.OwnFrame switch
+        {
+            FlowFrame.HorizontalTb => (4, 8),
+            FlowFrame.VerticalRl => (2, 1),
+            _ => (1, 2),
+        };
+        return ((traits & FragmentTraits.BlockContinuesBefore) != 0 ? start : 0) | ((traits & FragmentTraits.BlockContinuesAfter) != 0 ? end : 0);
+    }
+
     private static int OpenSides(in ComputedValues v, FragmentTraits traits)
     {
         bool before = (traits & FragmentTraits.ContinuesBefore) != 0, after = (traits & FragmentTraits.ContinuesAfter) != 0;
@@ -140,7 +152,7 @@ public sealed partial class Painter
                 Math.Max(0, bb.Width - bl - br - pl - pr),
                 Math.Max(0, bb.Height - bt - bb2 - pt - pb)),
         };
-        g.BorderRadii = ResolveRadii(in v, bb.Width, bb.Height, open | ((traits & FragmentTraits.BlockContinuesBefore) != 0 ? 4 : 0) | ((traits & FragmentTraits.BlockContinuesAfter) != 0 ? 8 : 0));
+        g.BorderRadii = ResolveRadii(in v, bb.Width, bb.Height, open | BrokenSides(in v, traits));
         g.PaddingRadii = Inner(g.BorderRadii, bl, br, bt, bb2);
         g.ContentRadii = Inner(g.PaddingRadii, pl, pr, pt, pb);
         if (v.Ext.BorderShapeOuter is not null || v.Ext.HasCornerShape)
