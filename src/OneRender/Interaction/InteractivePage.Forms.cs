@@ -1505,7 +1505,11 @@ public sealed partial class InteractivePage
         if (open)
         {
             // What the picker is before :open applies: rules of :open that change it close it again at the flush.
-            _page.Form.OpenMode = PickerMode(select);
+            // A node of a version the styles have not taken in yet is read at the flush.
+            if (ReferenceEquals(select.Document, _live is not null ? _live.Document : _view.Document))
+            {
+                _page.Form.OpenMode = PickerMode(select);
+            }
             _pickerFocus = select;
             int sel = GetSelectedIndex(select);
             _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
