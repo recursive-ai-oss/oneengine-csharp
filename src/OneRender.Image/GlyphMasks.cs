@@ -13,7 +13,8 @@ internal sealed record GlyphMask(byte[] Coverage, int X, int Y, int Width, int H
 
 // Text is drawn again with every change near it, and rasterizing its outlines costs many times laying down the coverage they give. The
 // masks of drawn batches are kept, shared by all drawing threads, in two halves: new ones fill the young half, and when it is full the
-// old half is dropped; an old mask that is used again moves back.
+// old half is dropped; an old mask that is used again moves back. The halves also change places every so often (IdleMemory), so that
+// the text of a page that has gone does not stay.
 internal static class GlyphMasks
 {
     public const int MaxBytes = 8 << 20;
@@ -30,6 +31,7 @@ internal static class GlyphMasks
     private static Dictionary<GlyphMaskKey, GlyphMask> s_young = [];
     private static Dictionary<GlyphMaskKey, GlyphMask> s_old = [];
     private static long s_youngBytes;
+    private static long s_aged;
 
     // The rasterizations this thread has done, for tests.
     [ThreadStatic]
@@ -42,6 +44,20 @@ internal static class GlyphMasks
             s_young = [];
             s_old = [];
             s_youngBytes = 0;
+        }
+    }
+
+    // Drops the old half and makes the young one old, if IdleMemory.Milliseconds have passed since the last time: what is drawn
+    // moves back, and what is not goes the next time.
+    public static void Age(long now)
+    {
+        lock (s_gate)
+        {
+            if (now - s_aged >= IdleMemory.Milliseconds)
+            {
+                s_aged = now;
+                Swap();
+            }
         }
     }
 
@@ -108,6 +124,14 @@ internal static class GlyphMasks
     }
 
     // Under the lock.
+    private static void Swap()
+    {
+        (s_young, s_old) = (s_old, s_young);
+        s_young.Clear();
+        s_youngBytes = 0;
+    }
+
+    // Under the lock.
     private static void Put(in GlyphMaskKey key, GlyphMask mask)
     {
         long bytes = mask.Coverage.Length + Overhead;
@@ -117,11 +141,10 @@ internal static class GlyphMasks
             return;
         }
 
+        IdleMemory.Watch();
         if (s_youngBytes + bytes > limit / 2)
         {
-            (s_young, s_old) = (s_old, s_young);
-            s_young.Clear();
-            s_youngBytes = 0;
+            Swap();
         }
 
         if (s_young.TryAdd(key, mask))
