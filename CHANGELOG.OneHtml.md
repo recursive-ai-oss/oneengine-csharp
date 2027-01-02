@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (longhands the columns shorthand leaves out)
+
+- `columns` sets the longhands it leaves out to `auto`, not `initial`.
+
 ### Fixed (unmatched brackets in custom properties)
 
 - A custom property value with a closing bracket that has no opener is invalid at any depth.
