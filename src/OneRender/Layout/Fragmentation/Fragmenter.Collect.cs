@@ -1134,10 +1134,10 @@ internal sealed partial class Fragmenter
 
                 NoteRowChild(cTop, isFloat ? cBot + floatMargin : cTop, !isFloat);
             }
-            else if (isFloat && (_kind == FragmentationKind.Page || !AvoidInside(v.BreakInside)))
+            else if (isFloat)
             {
-                // A float that may break reaches the fragmentainers below its block's end, so the block's fragmentainer range must
-                // reach them too (Fragmentation 3 section 5.1); one that must stay whole is moved as a unit and needs no reach.
+                // A float reaches the fragmentainers below its block's end, whether it is cut there or moved there whole, so the
+                // block's fragmentainer range must reach them too (Fragmentation 3 section 5.1).
                 _walk[wi].FloatReach = Math.Max(_walk[wi].FloatReach, cBot);
             }
 
