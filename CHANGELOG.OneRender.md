@@ -39,6 +39,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (Shift+End at the end of a line)
 
 - Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
+### Fixed (containment around columns)
+
+- A relatively positioned box in columns of a layout- or paint-contained box no longer adds to the document's scrollable overflow (CSS Containment 2 sections 3.2 and 3.4).
+
 ### Fixed (forced breaks after flex and grid items)
 
 - A `break-after` on any item of a flex line or grid row, not only the last, breaks after the line (CSS Flexible Box Layout 1 section 10).
