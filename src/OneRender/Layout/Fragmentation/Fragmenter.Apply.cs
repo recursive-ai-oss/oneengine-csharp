@@ -155,6 +155,15 @@ internal sealed partial class Fragmenter
         _t = tree;
         UseBoxes(tree.Boxes);
         PlanRecord plan = _plans[planIndex];
+        if (_kind == FragmentationKind.Column)
+        {
+            _repeats.Clear();
+            if (plan.Repeats is { } repeats)
+            {
+                _repeats.AddRange(repeats);
+            }
+        }
+
         int root = plan.Frag;
         EnsureFragments(tree.Count + 16);
         _pieceBudget = MaxPieces;
@@ -452,6 +461,9 @@ internal sealed partial class Fragmenter
 
             Rect hr = rec.Header >= 0 ? tree.BorderBoxOf(rec.Header) : default;
             Rect fr = rec.Footer >= 0 ? tree.BorderBoxOf(rec.Footer) : default;
+            // Copies go only into the pieces after the one with the table's own header, and before the one with its own footer.
+            int headerAt = rec.Header >= 0 ? pieces.IndexOf(tree.ParentOf(rec.Header)) : -1;
+            int footerAt = rec.Footer >= 0 ? pieces.IndexOf(tree.ParentOf(rec.Footer)) : -1;
             for (int k = 0; k < pieces.Count; k++)
             {
                 int piece = pieces[k];
@@ -472,23 +484,26 @@ internal sealed partial class Fragmenter
                     }
                 }
 
-                if (k > 0 && rec.Header >= 0 && firstBody >= 0)
+                if (k > Math.Max(0, headerAt) && rec.Header >= 0 && firstBody >= 0)
                 {
                     // The header goes in the room reserved above the first row of the piece (CSS Tables 3 §9.1: it repeats at the top of
                     // every fragment). The row group's own box starts at the top of the piece and holds that room, so measure from its first row.
-                    int firstRow = tree.FirstChildOf(firstBody);
-                    double rowTop = tree.BorderBoxOf(firstBody).Y + (firstRow >= 0 ? tree.BorderBoxOf(firstRow).Y : rec.HeaderReserve);
+                    // The rows of an anonymous row group are the table's own children: then the first of them is the row itself.
+                    bool bare = _boxes.Make(tree.BoxOf(firstBody)).Context == FormattingContext.TableRow;
+                    int firstRow = bare ? -1 : tree.FirstChildOf(firstBody);
+                    double rowTop = tree.BorderBoxOf(firstBody).Y + (firstRow >= 0 ? tree.BorderBoxOf(firstRow).Y : bare ? 0 : rec.HeaderReserve);
                     // A row that was cut goes on at the top of the piece, the room for the header inside it.
                     tree.CloneSubtree(rec.Header, piece, new Rect(hr.X, Math.Max(0, rowTop - rec.HeaderReserve), hr.Width, hr.Height), rec.Box);
                 }
 
-                if (k < pieces.Count - 1 && rec.Footer >= 0 && lastBody >= 0)
+                if (k < (footerAt < 0 ? pieces.Count - 1 : footerAt) && rec.Footer >= 0 && lastBody >= 0)
                 {
                     // The footer follows the last row of the piece, at the gap it had after the last row group in the table. The row
                     // group's box runs on to where the footer's room begins, so measure from its last row.
                     Rect lb = tree.BorderBoxOf(lastBody);
-                    int lastRow = tree.LastChildOf(lastBody);
-                    double rowBottom = lastRow >= 0 ? lb.Y + tree.BorderBoxOf(lastRow).Bottom : lb.Bottom - rec.FooterReserve;
+                    bool bareRow = _boxes.Make(tree.BoxOf(lastBody)).Context == FormattingContext.TableRow;
+                    int lastRow = bareRow ? -1 : tree.LastChildOf(lastBody);
+                    double rowBottom = lastRow >= 0 ? lb.Y + tree.BorderBoxOf(lastRow).Bottom : bareRow ? lb.Bottom : lb.Bottom - rec.FooterReserve;
                     // Over monolithic overflow that fills the page, the footer stays at the page's foot.
                     rowBottom = Math.Min(rowBottom, tree.BorderBoxOf(piece).Height - rec.FooterReserve);
                     tree.CloneSubtree(rec.Footer, piece, new Rect(fr.X, rowBottom + (rec.FooterReserve - fr.Height), fr.Width, fr.Height), rec.Box);
@@ -965,6 +980,12 @@ internal sealed partial class Fragmenter
         AFrame p = _af[pi];
         Rect r = _t.BorderBoxOf(c);
         bool leaf = IsLeaf(c, out Box box);
+        if (_repeats.Count > 0 && !box.IsNull && box.Context == FormattingContext.TableCaption && p.Src >= 0)
+        {
+            // A caption is outside the grid: its pieces keep no room for a repeated footer.
+            RepeatRoom(_boxes.Make(_t.BoxOf(p.Src)), out _, out double room, out _, out _);
+            p.AccBottom -= room;
+        }
         if (_fgN > 0 && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute)
         {
             r = FollowGrowth(_t.ParentOf(c), box, r);
@@ -1399,7 +1420,7 @@ internal sealed partial class Fragmenter
 
         // What a table holds starts below the room for its repeated header and ends above the room for its repeated footer on the pages
         // that repeat them (CSS Tables 3 §9.1), so a row cut by the break has no piece in that room.
-        RepeatRoom(box, out double headerRoom, out double footerRoom);
+        RepeatRoom(box, out double headerRoom, out double footerRoom, out double rowsTop, out double rowsBottom);
 
         int firstChild = _t.DetachChildren(c);
         int prev = c;
@@ -1484,7 +1505,7 @@ internal sealed partial class Fragmenter
             _t.SetFragmentainer(piece, _rColBase + k);
             _pcTop[piece] = topCol;
             double contentTop = topCol + (hasTop && bordersAtTopOfPiece ? b2.Top + p2.Top : 0);
-            if (j > 0 && headerRoom > 0)
+            if (j > 0 && headerRoom > 0 && YsV(k, in p) > cTop + rowsTop + Eps && YsV(k, in p) < cTop + rowsBottom - Eps)
             {
                 // Never below where the content of this fragmentainer begins.
                 contentTop = Math.Max(contentTop, Math.Min(contentTop + headerRoom, TV(k, in p)));
@@ -1528,9 +1549,9 @@ internal sealed partial class Fragmenter
     private bool FilledByOverflow(int k, double kept, in AFrame f) =>
         _kind == FragmentationKind.Page && kept > 0 && YeV(k, in f) - YsV(k, in f) + TV(k, in f) > ColumnHeightOf(k) - kept + Eps;
 
-    private void RepeatRoom(Box box, out double header, out double footer)
+    private void RepeatRoom(Box box, out double header, out double footer, out double gridTop, out double gridBottom)
     {
-        header = footer = 0;
+        header = footer = gridTop = gridBottom = 0;
         if (box.IsNull || box.Context != FormattingContext.Table)
         {
             return;
@@ -1542,6 +1563,8 @@ internal sealed partial class Fragmenter
             {
                 header = rec.HeaderReserve;
                 footer = rec.FooterReserve;
+                gridTop = rec.GridTop;
+                gridBottom = rec.GridBottom;
                 return;
             }
         }

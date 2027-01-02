@@ -1018,6 +1018,11 @@ public sealed partial class BlockLayoutEngine
                 if (_anFrame != FlowFrame.HorizontalTb)
                 {
                     FromOrthogonalFlow(f, ref x, ref y, ref right, ref bottom);
+                    (double sx, double sy) = ScrollbarShift(f);
+                    x += sx;
+                    right += sx;
+                    y += sy;
+                    bottom += sy;
                 }
 
                 l = Math.Min(l, x);
@@ -1040,6 +1045,30 @@ public sealed partial class BlockLayoutEngine
         }
 
         return any;
+    }
+
+    // Blocks of vertical-rl start at the right and lines of sideways-lr at the bottom, where a scrollbar stands: the turn into the page's axes
+    // moves the content of a scroll container beside its scrollbar (MapFlowRoot). What stands outside that container has to see the anchor moved
+    // the same way; the containing block and the boxes around it move the positioned box along with it.
+    private (double X, double Y) ScrollbarShift(int fragment)
+    {
+        if (_anFrame is not (FlowFrame.VerticalRl or FlowFrame.SidewaysLr))
+        {
+            return default;
+        }
+
+        double sum = 0;
+        for (int f = _out.ParentOf(fragment), steps = 0; f >= 0 && f != _anCbFrag && _out.ParentOf(f) >= 0 && steps < 4096; f = _out.ParentOf(f), steps++)
+        {
+            int box = _out.BoxOf(f);
+            if ((FragmentKind)_out.KindOf(f) == FragmentKind.Box && box >= 0 && ScrollbarBits.Applies(in _boxes.Make(box).Values))
+            {
+                ScrollbarBits.PhysicalGuttersOf(_boxes, box, in _boxes.Make(box).Values, out _, out double right, out double bottom);
+                sum += _anFrame == FlowFrame.VerticalRl ? right : bottom;
+            }
+        }
+
+        return _anFrame == FlowFrame.VerticalRl ? (0, sum) : (sum, 0);
     }
 
     // Inside a vertical flow, what a horizontal flow root holds has already been turned into the page's axes (Writing Modes 4 section 7),

@@ -636,4 +636,15 @@ public class AnchorPositioningTests
             + "<div id=t style='position:absolute;position-anchor:--a;top:anchor(top);left:anchor(left);width:10px;height:20px'></div></div>");
         Assert.Equal(new Rect(0, 100, 10, 20), l["t"]);
     }
+
+    [Fact]
+    public void AnAnchorInAVerticalScrollContainerStandsBesideItsScrollbar()
+    {
+        // The blocks of vertical-rl start at the right, where the scrollbar stands, so the anchor shows that far to the left.
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='position:relative;writing-mode:vertical-rl;width:400px;height:400px'><div style='overflow:scroll;width:400px;height:400px'>"
+            + "<div id=a style='width:20px;height:50px;anchor-name:--a'></div></div>"
+            + "<div id=t style='position:absolute;position-anchor:--a;top:anchor(top);right:anchor(left);width:10px;height:20px'></div></div>");
+        Assert.Equal(l["a"].X, l["t"].Right);
+    }
 }
