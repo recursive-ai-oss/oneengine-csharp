@@ -37,6 +37,8 @@ public class ComputedCanonicalValueTests
     [InlineData("linear-gradient(to bottom, red, blue)", "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))")]
     [InlineData("linear-gradient(to bottom left, red, blue)", "linear-gradient(to left bottom, rgb(255, 0, 0), rgb(0, 0, 255))")]
     [InlineData("conic-gradient(from 0.5turn at center, red, blue)", "conic-gradient(from 180deg, rgb(255, 0, 0), rgb(0, 0, 255))")]
+    // CSS Images 4 section 3.3: math on percentages alone computes to a percentage, as a plain one does.
+    [InlineData("conic-gradient(red calc(100% / 2), blue calc(90deg + 25%))", "conic-gradient(rgb(255, 0, 0) 50%, rgb(0, 0, 255) 180deg)")]
     public void Gradients(string written, string expected) => Assert.Equal(expected, Value("background-image", written));
 
     [Theory]

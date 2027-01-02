@@ -1149,7 +1149,7 @@ public sealed partial class BlockLayoutEngine
 
                 row.SpecifiedHeight |= boxes.Make(cell.Box).Values.Height.Kind == LengthKind.Px;
                 h = Math.Max(h, cell.Height);
-                if (IsBaselineAligned(boxes.Make(cell.Box).Values.VerticalAlign))
+                if (IsBaselineAligned(CellAlign(in boxes.Make(cell.Box).Values)))
                 {
                     asc = Math.Max(asc, cell.Baseline);
                     below = Math.Max(below, cell.Extent - cell.Baseline);

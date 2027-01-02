@@ -250,7 +250,7 @@ public sealed partial class BlockLayoutEngine
 
                     // A cell with nothing in it has no baseline for the row to line up with.
                     h = Math.Max(h, cell.Height);
-                    if (IsBaselineAligned(_boxes.Make(cell.Box).Values.VerticalAlign) && !(cell.Synth && _boxes.Make(cell.Box).FirstChild.IsNull))
+                    if (IsBaselineAligned(CellAlign(in _boxes.Make(cell.Box).Values)) && !(cell.Synth && _boxes.Make(cell.Box).FirstChild.IsNull))
                     {
                         asc = Math.Max(asc, cell.Baseline);
                         below = Math.Max(below, cell.Extent - cell.Baseline);
@@ -677,6 +677,16 @@ public sealed partial class BlockLayoutEngine
 
     private static bool IsBaselineAligned(VerticalAlignKind k) => k is not (VerticalAlignKind.Top or VerticalAlignKind.Bottom or VerticalAlignKind.Middle);
 
+    // CSS Align 3 §6.3: a table cell's align-content other than normal overrides its vertical-align.
+    private static VerticalAlignKind CellAlign(in ComputedValues v) => v.AlignContent switch
+    {
+        AlignKind.Normal => v.VerticalAlign,
+        AlignKind.Baseline => VerticalAlignKind.Baseline,
+        AlignKind.End or AlignKind.FlexEnd or AlignKind.SelfEnd or AlignKind.LastBaseline => VerticalAlignKind.Bottom,
+        AlignKind.Center => VerticalAlignKind.Middle,
+        _ => VerticalAlignKind.Top,
+    };
+
     private double PlaceCaption(int ni, Fragment tableFragment, Box cap, double tableBorderW, double originY, double y)
     {
         Fragment cf = RunIndependent(cap, tableFragment, tableBorderW, double.NaN, out Insets m);
@@ -907,20 +917,10 @@ public sealed partial class BlockLayoutEngine
         double dy = 0;
         double alignH = h;
         double used = cell.Height;
-        VerticalAlignKind va = cv.VerticalAlign;
-        // CSS Align 3 §6.3 (block containers): a table cell's `align-content` other than normal overrides `vertical-align`; `normal` maps
-        // vertical-align to a safe alignment, and an unsafe value may shift the content past the start edge.
-        bool unsafeShift = false;
-        if (cv.AlignContent != AlignKind.Normal)
-        {
-            unsafeShift = cv.AlignContentOverflow == AlignOverflowKind.Unsafe;
-            va = cv.AlignContent switch
-            {
-                AlignKind.End or AlignKind.FlexEnd or AlignKind.SelfEnd or AlignKind.LastBaseline => VerticalAlignKind.Bottom,
-                AlignKind.Center => VerticalAlignKind.Middle,
-                _ => VerticalAlignKind.Top,
-            };
-        }
+        VerticalAlignKind va = CellAlign(in cv);
+        // CSS Align 3 §6.3 (block containers): `normal` maps vertical-align to a safe alignment, and an unsafe value may shift the
+        // content past the start edge.
+        bool unsafeShift = cv.AlignContent != AlignKind.Normal && cv.AlignContentOverflow == AlignOverflowKind.Unsafe;
 
         // The cell's own block axis in page terms when it is orthogonal to the table: the content is already in page axes here.
         int orthAxis = 0; // 0 none, 1 page y, 2 page x growing right, 3 page x growing left
