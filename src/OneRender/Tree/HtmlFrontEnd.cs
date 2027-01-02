@@ -1075,6 +1075,14 @@ public sealed partial class HtmlFrontEnd
             // The address of a frame the host runs stays on the node, for a document the frame host leaves to the engine, but no lookup is made.
             bool hostsDocument = _tree.HostRunsFrames && contentImage.Kind == ImageSourceKind.None && tag is "iframe" or "frame";
             _tree.SetDefaultNaturalSize(idx, replaced, src, askHost: !refused && !hostsDocument);
+            if (replaced == ReplacedKind.Embedded && contentImage.Kind == ImageSourceKind.None && _tree.Frames is { } shown
+                && shown.TryGetDocumentSize(element.Index, element.GetAttribute("data") ?? element.GetAttribute("src"), out double sw, out double sh, out double sr))
+            {
+                // The host's page showed an SVG document here: the element has that document's natural size.
+                _tree.SetNatural(idx, sw, sh);
+                _tree.SetNaturalRatio(idx, sr);
+            }
+
             if (replaced == ReplacedKind.Image && _tree.Styles[_tree.StyleOf(idx)].BrokenImage == 2)
             {
                 // HTML rendering §15.4.1: a broken image with no alt attribute is as large as its icon.

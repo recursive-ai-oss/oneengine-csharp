@@ -97,6 +97,41 @@ internal sealed class NestedFrames
         return true;
     }
 
+    // The natural size of the SVG document an object or embed shows through a host's page, with the address it was read for: a size kept
+    // for another address is not the element's.
+    private Dictionary<int, (string? Address, double Width, double Height, double Ratio)>? _documentSizes;
+
+    internal bool TryGetDocumentSize(int source, string? address, out double width, out double height, out double ratio)
+    {
+        (width, height, ratio) = (double.NaN, double.NaN, 0);
+        if (_documentSizes is null || !_documentSizes.TryGetValue(source, out var kept) || !string.Equals(kept.Address, address, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        (width, height, ratio) = (kept.Width, kept.Height, kept.Ratio);
+        return true;
+    }
+
+    // A null size forgets what is kept. True when what is kept for the element changed.
+    internal bool SetDocumentSize(int source, string? address, (double Width, double Height, double Ratio)? size)
+    {
+        if (size is not { } s)
+        {
+            return _documentSizes?.Remove(source) == true;
+        }
+
+        (string?, double, double, double) entry = (address, s.Width, s.Height, s.Ratio);
+        bool had = _documentSizes is not null && _documentSizes.TryGetValue(source, out var kept);
+        if (had ? _documentSizes![source].Equals(entry) : _documentSizes?.Count >= MaxHostSizes)
+        {
+            return false;
+        }
+
+        (_documentSizes ??= [])[source] = entry;
+        return true;
+    }
+
     internal Dictionary<int, Interaction.InteractivePage> LivePages => _livePages;
 
     // The options of the embedding page and its document (null for a page built from a styled tree, which has no markup), read when a frame is made.
