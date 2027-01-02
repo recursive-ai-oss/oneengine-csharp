@@ -2484,7 +2484,7 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
-    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font properties too.
+    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font and white-space properties too.
     private void ApplyPlaceholderFont(LayoutNode element, StyleId ownerStyle, ref ComputedValues v)
     {
         if (!_current.IsNull && _current.GetPseudoStyle(element, PseudoElementKind.Placeholder) is { } ps)
@@ -2494,6 +2494,15 @@ public sealed partial class HtmlFrontEnd
             v.FontFamily = font.FontFamily;
             v.FontWeight = font.FontWeight;
             v.FontStyle = font.FontStyle;
+            if (ps.IsDeclared("white-space") || ps.IsDeclared("white-space-collapse"))
+            {
+                v.WhiteSpaceCollapse = font.WhiteSpaceCollapse;
+            }
+
+            if (ps.IsDeclared("white-space") || ps.IsDeclared("text-wrap") || ps.IsDeclared("text-wrap-mode"))
+            {
+                v.TextWrapMode = font.TextWrapMode;
+            }
         }
     }
 

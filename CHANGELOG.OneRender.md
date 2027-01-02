@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`white-space` on `::placeholder`)
+
+- `white-space` and its longhands declared for `::placeholder` apply to the placeholder, so a `nowrap` one scrolls its text area.
+
 ### Fixed (legends removed through `display: contents`)
 
 - A legend added to or removed from a `display: contents` element in a fieldset changes which legend is rendered, as on a new page.
