@@ -13,6 +13,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A computed `outline-offset` is a whole number of device pixels, at least one when it is not 0, also while animating.
 
+### Fixed (conic gradient stops)
+
+- A conic gradient stop position written as math on percentages, such as `calc(100% / 2)`, computes to a percentage, not to degrees.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
