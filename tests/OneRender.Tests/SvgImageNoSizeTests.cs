@@ -1,10 +1,15 @@
+using System.Collections.Generic;
 using System.Text;
 using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Painting;
+using OneRender.Tree;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace OneRender.Tests;
 
-/// <summary>SVG images that state no size.</summary>
+/// <summary>SVG images that state no size, and pictures named by filters on shapes with no area.</summary>
 public class SvgImageNoSizeTests
 {
     private const string Zero = "<svg xmlns='http://www.w3.org/2000/svg' width='0' height='0'><rect width='50' height='50' fill='#f00'/></svg>";
@@ -26,5 +31,56 @@ public class SvgImageNoSizeTests
         RgbaImage drawn = HtmlRender.ToImage("<!DOCTYPE html><body style='margin:0'>" + box, new HtmlRenderOptions { Width = 120, Height = 80, BaseUrl = "http://a/", Resources = _ => Encoding.UTF8.GetBytes(Zero) });
         int at = ((20 * drawn.Width) + 20) * 4;
         Assert.True(drawn.Pixels[at] > 192 && drawn.Pixels[at + 1] < 64);
+    }
+
+    [Theory]
+    [InlineData("<rect filter='url(#f)'/>")]
+    [InlineData("<rect style='filter:url(#f)'/>")]
+    public void AFeImageOfAShapeWithNoAreaIsAskedFor(string shape)
+    {
+        var asked = new List<string>();
+        string html = "<!DOCTYPE html><body><svg xmlns:xlink='http://www.w3.org/1999/xlink'><filter id='f'><feImage xlink:href='p.png#foo'/></filter>" + shape + "</svg>";
+        HtmlRender.ToImage(html, new HtmlRenderOptions
+        {
+            Width = 400,
+            Height = 300,
+            BaseUrl = "http://a/",
+            Resources = url =>
+            {
+                asked.Add(url);
+                return null;
+            },
+        });
+        Assert.Contains(asked, u => u.StartsWith("http://a/p.png", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AFeImageMadeByScriptAfterTheFirstFrameIsAskedFor()
+    {
+        const string Ns = "http://www.w3.org/2000/svg";
+        var asked = new List<string>();
+        var doc = MutableDocument.Parse("<!DOCTYPE html><body></body>");
+        var store = new ImageStore(url =>
+        {
+            asked.Add(url);
+            return null;
+        }, "http://a/");
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, Images = store };
+        InteractivePage p = InteractivePage.Create(doc, options);
+        p.Flush();
+        var list = new DisplayList();
+        var paint = new PaintOptions(400, 300) { Images = store };
+        new Painter().Paint(p.Page.Fragments, list, in paint);
+        MutableNode svg = doc.CreateElementNS(Ns, "svg"), filter = doc.CreateElementNS(Ns, "filter"), rect = doc.CreateElementNS(Ns, "rect"), image = doc.CreateElementNS(Ns, "feImage");
+        filter.SetAttribute("id", "f");
+        rect.SetAttribute("filter", "url(#f)");
+        image.SetAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", "p.png?q=1&r=2#foo");
+        svg.AppendChild(filter);
+        svg.AppendChild(rect);
+        filter.AppendChild(image);
+        doc.DocumentElement.LastChild.AppendChild(svg);
+        p.Flush();
+        new Painter().Paint(p.Page.Fragments, list, in paint);
+        Assert.Contains(asked, u => u.StartsWith("http://a/p.png?q=1&r=2", System.StringComparison.Ordinal));
     }
 }
