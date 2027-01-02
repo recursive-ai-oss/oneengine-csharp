@@ -320,13 +320,16 @@ public sealed partial class BlockLayoutEngine
     }
 
     // Whether the container holds absolutely positioned boxes, which may reach columns its flow does not.
-    private static bool HasPositionedDescendant(Box root)
+    private static bool HasPositionedDescendant(Box root) => HasDescendant(root, false);
+
+    // A positioned box, or with columns set a multi-column container, anywhere inside root.
+    private static bool HasDescendant(Box root, bool columns)
     {
         Box b = root.FirstChild;
         int steps = 0;
         while (!b.IsNull && ++steps <= 20_000)
         {
-            if ((b.Flags & BoxTraits.OutOfFlow) != 0 && b.Values.Floating == FloatKind.None)
+            if (columns ? b.Values.IsMulticol : (b.Flags & BoxTraits.OutOfFlow) != 0 && b.Values.Floating == FloatKind.None)
             {
                 return true;
             }
@@ -372,7 +375,9 @@ public sealed partial class BlockLayoutEngine
         ref Frame t = ref _frames[ti];
         ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
         if (page < 1 || v.ColumnHeight.Kind == LengthKind.Px || !double.IsNaN(t.SpecH) || !double.IsInfinity(t.MaxH)
-            || HasPositionedDescendant(_boxes.Make(t.Box)))
+            || HasPositionedDescendant(_boxes.Make(t.Box))
+            // Balanced columns around more columns are not cut at page ends yet: the inner ones would be balanced for the wrong height.
+            || (v.ColumnFill != ColumnFillKind.Auto && HasDescendant(_boxes.Make(t.Box), true)))
         {
             return false;
         }
