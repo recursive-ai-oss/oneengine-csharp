@@ -32,6 +32,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
 
+### Fixed (infinite times and scale factors)
+
+- An infinite time or `scale` factor from a math function is clamped to a very large value instead of reading as zero or `infinity`.
+
+### Fixed (animations on ::marker)
+
+- Animations of a property that does not apply to `::marker`, such as `opacity`, have no effect there.
+
+### Fixed (counter styles in shadow trees)
+
+- `@counter-style` rules in a shadow tree apply to the lists and counters of that tree. Names are tree-scoped: a tree sees its own rules, then those around it, and a rule's `fallback` and `extends` are looked up in the tree it is in.
+
+### Fixed (custom functions in keyframes)
+
+- A custom function called in `@keyframes`, in a property or a custom property, is looked up from the tree of the keyframes rule; before, the declaration was dropped.
+
+### Fixed (flow-relative floats)
+
+- `float` and `clear` with `inline-start` or `inline-end` follow the direction of the containing block.
+
+### Fixed (flex factors in math functions)
+
+- A negative math function as `flex-grow` or `flex-shrink` is clamped to zero instead of dropping the declaration.
+
+### Fixed (tables in flex containers and grids)
+
+- A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.

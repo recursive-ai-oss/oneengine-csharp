@@ -8,6 +8,25 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - The computed value of `reading-order` rounds a math function to an integer.
 
+### Fixed (unmatched brackets in custom properties)
+
+- A custom property value with a closing bracket that has no opener is invalid at any depth.
+
+### Fixed (math functions as integers)
+
+- A math function where an integer is wanted rounds to the nearest in a registered `<integer>` custom property and in the sink of `initial-letter`.
+
+### Fixed (zoom of zero)
+
+- The computed value of `zoom: 0` and `zoom: 0%` is `1`.
+
+### Fixed (flex with tree-counting functions)
+
+- The `flex` shorthand with `sibling-index()` or `sibling-count()` as a factor splits into its longhands as written.
+
+### Fixed (attribute names with capitals)
+
+- `Node.GetAttribute` and `HasAttribute` on an HTML element lowercase the name asked for and compare it as written, as DOM `getAttribute` does: an attribute set with capitals through a namespace setter is not found. CSS `attr()` follows.
 ### Fixed (computed grid values)
 
 - A grid line number from a math function is rounded, and a span is at least 1.

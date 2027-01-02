@@ -41,6 +41,8 @@ internal static class CounterStyles
         public int PadLength = -1;
         public string? PadSymbol;
         public string? Fallback;
+        public UserSet? Home;          // an author style: the set of the tree its rule is in, where the names it writes are looked up
+        public RecursiveAI.OneHtml.Css.CounterStyleRule? Source;
     }
 
     private static Dictionary<string, Style>? _styles;
@@ -82,7 +84,13 @@ internal static class CounterStyles
         public bool NeedsMode;
 
         /// <summary>Reads the effective rules of <paramref name="styles"/>; null when the document has none.</summary>
-        public static UserSet? From(RecursiveAI.OneHtml.Css.DocumentStyles? styles)
+        public static UserSet? From(RecursiveAI.OneHtml.Css.DocumentStyles? styles) => From(styles, default, null);
+
+        /// <summary>
+        /// The set of the tree that holds <paramref name="scope"/>. Names are tree-scoped: a rule that the set <paramref name="outer"/> of the
+        /// tree around it already holds keeps that set as its home, so its fallback and extended style are looked up there.
+        /// </summary>
+        public static UserSet? From(RecursiveAI.OneHtml.Css.DocumentStyles? styles, RecursiveAI.OneHtml.Node scope, UserSet? outer)
         {
             if (styles is null)
             {
@@ -90,9 +98,16 @@ internal static class CounterStyles
             }
 
             var set = new UserSet();
-            foreach (RecursiveAI.OneHtml.Css.CounterStyleRule rule in styles.GetCounterStyleRules())
+            foreach (RecursiveAI.OneHtml.Css.CounterStyleRule rule in styles.GetCounterStyleRules(scope))
             {
-                var st = new Style { Name = rule.Name };
+                if (outer is not null && outer.Map.TryGetValue(rule.Name, out Style? inherited) && ReferenceEquals(inherited.Source, rule))
+                {
+                    set.Map[rule.Name] = inherited;
+                    set.NeedsMode |= outer.NeedsMode;
+                    continue;
+                }
+
+                var st = new Style { Name = rule.Name, Home = set, Source = rule };
                 foreach (RecursiveAI.OneHtml.Css.CounterStyleDescriptor d in rule.Descriptors)
                 {
                     try
@@ -353,7 +368,7 @@ internal static class CounterStyles
             fb = "decimal";
         }
 
-        Format(sb, value, fb, depth + 1, user);
+        Format(sb, value, fb, depth + 1, Home(eff.Fallback is not null ? eff : s, user));
     }
 
     // Section 3.1.5: the range a style covers when it gives none depends on its system.
@@ -364,7 +379,7 @@ internal static class CounterStyles
     private static Style ParentOf(Style x, UserSet? user)
     {
         Style decimalStyle = Styles["decimal"];
-        if (x.Base is null || !TryFind(x.Base, user, out Style? b) || b is null)
+        if (x.Base is null || !TryFind(x.Base, Home(x, user), out Style? b) || b is null)
         {
             return decimalStyle;
         }
@@ -377,7 +392,7 @@ internal static class CounterStyles
                 return decimalStyle;
             }
 
-            if (cur.System != CounterSystem.Extends || cur.Base is null || !TryFind(cur.Base, user, out Style? nxt) || nxt is null)
+            if (cur.System != CounterSystem.Extends || cur.Base is null || !TryFind(cur.Base, Home(cur, user), out Style? nxt) || nxt is null)
             {
                 break;
             }
@@ -386,6 +401,18 @@ internal static class CounterStyles
         }
 
         return b;
+    }
+
+    // The set in which the names written in the rule of `x` are looked up, for an element whose set is `user`.
+    private static UserSet? Home(Style x, UserSet? user)
+    {
+        if (x.Home is not { } home || ReferenceEquals(home, user))
+        {
+            return user;
+        }
+
+        home.Mode = user?.Mode ?? 0;
+        return home;
     }
 
     // CSS Counter Styles 3 section 7.3: disclosure-closed points toward the inline end (the block end in a vertical mode, where text reads

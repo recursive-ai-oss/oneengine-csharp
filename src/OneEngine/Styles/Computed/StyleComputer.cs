@@ -555,6 +555,7 @@ internal sealed partial class StyleComputer
         v.TextWrapMode = p.TextWrapMode;
         v.TextAlign = p.TextAlign;
         v.TextAlignBlocks = p.TextAlignBlocks;
+        v.BlockRtl = p.BlockRtl;
         v.TextIndent = p.TextIndent;
         v.TextIndentHanging = p.TextIndentHanging;
         v.TextIndentEachLine = p.TextIndentEachLine;
@@ -820,16 +821,17 @@ internal sealed partial class StyleComputer
             _r.OutlineWidth = 0;
         }
 
-        // CSS Logical 1 §3.3: inline-start / inline-end of float and clear are left or right by the element's direction.
+        // CSS Logical 1 section 4: inline-start / inline-end of float and clear are left or right by the containing block's direction.
         bool rtl = _r.Direction == DirectionKind.Rtl;
+        bool blockRtl = _hasParent ? _parent.BlockRtl : rtl;
         if (_floatLogical != 0)
         {
-            _r.Floating = (_floatLogical == 1) == rtl ? FloatKind.Right : FloatKind.Left;
+            _r.Floating = (_floatLogical == 1) == blockRtl ? FloatKind.Right : FloatKind.Left;
         }
 
         if (_clearLogical != 0)
         {
-            _r.Clear = (_clearLogical == 1) == rtl ? ClearKind.Right : ClearKind.Left;
+            _r.Clear = (_clearLogical == 1) == blockRtl ? ClearKind.Right : ClearKind.Left;
         }
 
         // CSS Text 3 §7.1: match-parent computes against the parent's direction.
@@ -877,6 +879,11 @@ internal sealed partial class StyleComputer
         if ((_r.Floating != FloatKind.None || _r.Position is PositionKind.Absolute or PositionKind.Fixed || isRoot) && !_r.Display.IsNone && !_r.Display.IsContents)
         {
             _r.Display = _r.Display.Blockified();
+        }
+
+        if (!_r.Display.IsContents && !(_r.Display.IsInlineLevel && _r.Display.Inside == InnerDisplay.Flow))
+        {
+            _r.BlockRtl = rtl;
         }
 
         if (!_webkitBox && _r.Ext.Continue == 3)

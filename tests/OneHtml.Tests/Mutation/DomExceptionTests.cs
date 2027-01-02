@@ -428,6 +428,20 @@ public class DomExceptionTests
 
     // ---- Element-setAttribute*.html and Document-createElement.html ----
 
+    // DOM "get an attribute by name": the name asked for is lowercased, the attribute's own name is not, on the live tree and a snapshot.
+    [Fact]
+    public void An_attribute_set_with_capitals_through_a_namespace_setter_is_not_found_by_name()
+    {
+        MutableDocument d = NewDoc();
+        MutableNode el = d.CreateElement("p");
+        d.DocumentElement.AppendChild(el);
+        el.SetAttributeNS("", "RESULT", "x");
+        Assert.Null(el.GetAttribute("RESULT"));
+        Node snapshot = d.Commit().Snapshot.ToNode(el);
+        Assert.Null(snapshot.GetAttribute("RESULT"));
+        Assert.False(snapshot.HasAttribute("result"));
+    }
+
     [Fact]
     public void SetAttribute_lowercases_the_name_on_html_elements()
     {
