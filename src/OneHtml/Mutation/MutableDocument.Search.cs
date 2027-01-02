@@ -311,6 +311,13 @@ public sealed partial class MutableDocument
             Pick(b, new Probe(ProbeKind.Tag, other, name));
         }
 
+        // An SVG name with capitals is found by a selector that writes it in any case.
+        int camel = a < 0 ? -1 : Dom.ElementInfo.FixSvgTag(a);
+        if (camel != a && camel != other && tags.Buckets.TryGetValue(camel, out b))
+        {
+            Pick(b, new Probe(ProbeKind.Tag, camel, _names.NameOf(camel)));
+        }
+
         return true;
     }
 

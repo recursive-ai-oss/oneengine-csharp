@@ -1919,10 +1919,17 @@ internal static class SelectorMatcher
         }
 
         string local = c.Doc.Names.NameOf(a.Name[el]);
-        // HTML 4.16: only an HTML element of an HTML document matches a type selector's name by ASCII case folding.
-        return a.Ns[el] == (byte)ElementNamespace.Html && !c.Doc.IsXmlContent
+        // HTML 4.16: an HTML element of an HTML document matches a type selector's name by ASCII case folding. HTML compares every other
+        // element by case, but browsers find SVG's names with capitals (feImage) however an HTML document's selector writes them.
+        if (c.Doc.IsXmlContent)
+        {
+            return string.Equals(local, s.Name, StringComparison.Ordinal);
+        }
+
+        return a.Ns[el] == (byte)ElementNamespace.Html
             ? string.Equals(local, s.LowerName, StringComparison.Ordinal)
-            : string.Equals(local, s.Name, StringComparison.Ordinal);
+            : string.Equals(local, s.Name, StringComparison.Ordinal)
+                || (a.Ns[el] == (byte)ElementNamespace.Svg && c.Doc.LiveOwner is not { IsXmlDocument: true } && Dom.ElementInfo.IsCamelSvgTag(a.Name[el]) && System.Text.Ascii.EqualsIgnoreCase(local, s.LowerName));
     }
 
     // HTML 4.16 "Case-sensitivity of selectors": values of these attributes compare ASCII case-insensitively on HTML elements.
