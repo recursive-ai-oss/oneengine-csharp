@@ -1193,6 +1193,13 @@ public sealed partial class Painter
 
         if (radii.IsZero)
         {
+            // Borders of the background's own color can bleed nothing else into their edges, and the fill stays whole: two halves of one
+            // color that meet on a pixel boundary's inside, as on a box moved by a fraction of a pixel, would not add up to a solid pixel.
+            if (SolidBordersOf(in v, v.BackgroundColor))
+            {
+                return;
+            }
+
             rect = g.Padding;
             return;
         }
@@ -1236,6 +1243,11 @@ public sealed partial class Painter
         static bool OpaqueSolid(BorderStyleKind s, ColorValue c) =>
             s is BorderStyleKind.Solid or BorderStyleKind.Inset or BorderStyleKind.Outset && (c.IsCurrentColor || c.A >= 1f);
     }
+
+    private static bool SolidBordersOf(in ComputedValues v, ColorValue color) =>
+        v.BorderTopStyle == BorderStyleKind.Solid && v.BorderRightStyle == BorderStyleKind.Solid && v.BorderBottomStyle == BorderStyleKind.Solid
+        && v.BorderLeftStyle == BorderStyleKind.Solid && v.BorderTopColor.Equals(color) && v.BorderRightColor.Equals(color)
+        && v.BorderBottomColor.Equals(color) && v.BorderLeftColor.Equals(color);
 
     private static void ClipBoxOf(BackgroundBoxKind k, in BoxGeometry g, out RectF rect, out CornerRadii radii)
     {
@@ -1575,7 +1587,7 @@ public sealed partial class Painter
             Box owner = _boxes.Make(_tree.BoxOf(f));
             info = info with { Handle = Played(canvas ? owner.Values.ImageAnimation : v.ImageAnimation, owner.Node.Index, image.Url!, info.Handle) };
             natural = info.Width > 0 || info.Height > 0;
-            if (natural && _images is not null && _images.TryGetImageRatio(image.Url!, out double onlyRatio) && onlyRatio > 0)
+            if (natural && _images is not null && TryRatio(_images, image.Url!, out double onlyRatio) && onlyRatio > 0)
             {
                 // CSS Images 3 §5.3: an image with a ratio and no size is sized as if it had the largest size of that ratio that fits the
                 // positioning area, so the stand-in size the host reported for the ratio is replaced by that.
@@ -1588,7 +1600,7 @@ public sealed partial class Painter
         if (image.Kind == ImageSourceKind.CrossFade)
         {
             // CSS Images 4 section 2.6.1: the natural size of a cross-fade is the weighted average of its images' sizes.
-            natural = CrossFadeNaturalSize(image, _images, v.ImageOrientationNone, out naturalW, out naturalH);
+            natural = CrossFadeNaturalSize(image, _images, v.ImageOrientationNone, _requestKind, out naturalW, out naturalH);
         }
 
         ComputeTileSize(in size, natural, naturalW, naturalH, origin.Width, origin.Height, rx, ry, out double tw, out double th);
@@ -2022,7 +2034,7 @@ public sealed partial class Painter
     private bool TryBrokenImage(string address, out ImageInfo info, bool storedOrientation, double zoom)
     {
         info = default;
-        if (_images is null || !_images.TryGetImage(address, storedOrientation, out info))
+        if (_images is null || !Lookup(_images, address, storedOrientation, _requestKind, out info))
         {
             return false;
         }
@@ -2031,6 +2043,9 @@ public sealed partial class Painter
         return true;
     }
 
+    private bool TryRatio(IImageSource images, string address, out double ratio) =>
+        _requestKind == ImageRequestKind.Default ? images.TryGetImageRatio(address, out ratio) : images.TryGetImageRatio(address, _requestKind, out ratio);
+
     private static ImageInfo Zoomed(in ImageInfo info, double zoom) =>
         zoom == 1 ? info : info with { Width = info.Width * zoom, Height = info.Height * zoom };
 
@@ -2038,7 +2053,7 @@ public sealed partial class Painter
     private bool TryImage(string address, out ImageInfo info, bool storedOrientation = false, double zoom = 1, bool ownPicture = false, bool awaited = false, bool styleImage = false)
     {
         info = default;
-        bool supplied = _images is not null && _images.TryGetImage(address, storedOrientation, out info);
+        bool supplied = _images is not null && Lookup(_images, address, storedOrientation, _requestKind, out info);
         NoteAsked(address, storedOrientation, supplied ? info : default, ownPicture);
         if (supplied)
         {
@@ -2076,8 +2091,18 @@ public sealed partial class Painter
 
     // Images 3 §5.3 default sizing with a specified size (Backgrounds 3 §3.9), then `round` (§3.4).
     // An SVG image that states a width and a height of zero.
-    private bool HasNoArea(string address) =>
-        _images is IResourceResolver images && images.TryGetZeroNaturalDimensions(ReplacedKind.Image, address, out bool width, out bool height) && width && height;
+    private bool HasNoArea(string address)
+    {
+        if (_images is not IResourceResolver images)
+        {
+            return false;
+        }
+
+        bool width, height;
+        bool zero = _requestKind == ImageRequestKind.Default ? images.TryGetZeroNaturalDimensions(ReplacedKind.Image, address, out width, out height)
+            : images.TryGetZeroNaturalDimensions(ReplacedKind.Image, address, _requestKind, out width, out height);
+        return zero && width && height;
+    }
 
     internal static void ComputeTileSize(in BackgroundSizeSpec s, bool natural, double nw, double nh, double aw, double ah, BackgroundRepeatKind rx, BackgroundRepeatKind ry, out double w, out double h)
     {

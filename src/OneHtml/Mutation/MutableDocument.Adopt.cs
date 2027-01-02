@@ -442,6 +442,8 @@ public sealed partial class MutableDocument
             }
         }
 
+        src.TellAdoptedAway(oldHandles, pairs, this);
+
         // Freed after the hooks: a runtime finds what it keeps in a column of the old slot, which releasing clears.
         src.Release(src.Make(srcRoot));
 
@@ -709,6 +711,8 @@ public sealed partial class MutableDocument
                 }
             }
         }
+
+        src.TellAdoptedAway(oldHandles, pairs, this);
 
         // Freed after the hooks: a runtime finds what it keeps in a column of the old slot, which releasing clears.
         foreach ((int old, _) in roots)
@@ -1049,5 +1053,30 @@ public sealed partial class MutableDocument
 
         d.SealFirstVersion();
         return d;
+    }
+
+    // Tells the document the elements left, through its hooks that hear of removals.
+    private void TellAdoptedAway(MutableNode[] oldHandles, List<(int Old, int New)> pairs, MutableDocument to)
+    {
+        if (_hooks is not { } regs)
+        {
+            return;
+        }
+
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            if (to._kind[pairs[i].New] != (byte)NodeKind.Element)
+            {
+                continue;
+            }
+
+            foreach (HookReg r in regs)
+            {
+                if ((r.Hooks.Steps & MutationSteps.Removing) != 0)
+                {
+                    r.Hooks.AdoptedAway(oldHandles[i], to.Make(pairs[i].New));
+                }
+            }
+        }
     }
 }

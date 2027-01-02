@@ -691,13 +691,14 @@ public class ShadowCascadeWptTests
     }
 
     [Fact]
-    public void A_style_element_disabled_in_a_root_stops_applying()
+    public void A_disabled_attribute_on_a_style_element_in_a_root_does_nothing()
     {
         var p = new ShadowPage(Body);
         MutableNode root = p.Attach(p.El("host"), "<style>div{background:green;width:100px;height:100px}</style><style id=second>div{background:red}</style><div id=d></div>");
         Assert.Equal(ShadowPage.Red, p.Prop("d", "background-color"));
+        // HTML, the style element: it has no disabled content attribute (its disabled IDL attribute sets the sheet's flag).
         root.GetElementById("second").SetAttribute("disabled", string.Empty);
-        Assert.Equal(ShadowPage.Green, p.Prop("d", "background-color"));
+        Assert.Equal(ShadowPage.Red, p.Prop("d", "background-color"));
     }
 
     // ---- event-inside-slotted-node (events on the flat tree) ----

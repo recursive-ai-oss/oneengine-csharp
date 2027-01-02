@@ -26,6 +26,24 @@ public sealed partial class HtmlFrontEnd
         _pickerOwners.Remove(styledIdx);
     }
 
+    // Marks the picker of a select and the boxes made for its ::before and ::after, whose rules the select's own style says nothing about.
+    internal void MarkPickerDirty(StyledTree tree, int select)
+    {
+        if (!_baseSelects.TryGetValue(select, out int picker) || picker < 0 || tree.PseudoOf(picker) != PseudoElementKind.Picker)
+        {
+            return;
+        }
+
+        tree.MarkStyleDirty(picker);
+        for (int c = tree.FirstChildOf(picker); c >= 0; c = tree.NextSiblingOf(c))
+        {
+            if (tree.SourceIndexOf(c) < 0)
+            {
+                tree.MarkStyleDirty(c);
+            }
+        }
+    }
+
     private bool HasBaseAppearance(Node select) =>
         !_current.IsNull && _current.GetStyle(select).GetPropertyValue("appearance") is "base-select" or "base";
 

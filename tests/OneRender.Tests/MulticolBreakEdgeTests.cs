@@ -272,4 +272,17 @@ public class MulticolBreakEdgeTests
             + "<div id=n><div style='height:100px'></div></div>", columns);
         Assert.Equal(2, l.Pieces("f").Length);
     }
+
+    [Fact]
+    public void AnUnbreakablePositionedBoxPulledAboveItsContainingBlockLiesInTheColumnWhereItStarts()
+    {
+        // Break 3 section 5.1: the containing block starts in the second column; the positioned box starts in the first.
+        var l = MulticolTests.Run(Columns + "height:100px'><div style='height:120px'></div><div style='position:relative;overflow-y:clip;height:50px'>"
+            + "<div style='position:absolute;contain:size;top:-50px;width:100%;height:10000px'>"
+            + "<div id=g style='margin-left:100%;width:100%;height:30px'></div></div></div></div>");
+
+        var piece = l.Pieces("g")[0];
+        Assert.Equal(50, piece.X);
+        Assert.Equal(70, piece.Y);
+    }
 }

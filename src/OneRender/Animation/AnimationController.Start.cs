@@ -880,6 +880,23 @@ internal sealed partial class AnimationController
 
     private static int MapNode(StyledTree tree, StyledTree previous, int node)
     {
+        // A generated box has no number that lasts: one built again in place sits where a build of the whole page would not put it.
+        // It is found through the element it belongs to.
+        if (tree.PseudoTargetOf(node) is var pseudo and (Interaction.PseudoElementTarget.Before or Interaction.PseudoElementTarget.After or Interaction.PseudoElementTarget.Marker)
+            && tree.ParentOf(node) is >= 0 and int owner && tree.SourceIndexOf(owner) is >= 0 and int ownerSource)
+        {
+            StyledNode was = previous.FindBySource(ownerSource);
+            for (int c = was.IsNull ? -1 : previous.FirstChildOf(was.Index); c >= 0; c = previous.NextSiblingOf(c))
+            {
+                if (previous.PseudoTargetOf(c) == pseudo)
+                {
+                    return c;
+                }
+            }
+
+            return -1;
+        }
+
         int source = tree.SourceIndexOf(node);
         if (source >= 0)
         {

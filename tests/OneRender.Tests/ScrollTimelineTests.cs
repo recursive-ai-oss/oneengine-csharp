@@ -804,4 +804,63 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         frame.Set("width", width);
         return frame;
     }
+
+    // Web Animations 2, "at progress timeline boundary": the end of an effect counts as inside it only where the scroll can go no further in
+    // the direction of playback.
+    [Theory]
+    [InlineData(300, "60px")]
+    [InlineData(0, "50px")]
+    public void AnEffectThatEndsAtTheTimelineIsOverAtTheStartOfTheScrollRangeOnly(double scroll, string width)
+    {
+        // One subject at the top of the scroller, one at the bottom: each ends its contain range at that end of the scroll range.
+        using var page = Page("#t,#e{animation:grow linear;animation-timeline:view();animation-range:contain;height:50px}" +
+            "@keyframes grow{from{width:50px}to{width:60px}}",
+            scroll == 0 ? "<div id=s><div id=t></div><div style='height:300px'></div></div>" : "<div id=s><div style='height:300px'></div><div id=t></div><div style='height:50px'></div></div>");
+        Scroll(page, scroll == 0 ? 0 : 300);
+        Assert.Equal(width, Width(page));
+    }
+
+    // Web Animations 2, "normalize specified timing": an endless iteration fills the range like an automatic one.
+    [Fact]
+    public void AnInfiniteDurationFillsTheTimeline()
+    {
+        using var page = Page("", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        PageTimeline timeline = page.CreateScrollTimeline(page.Page.Document.GetElementById("s"));
+        PageAnimation a = page.Animate(page.Page.Document.GetElementById("t"), [], new AnimationTiming { Duration = double.PositiveInfinity }, timeline: timeline);
+        page.Advance(32);
+        Assert.Equal(100, a.GetComputedTiming().Duration);
+    }
+
+    // A scroll position set before play is the one the animation is ready with, also when no frame comes between the two.
+    [Fact]
+    public void PlayAtTheEndOfAFrameReadsTheTimelineAsScrolled()
+    {
+        using var page = Page("", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        PageTimeline timeline = page.CreateScrollTimeline(page.Page.Document.GetElementById("s"));
+        PageAnimation a = page.Animate(page.Page.Document.GetElementById("t"), [], new AnimationTiming { Duration = 1000 }, timeline: timeline);
+        page.Advance(32);
+        a.Cancel();
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 50);
+        a.Play();
+        page.StartPendingAnimations();
+        Assert.False(a.Pending);
+        Assert.Equal(50, a.CurrentTime);
+    }
+
+    // CSSOM View: a box that stops being a scroll container reads 0 and has its position again once it is one.
+    [Fact]
+    public void AScrollPositionOutlastsOverflowVisible()
+    {
+        MutableDocument document = MutableDocument.Parse(Head + "</style><div id=s><div style='height:300px'></div></div>");
+        using var page = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        MutableNode s = document.GetElementById("s");
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 80);
+        s.SetAttribute("style", "overflow:visible");
+        page.Advance(32);
+        Assert.Equal(0, page.Layout.ScrollTop(s));
+        s.SetAttribute("style", "");
+        page.Advance(48);
+        Assert.Equal(80, page.Layout.ScrollTop(s));
+    }
 }

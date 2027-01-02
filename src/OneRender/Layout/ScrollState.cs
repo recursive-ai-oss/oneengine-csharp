@@ -603,8 +603,10 @@ public sealed class ScrollState
             }
 
             Box box = boxes.PrincipalBox(styled.Make(i));
-            // A box that is not laid out, or that skips its contents (CSS Containment 2 §4), keeps its position for when it shows them.
-            if (box.IsNull || box.Values.SkipsContents || fragments.FragmentOf(box).IsNull)
+            // A box that is not laid out, or that skips its contents (CSS Containment 2 §4), keeps its position for when it shows them,
+            // and so does one that is not a scroll container now (overflow: visible or clip): it reads as 0 there, and comes back with it.
+            if (box.IsNull || box.Values.SkipsContents || fragments.FragmentOf(box).IsNull
+                || (box.Values.OverflowX is OverflowKind.Visible or OverflowKind.Clip && box.Values.OverflowY is OverflowKind.Visible or OverflowKind.Clip))
             {
                 continue;
             }

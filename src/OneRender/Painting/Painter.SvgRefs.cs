@@ -15,6 +15,9 @@ public sealed partial class Painter
     private readonly StringBuilder _refText = new();
 
     // The definition a url(#id) or url(file.svg#id) names, or null.
+    // SvgDef.Kind 2 is a mask element: its file is asked for as a mask.
+    private static ImageRequestKind KindOfReference(byte kind) => kind == 2 ? ImageRequestKind.Mask : ImageRequestKind.Default;
+
     private SvgDef? FindSvgDef(int f, string? url, byte kind)
     {
         StyledTree? tree = _boxes.Make(_tree.BoxOf(f)).Node.Tree;
@@ -25,7 +28,7 @@ public sealed partial class Painter
         }
 
         ReadOnlySpan<char> key = url.AsSpan(hash + 1);
-        if ((hash == 0 ? tree.SvgDefs : tree.ReferencedSvg?.Invoke(url)?.SvgDefs) is not { } defs)
+        if ((hash == 0 ? tree.SvgDefs : tree.ReferencedSvg?.Invoke(url, KindOfReference(kind))?.SvgDefs) is not { } defs)
         {
             return null;
         }
@@ -98,7 +101,7 @@ public sealed partial class Painter
         sb.Clear();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"")
             .Append(N(region.X)).Append(' ').Append(N(region.Y)).Append(' ').Append(N(region.Width)).Append(' ').Append(N(region.Height)).Append("\"><defs>");
-        List<SvgDef> beside = url[0] == '#' ? tree.SvgDefs : tree.ReferencedSvg!(url)!.SvgDefs;
+        List<SvgDef> beside = url[0] == '#' ? tree.SvgDefs : tree.ReferencedSvg!(url, KindOfReference(target.Kind))!.SvgDefs;
         foreach (SvgDef d in beside)
         {
             sb.Append(ReferenceEquals(d, target) && maskType is not null ? WithStyle(d.Markup, "mask-type:" + maskType) : d.Markup);

@@ -84,6 +84,9 @@ public delegate StylesheetResource? StylesheetResolver(string absoluteUrl);
 /// <summary>Where the style sheets of a document come from, and bounds on them.</summary>
 public sealed class StyleSourceOptions
 {
+    // The document's address where BaseUrl already holds that of its base element (HTML, the base element).
+    internal string? DocumentAddress { get; init; }
+
     private readonly long? _maxImportedLength;
     private readonly long? _maxMatchSteps;
 

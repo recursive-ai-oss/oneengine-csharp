@@ -110,6 +110,8 @@ internal static partial class CanonicalValueText
             case "flex-wrap": return FlexWrap(items);
             case "paint-order": return PaintOrder(items);
             case "grid-auto-flow": return GridAutoFlow(items);
+            // SVG 2 section 13.5.6: the dashes are a comma-separated list, also when written with spaces.
+            case "stroke-dasharray": return string.Join(", ", items.FindAll(x => !x.IsComma).ConvertAll(x => x.Text));
             case "flex": return Flex(items);
             case "columns": return Columns(items);
             case "overflow-clip-margin": return OverflowClipMargin(items);

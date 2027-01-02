@@ -14,7 +14,7 @@ public sealed class ViewTransitionSnapshot
     internal const long MaxBytes = 16 * 1024 * 1024;
 
     internal ViewTransitionSnapshot(IReadOnlyList<string> types, (double Width, double Height) viewport, List<ViewTransitionGroup> groups,
-        Dictionary<int, (string Address, bool Stored)> images)
+        Dictionary<int, (string Address, bool Stored, ImageRequestKind Kind)> images)
     {
         Types = types;
         Viewport = viewport;
@@ -31,7 +31,7 @@ public sealed class ViewTransitionSnapshot
     internal List<ViewTransitionGroup> Groups { get; }
 
     // The handles of the old page's image source that the pictures draw, and the address each was asked for by.
-    internal Dictionary<int, (string Address, bool Stored)> Images { get; }
+    internal Dictionary<int, (string Address, bool Stored, ImageRequestKind Kind)> Images { get; }
 }
 
 /// <summary>Why the old state of a cross-document view transition was not taken.</summary>

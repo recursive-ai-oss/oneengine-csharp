@@ -42,6 +42,9 @@ internal sealed class FormStateFeed
         internal readonly List<MutableNode> Removed = [];
         internal Func<bool>? NotesRemovals;
 
+        // Of the removed elements, those that went to another document since the page last looked, old handle to new.
+        internal readonly List<KeyValuePair<MutableNode, MutableNode>> Adopted = [];
+
         /// <summary>Whether the page has form state changes waiting, without taking them.</summary>
         internal bool HasPending(MutableDocument doc, WorkingSnapshot snapshot) =>
             (Inbox.Count != 0 || doc.HasFormChangesToTake) && feed.HasPending(this, doc, snapshot);
@@ -64,6 +67,9 @@ internal sealed class FormStateFeed
 
         /// <summary>Moves the elements removed since the last call into <paramref name="into"/>.</summary>
         internal void TakeRemoved(List<MutableNode> into) => feed.TakeRemoved(this, into);
+
+        /// <summary>Moves the adoptions of removed elements since the last call into <paramref name="into"/>.</summary>
+        internal void TakeAdopted(Dictionary<MutableNode, MutableNode> into) => feed.TakeAdopted(this, into);
 
         /// <summary>Stops delivering to the page.</summary>
         internal void Leave() => feed.Leave(this);
@@ -88,6 +94,8 @@ internal sealed class FormStateFeed
         public override MutationSteps Steps => MutationSteps.Removing;
 
         public override bool ElementsOnly => true;
+
+        internal override void AdoptedAway(MutableNode oldNode, MutableNode newNode) => feed.NoteAdopted(oldNode, newNode);
 
         // This runs for every node that leaves the tree: what has no state here must cost next to nothing.
         public override void RemovingSteps(MutableNode removed, MutableNode oldParent)
@@ -173,6 +181,33 @@ internal sealed class FormStateFeed
         {
             into.AddRange(page.Removed);
             page.Removed.Clear();
+        }
+    }
+
+    private void TakeAdopted(Subscription page, Dictionary<MutableNode, MutableNode> into)
+    {
+        lock (_gate)
+        {
+            foreach ((MutableNode old, MutableNode now) in page.Adopted)
+            {
+                into[old] = now;
+            }
+
+            page.Adopted.Clear();
+        }
+    }
+
+    private void NoteAdopted(MutableNode old, MutableNode now)
+    {
+        lock (_gate)
+        {
+            foreach (WeakReference<Subscription> w in _pages)
+            {
+                if (w.TryGetTarget(out Subscription? s) && s.NotesRemovals?.Invoke() == true)
+                {
+                    s.Adopted.Add(new(old, now));
+                }
+            }
         }
     }
 

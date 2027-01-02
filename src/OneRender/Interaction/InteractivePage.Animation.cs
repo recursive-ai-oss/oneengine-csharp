@@ -97,7 +97,11 @@ public sealed partial class InteractivePage
             hover |= RefreshHover() | FlushStates(cancellationToken);
         }
 
-        if (_focusFixupDue)
+        if (_focusFixupDue && !_focusFixupShown)
+        {
+            _focusFixupShown = true;
+        }
+        else if (_focusFixupDue)
         {
             _focusFixupDue = false;
             if (!_focused.IsNull && !IsFocusableNode(_focused))
@@ -174,8 +178,20 @@ public sealed partial class InteractivePage
         StartWaitingAnimations();
         if (_page.Motion is { HasPendingWork: true } motion)
         {
+            // What starts here takes its start from a progress timeline, which the frame may have read before the page last scrolled.
+            if (TimelinesStale)
+            {
+                RefreshTimelineKeys();
+                motion.UpdateTimelines();
+            }
+
             motion.RunPendingTasks();
             motion.RunMicrotasks();
+            // Such an animation starts part of the way along, so its effect shows from now on.
+            if (motion.ProgressCount > 0)
+            {
+                ShowMotion(motion);
+            }
         }
 
         if (_page.Styled.Frames is { } frames)

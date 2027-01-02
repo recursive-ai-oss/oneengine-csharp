@@ -27,6 +27,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (positioned boxes inside inline blocks of vertical-lr text)
 
 - A fixed or absolute box inside an inline-level box in `vertical-lr` lines is placed and sized in the page's axes, not with them swapped.
+### Added (mask requests)
+
+- Lookups for files `mask-image` names now say so with `ImageRequestKind.Mask`, through new `IImageSource` and `IResourceResolver` overloads that ignore the kind by default, so that a host can request those files with CORS as CSS Masking requires. `ImageStore.Add(address, kind, bytes)` hands it what such a request brought, kept apart from other bytes of the same address. A class that wraps another source or resolver has to pass the new overloads on.
+
+### Fixed (scroll-driven animations)
+
+- A view timeline effect that ends where the scroll range starts, part of the way through the timeline, is over there.
+- An infinite iteration duration on a progress timeline fills the timeline like an automatic one.
+- An animation that becomes ready at the end of a frame reads its progress timeline as the page is scrolled then, and shows from there.
+- Reversing at a playback rate of 0 on a progress timeline holds no time.
+- A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
+- Setting the target of a script animation makes no style change event.
+- A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
+### Fixed (the picker of a select with base appearance)
+
+- An open picker is painted again when a class or state above it changes what its `::picker(select)` rules say.
+- A picker opened through the document's form state (`showPicker()`) closes when it stops having its base appearance, also when that change reaches the page in the same flush as the opening.
+
 ### Fixed (top scrollbar gutter of a vertical root)
 
 - Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
@@ -40,7 +58,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (`:focus { display: none }`)
 
-- An element whose `:focus` style stops it from being rendered loses focus at the next frame, with `blur`.
+- An element whose `:focus` style stops it from being rendered loses focus one frame later, with `blur`; the first frame shows it as that style says.
 
 ### Fixed (corners of the focus ring)
 
@@ -53,6 +71,26 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (Shift+End at the end of a line)
 
 - Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
+### Fixed (containment around columns)
+
+- A relatively positioned box in columns of a layout- or paint-contained box no longer adds to the document's scrollable overflow (CSS Containment 2 sections 3.2 and 3.4).
+
+### Fixed (forced breaks after flex and grid items)
+
+- A `break-after` on any item of a flex line or grid row, not only the last, breaks after the line (CSS Flexible Box Layout 1 section 10).
+
+### Fixed (floats in columns)
+
+- A `break-inside: avoid` float taller than a column starts the next column and carries on through the ones after it instead of overflowing one (CSS Fragmentation 3 section 4.4).
+- Clearance in `column-fill: auto` columns of a set height does not pass floats that stand in a later column, in the overflow of a set-height box (section 5.1).
+
+### Fixed (columns on pages)
+
+- Balanced columns on pages are no taller than the room left on the page and continue on the next one, so `break-inside: avoid` boxes in them are kept whole (CSS Multi-column Layout 1 section 7.1). Balanced columns grow to hold their tallest unbreakable-by-request box.
+
+### Fixed (positioned boxes pulled above their containing block in columns)
+
+- An unbreakable positioned box whose top offset puts it before the column its containing block starts in is placed in the column where it starts.
 
 ### Added (style images still loading)
 

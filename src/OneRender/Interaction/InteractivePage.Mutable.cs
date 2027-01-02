@@ -529,6 +529,7 @@ public sealed partial class InteractivePage
         }
 
         AttachWaitingBeforeStyleChange();
+        NoteModeAtOpen();
         _flushing = true;
         OneRender.Text.IFontResourceResolver? savedResolver = EnterFontScope();
         InputOutcome result;
@@ -1271,12 +1272,35 @@ public sealed partial class InteractivePage
 
     private readonly List<MutableNode> _removed = [];
 
+    // Removed elements that live on in another document, until the events queued for them are dispatched.
+    private readonly Dictionary<MutableNode, MutableNode> _adopted = [];
+
+    // DOM 4.5 "adopt" keeps a node's identity; here it gets a new handle, which an event queued for the old one goes to.
+    internal MutableNode AdoptedHandle(MutableNode old)
+    {
+        // What was adopted since the last flush is not taken yet.
+        _feed?.TakeAdopted(_adopted);
+        while (old.IsStale && _adopted.TryGetValue(old, out MutableNode now))
+        {
+            old = now;
+        }
+
+        return old;
+    }
+
     // The elements of `snapshot` that have been removed since the last call, also those put back elsewhere or where they were: they start
     // their scrolling again at 0, as in browsers. A state-preserving move removes nothing.
     private HashSet<int>? TakeRemovedElements(WorkingSnapshot snapshot)
     {
         _removed.Clear();
         _feed?.TakeRemoved(_removed);
+        // Kept only while an event may still be on its way.
+        if (_page.Motion is not { PendingEvents.Length: > 0 })
+        {
+            _adopted.Clear();
+        }
+
+        _feed?.TakeAdopted(_adopted);
         HashSet<int>? found = null;
         foreach (MutableNode m in _removed)
         {

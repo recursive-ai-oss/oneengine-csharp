@@ -260,6 +260,7 @@ public sealed partial class MutableDocument
         return new StyleSourceOptions
         {
             BaseUrl = o.BaseUrl,
+            DocumentAddress = o.DocumentAddress,
             Resolver = o.Resolver,
             UserSheets = o.UserSheets,
             IncludeUserAgentSheet = o.IncludeUserAgentSheet,

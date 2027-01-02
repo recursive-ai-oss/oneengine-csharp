@@ -298,7 +298,17 @@ public sealed partial class MutableDocument
         }
 
         SetFormFlag(element.Key, kind, value);
+        if (kind == FormStateKind.Open && value == true)
+        {
+            LastOpened = (element, _dirty ? -1 : _version);
+        }
     }
+
+    /// <summary>
+    /// The element last given the open state, and the committed version the document was at then, or -1 when it had edits of its own
+    /// since that version. A page that shows that version still knows what the element looked like as it opened.
+    /// </summary>
+    internal (MutableNode Element, long Version) LastOpened { get; private set; }
 
     internal bool HasFormStates => _formStates is { Count: > 0 };
 

@@ -245,7 +245,6 @@ internal static partial class ValueGrammar
         ["animation-range"] = "[ <anim-range-edge> <anim-range-edge>? ]#",
         // Animation Triggers 1: one trigger an animation, for now (csswg-drafts#12399), and `none` as any item of the name list.
         ["animation-trigger"] = "[ none | <dashed-ident> [ none | play | play-once | play-forwards | play-backwards | pause | reset | replay ]{1,2} ]#",
-        ["timeline-trigger-source"] = "<single-animation-timeline>#",
         ["timeline-trigger-name"] = "[ none | <dashed-ident> ]#",
         ["object-position"] = "<position>",
         ["perspective-origin"] = "<position>",

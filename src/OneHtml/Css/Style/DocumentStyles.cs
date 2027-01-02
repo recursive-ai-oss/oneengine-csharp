@@ -2537,6 +2537,18 @@ public sealed partial class DocumentStyles
             }
         }
 
+        // Likewise a ::picker(select) style and the options that inherit through it: a select a pseudo-element rule reaches is matched again.
+        if (pseudoAffected is not null)
+        {
+            foreach (int index in pseudoAffected)
+            {
+                if (StyleEngine.IsSelect(new Node(newDocument, index)))
+                {
+                    affected.Add(index);
+                }
+            }
+        }
+
         ulong[]? customOnly = view.RunWorklist(affected, !ReferenceEquals(engine, _engine), cancellationToken, replace, inheritOnlyFrom: ReferenceEquals(engine, _engine) ? _doc : null, newToOld: newToOld, reinherit: reinherit, classify: true, visit: inherit);
         if (pseudoAffected is not null)
         {

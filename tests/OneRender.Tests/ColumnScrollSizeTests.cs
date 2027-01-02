@@ -25,4 +25,16 @@ public class ColumnScrollSizeTests
         Assert.Equal(width, p.Layout.ScrollWidth(Ix.Id(p, "b")));
         Assert.Equal(height, p.Layout.ScrollHeight(Ix.Id(p, "b")));
     }
+
+    [Theory]
+    [InlineData("contain:layout")]
+    [InlineData("contain:paint")]
+    public void ARelativeBoxInColumnsOfAContainedBoxDoesNotScrollTheDocument(string contain)
+    {
+        // Containment 2 sections 3.2 and 3.4.
+        InteractivePage p = Ix.Page("<!DOCTYPE html><html id=h><div style='columns:2;" + contain
+            + "'><div style='height:100px;position:relative;top:600px'></div></div>", 800, 600);
+
+        Assert.Equal(600, p.Layout.ScrollHeight(Ix.Id(p, "h")));
+    }
 }

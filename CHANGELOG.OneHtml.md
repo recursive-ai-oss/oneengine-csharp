@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline functions)
+
+- `view()` no longer takes an axis between its two insets, and `timeline-trigger-source` checks the arguments of `scroll()` and `view()`.
+### Fixed (inheritance through ::picker(select))
+
+- The options of a drop-down select with base appearance, and everything else in its picker, inherit from `::picker(select)`, which holds them in the flat tree.
+
 ### Fixed (longhands the columns shorthand leaves out)
 
 - `columns` sets the longhands it leaves out to `auto`, not `initial`.

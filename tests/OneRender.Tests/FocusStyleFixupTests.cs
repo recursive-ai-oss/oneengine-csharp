@@ -14,7 +14,7 @@ public class FocusStyleFixupTests
         new(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, Scrollbars = ScrollbarMode.Hidden };
 
     [Fact]
-    public void AnElementThatFocusStopsFromRenderingLosesFocusAtTheNextFrame()
+    public void AnElementThatFocusStopsFromRenderingLosesFocusAfterOneFrame()
     {
         MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><style>#a:focus{display:none}</style><body><div id=a tabindex=0>x</div>");
         InteractivePage page = InteractivePage.Create(document, Options());
@@ -38,7 +38,13 @@ public class FocusStyleFixupTests
         Assert.Equal("none", page.GetResolvedValue(page.Page.Document.GetElementById("a"), "display"));
         Assert.Equal(0, blurred);
 
+        // The first frame shows the element hidden and still focused.
         page.Advance(16);
+        Assert.False(page.FocusedElement.IsNull);
+        Assert.Equal("none", page.GetResolvedValue(page.Page.Document.GetElementById("a"), "display"));
+        Assert.True(page.IsAnimating);
+
+        page.Advance(32);
         Assert.True(page.FocusedElement.IsNull);
         Assert.Equal(1, blurred);
         Assert.Equal("block", seen);

@@ -50,4 +50,17 @@ public class BackgroundEdgeTests
         const string circle = "<div style='margin:8px;width:47px;height:47px;border-radius:50%;background:green;";
         Assert.Equal(Pixels(Render(circle + "'></div>")), Pixels(Render(circle + "transform:rotate(45deg)'></div>")));
     }
+
+    // Two half-covered pixels of one color drawn over each other are not a solid pixel, so the fill runs under a solid border of its color.
+    [Fact]
+    public void ABackgroundUnderASolidBorderOfItsColorHasNoSeam()
+    {
+        RgbaImage img = Render("<div style='width:20px;height:20px;border:5px solid black;background:black;transform:translate(.5px,.5px)'></div>");
+        int[] p = Pixels(img);
+        for (int i = 1; i < 30; i++)
+        {
+            Assert.Equal(0, p[((15 * 64) + i) * 4]);
+            Assert.Equal(0, p[((i * 64) + 15) * 4]);
+        }
+    }
 }
