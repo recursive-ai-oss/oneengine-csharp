@@ -114,6 +114,43 @@ public class AnimatedAttrTaintTests
         }
     }
 
+    // The values a script writes for standard properties are substituted like a rule's, and refused a URL like one.
+    [Theory]
+    [InlineData("background-image", "image-set(var(--s))")]
+    [InlineData("background-image", "image-set(var(\\2d\\2d s))")]
+    [InlineData("background-image", "image-set(attr(href))")]
+    [InlineData("background", "image-set(var(--s))")]
+    [InlineData("list-style-image", "image-set(var(--s))")]
+    [InlineData("border-image-source", "image-set(var(--s))")]
+    [InlineData("cursor", "image-set(var(--s)), auto")]
+    [InlineData("content", "image-set(var(--s))")]
+    public void AScriptKeyframeOfAStandardPropertyCannotPutTaintedTextInAUrl(string property, string keyframe)
+    {
+        InteractivePage p = Page("#box{--s:attr(href)}");
+        p.Advance(0);
+        PageAnimation a = p.Animate(Ix.Id(p, "box"), [new AnimationKeyframe().Set(property, keyframe), new AnimationKeyframe().Set(property, keyframe)],
+            new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+        a.Pause();
+        a.CurrentTime = 500;
+        string longhand = property == "background" ? "background-image" : property;
+        Assert.DoesNotContain("example.test", p.GetResolvedValue(Ix.Id(p, "box"), longhand) ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("example.test", p.GetAnimatedValue(Ix.Id(p, "box"), longhand) ?? "", StringComparison.Ordinal);
+    }
+
+    // Why nothing gets through above: a script keyframe of a standard property has no var() substituted, whoever wrote the text.
+    // Substituting it would need the URL rule applied there too.
+    [Fact]
+    public void AScriptKeyframeOfAStandardPropertySubstitutesNoVar()
+    {
+        InteractivePage p = Page("#box{--s:'https://example.test/a.png'}");
+        p.Advance(0);
+        PageAnimation a = p.Animate(Ix.Id(p, "box"), [new AnimationKeyframe().Set("background-image", "image-set(var(--s))"), new AnimationKeyframe().Set("background-image", "image-set(var(--s))")],
+            new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+        a.Pause();
+        a.CurrentTime = 500;
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+    }
+
     [Fact]
     public void ATransitionFromATaintedValueKeepsTheTaint()
     {
