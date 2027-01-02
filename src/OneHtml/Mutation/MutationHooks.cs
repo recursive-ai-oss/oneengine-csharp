@@ -140,6 +140,12 @@ public class MutationHooks
     {
     }
 
+    // Run on the hooks of the document an element left, for those that hear of removals: what that document's pages queued for the
+    // node follows it to its new handle.
+    internal virtual void AdoptedAway(MutableNode oldNode, MutableNode newNode)
+    {
+    }
+
     /// <summary>An attribute node moved to another document together with its element, or was adopted by <see cref="MutableNode.SetAttributeNode"/>. Like <see cref="NodeAdopted"/> for attribute nodes.</summary>
     /// <param name="oldNode">The handle in the old document (stale).</param>
     /// <param name="newNode">The handle in this document.</param>

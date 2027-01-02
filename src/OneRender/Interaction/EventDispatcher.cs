@@ -232,7 +232,12 @@ public sealed class EventDispatcher
         // An event queued for a node that was released since (an animation event of a removed element) has nothing left to go to.
         if (r.IsNode && r.Node.IsStale)
         {
-            return true;
+            if (_bridge.Page?.AdoptedHandle(r.Node) is not { IsStale: false } now)
+            {
+                return true;
+            }
+
+            r = new H.EventTargetRef(now);
         }
 
         if (!isClick && !H.EventDispatcher.HasListeners(r, e.Type))
