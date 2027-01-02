@@ -65,6 +65,18 @@ public class FrameHostTests
 
     private static Node Id(InteractivePage p, string id) => p.Page.Document.GetElementById(id);
 
+    // An object whose data the host runs as a document (typed SVG, say) shows that document, though its address also names a picture.
+    [Fact]
+    public void AnObjectWithAHostedDocumentShowsItNotThePicture()
+    {
+        var host = new Host();
+        host.Frames["o"] = Make("<body style='margin:0;background:red'>");
+        InteractivePage p = Make("<object id=o type=image/svg+xml data=a.svg style='display:block;width:200px;height:50px'></object>", host);
+        Paint(p);
+        Assert.True(p.TryGetFramePage(Id(p, "o"), out InteractivePage? frame));
+        Assert.Same(host.Frames["o"], frame);
+    }
+
     // CSS Color Adjust 1 section 2.2: a frame's document prefers the scheme its element uses, the root's when the element's is normal.
     [Theory]
     [InlineData("", "", false)]
