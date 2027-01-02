@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using OneRender.Style;
 
 namespace OneRender.Tree;
 
@@ -16,7 +17,9 @@ internal enum DrawingContent : byte
 // drawing notes it here and the markup is written when first read, so that the flushes script forces between two paints write it once.
 public sealed partial class StyledTree
 {
-    private Dictionary<int, HtmlFrontEnd>? _unwritten;
+    // With each, who writes it and the style it was restyled to, which an animation may have moved the node away from by the time it is
+    // written; the markup is of the cascaded style, as when written at once.
+    private Dictionary<int, (HtmlFrontEnd Writer, ComputedValues Style)>? _unwritten;
 
     // For a drawing ever left unwritten: a number that moves with each change of it, which its markup cannot be asked for.
     private Dictionary<int, int>? _drawingStamps;
@@ -28,10 +31,10 @@ public sealed partial class StyledTree
     // What the waiting drawings hold that is asked for without writing them.
     private Dictionary<int, DrawingContent>? _unwrittenContent;
 
-    internal void LeaveUnwritten(int node, HtmlFrontEnd writer, DrawingContent content)
+    internal void LeaveUnwritten(int node, HtmlFrontEnd writer, StyleId style, DrawingContent content)
     {
         (_unwrittenContent ??= [])[node] = content;
-        (_unwritten ??= [])[node] = writer;
+        (_unwritten ??= [])[node] = (writer, Styles[style]);
         (_drawingStamps ??= [])[node] = ++_stamps;
         ReplacedChanges++;
     }
@@ -58,7 +61,7 @@ public sealed partial class StyledTree
     {
         while (_unwritten is { Count: > 0 })
         {
-            using Dictionary<int, HtmlFrontEnd>.Enumerator first = _unwritten.GetEnumerator();
+            using Dictionary<int, (HtmlFrontEnd, ComputedValues)>.Enumerator first = _unwritten.GetEnumerator();
             first.MoveNext();
             Write(first.Current.Key);
         }
@@ -66,9 +69,9 @@ public sealed partial class StyledTree
 
     private void Write(int node)
     {
-        if (_unwritten!.Remove(node, out HtmlFrontEnd? writer))
+        if (_unwritten!.Remove(node, out (HtmlFrontEnd Writer, ComputedValues Style) waiting))
         {
-            writer.WriteDrawing(this, node);
+            waiting.Writer.WriteDrawing(this, node, Styles.Derive(StyleOf(node), in waiting.Style));
         }
     }
 

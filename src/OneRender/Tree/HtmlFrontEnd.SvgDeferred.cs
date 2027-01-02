@@ -11,7 +11,7 @@ public sealed partial class HtmlFrontEnd
     /// Leaves the markup of a restyled drawing to be written when it is read. Only where writing it does nothing else: no elements are
     /// styled, moved or loaded by it.
     /// </summary>
-    private bool TryDeferDrawing(StyledTree tree, int node, LayoutNode element, StyleSource styles)
+    private bool TryDeferDrawing(StyledTree tree, int node, LayoutNode element, StyleSource styles, StyleId resolved)
     {
         if (tree.FirstChildOf(node) >= 0 || tree.HasSvgMotion || tree.WrittenSourceOf(node) is null
             || VisitedSvgStyles(element, styles) is not null)
@@ -30,7 +30,7 @@ public sealed partial class HtmlFrontEnd
 
         SvgOffsetShapes.Refresh(element, tree.OffsetShapes, _svgText);
         tree.KeepSvgWrites(node);
-        tree.LeaveUnwritten(node, this, content);
+        tree.LeaveUnwritten(node, this, resolved, content);
         tree.NoteReplaced(node);
         return true;
     }
@@ -70,7 +70,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // Writes a drawing left unwritten, from the styles the page shows: nothing in it has changed since, or it would be waiting anew.
-    internal void WriteDrawing(StyledTree tree, int node)
+    internal void WriteDrawing(StyledTree tree, int node, StyleId style)
     {
         int source = tree.SourceIndexOf(node);
         StyleSource styles = _current;
@@ -80,7 +80,6 @@ public sealed partial class HtmlFrontEnd
         }
 
         LayoutNode element = styles.Document.GetNode(source);
-        StyleId style = tree.StyleOf(node);
         SvgSerializer.ReadSize(element, out double w, out double h, out _);
         double vw = double.IsNaN(w) ? 300 : w, vh = double.IsNaN(h) ? 150 : h;
         tree.SetWrittenDrawing(node, SvgMarkup(tree, node, element, styles, style, (n, cs) => OffsetTransformOf(n, cs, style, vw, vh), sync: false));
