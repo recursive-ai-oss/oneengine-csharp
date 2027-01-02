@@ -345,6 +345,10 @@ public sealed partial class PagedDocument
                     }
 
                     break;
+                case GeneratedItemKind.Unsupported when it.A == "url" && it.B.Length > 0:
+                    // CSS Paged Media 3 section 6: a margin box's content may hold images.
+                    sb.Append("<img src=\"").Append(Attr(it.B)).Append("\">");
+                    break;
                 case GeneratedItemKind.StringRef:
                     sb.Append(Escape(Lookup(_strings, it.A, it.B, pageIndex)));
                     break;
@@ -484,7 +488,7 @@ public sealed partial class PagedDocument
             // The page box: its border and padding sit inside the margins; the page area is what is left.
             sb.Append("<div class=\"orbox\" style=\"left:").Append(Px(g.MarginLeft - g.InsetLeft)).Append(";top:").Append(Px(g.MarginTop - g.InsetTop))
                 .Append(";width:").Append(Px(g.Width - (g.MarginLeft - g.InsetLeft) - (g.MarginRight - g.InsetRight)))
-                .Append(";height:").Append(Px(g.Height - (g.MarginTop - g.InsetTop) - (g.MarginBottom - g.InsetBottom))).Append(';').Append(Attr(style.BoxCss)).Append(Attr(_canvasCss)).Append("\"></div>");
+                .Append(";height:").Append(Px(g.Height - (g.MarginTop - g.InsetTop) - (g.MarginBottom - g.InsetBottom))).Append(';').Append(Attr(style.BoxCss)).Append(_canvasCss).Append("\"></div>");
         }
 
         for (int b = 0; b < 16; b++)
@@ -535,14 +539,18 @@ public sealed partial class PagedDocument
         sb.Append(".orbox{position:absolute;box-sizing:border-box;margin:0;border:0 solid;background:transparent;color:inherit}.orpg{margin:0;padding:0;border:0;position:relative;overflow:hidden;box-sizing:border-box;width:").Append(Px(style.Geometry.Width)).Append(";height:").Append(Px(style.Geometry.Height)).Append(';');
         sb.Append(_rootCss);
 
-        sb.Append(Attr(style.Css));
+        sb.Append(StyleText(style.Css));
         sb.Append("}.ormb{margin:0;padding:0;border:0;position:absolute;box-sizing:border-box;display:flex;flex-direction:column}</style></head><body>");
         return sb.ToString();
     }
 
     private static readonly string[] InheritedRootProperties = ["font-family", "font-size", "font-weight", "font-style", "line-height", "color", "direction"];
 
-    // Style attribute and <style> text must not be able to close their container.
+    // The content of a <style> element is raw text, where character references are not decoded: only "<" is written as a CSS escape,
+    // so that the text cannot close the element.
+    private static string StyleText(string css) => css.Replace("<", "\\3C ", StringComparison.Ordinal);
+
+    // Style attribute text must not be able to close its container.
     private static string Attr(string css) => css.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal);
 
     private static string Escape(string text) => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
@@ -1020,6 +1028,13 @@ public sealed partial class PagedDocument
             {
                 outer[k] = fixedOuter[k];
             }
+        }
+
+        // A middle box with no neighbour has no imaginary box to share with: it takes the whole side.
+        if (gen[1] && auto[1] && !gen[0] && !gen[2])
+        {
+            outer[1] = avail;
+            return;
         }
 
         if (gen[1])

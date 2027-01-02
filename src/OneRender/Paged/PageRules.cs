@@ -1295,7 +1295,8 @@ internal sealed class PageRuleSet
             // Margins may be negative: the page area is then larger than the page and the content reaches past its edge.
             if (TryParseLength(margin[k]!, _em, k % 2 == 0 ? h : w, out double px))
             {
-                return px;
+                // The page area is placed on whole CSS px, as boxes are snapped inside it: a margin of 1cm is 38px.
+                return Math.Round(px, MidpointRounding.AwayFromZero);
             }
 
             Diagnostics.Add(DiagnosticKind.InvalidValue, "page margin '" + margin[k] + "' is not a length; the default is used");

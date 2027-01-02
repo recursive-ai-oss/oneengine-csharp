@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (page margins and page-margin boxes)
+
+- `@page` margins are whole CSS px (a 1cm margin is 38px), so print output lines up with boxes placed inside the page.
+- A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
+- An image in a margin box's `content` is drawn.
+- A centre margin box with no neighbours takes the whole side.
+
 ### Fixed (multi-column breaking and balancing)
 
 - An auto-height multi-column container inside one that balances its columns balances its own, also with `column-fill: auto`.

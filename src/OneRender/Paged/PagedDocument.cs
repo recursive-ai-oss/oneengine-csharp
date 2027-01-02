@@ -221,7 +221,7 @@ public sealed partial class PagedDocument
             string v = rs.GetPropertyValue(p);
             if (v.Length > 0 && v.Length < 512)
             {
-                sb.Append(p).Append(':').Append(Attr(v)).Append(';');
+                sb.Append(p).Append(':').Append(StyleText(v)).Append(';');
             }
         }
 
