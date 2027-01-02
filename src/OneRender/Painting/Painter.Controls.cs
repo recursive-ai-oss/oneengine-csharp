@@ -901,11 +901,12 @@ public sealed partial class Painter
 
 public sealed partial class Painter
 {
-    // HTML §15.3.13 (fieldset and legend): the top border is drawn centred on the rendered legend, inside the space the legend's margin box
-    // takes, and it is left out behind the legend. `legend` is the legend's border box where layout put it, ignoring relative positioning and
-    // transforms; `shift` is how far down from the fieldset's edge the border is drawn; `end` is the bottom of the legend's margin box, down to
-    // which no border is painted behind the legend.
-    private bool FindLegend(int fieldset, double borderTop, out Rect legend, out double shift, out double end)
+    // HTML §15.3.13 (fieldset and legend): the block-start border (the top one, or in a vertical writing mode the left or right one) is
+    // drawn centred on the rendered legend, inside the space the legend's margin box takes, and it is left out behind the legend. `legend`
+    // is the legend's border box where layout put it, ignoring relative positioning and transforms; `shift` is how far in from the
+    // fieldset's edge the border is drawn; `end` is the far edge of the legend's margin box in the block direction, up to which no border
+    // is painted behind the legend.
+    private bool FindLegend(int fieldset, BlockStartSide side, double border, out Rect legend, out double shift, out double end)
     {
         for (int c = _tree.FirstChildOf(fieldset); c >= 0; c = _tree.NextSiblingOf(c))
         {
@@ -924,9 +925,27 @@ public sealed partial class Painter
                 }
 
                 legend = new Rect(x, y, bb.Width, bb.Height);
-                end = y + bb.Height + v.MarginBottom.ResolveOr(width, 0);
-                double outer = v.MarginTop.ResolveOr(width, 0) + bb.Height + v.MarginBottom.ResolveOr(width, 0);
-                shift = Math.Max(0, Math.Floor(Math.Min(y - _absY[fieldset] + ((bb.Height - borderTop) / 2), outer - borderTop)));
+                double size, before, after, offset;
+                if (side == BlockStartSide.Top)
+                {
+                    (size, offset) = (bb.Height, y - _absY[fieldset]);
+                    (before, after) = (v.MarginTop.ResolveOr(width, 0), v.MarginBottom.ResolveOr(width, 0));
+                    end = y + size + after;
+                }
+                else if (side == BlockStartSide.Left)
+                {
+                    (size, offset) = (bb.Width, x - _absX[fieldset]);
+                    (before, after) = (v.MarginLeft.ResolveOr(width, 0), v.MarginRight.ResolveOr(width, 0));
+                    end = x + size + after;
+                }
+                else
+                {
+                    (size, offset) = (bb.Width, _absX[fieldset] + width - (x + bb.Width));
+                    (before, after) = (v.MarginRight.ResolveOr(width, 0), v.MarginLeft.ResolveOr(width, 0));
+                    end = x - after;
+                }
+
+                shift = Math.Max(0, Math.Floor(Math.Min(offset + ((size - border) / 2), before + size + after - border)));
                 return true;
             }
         }
@@ -935,4 +954,19 @@ public sealed partial class Painter
         shift = end = 0;
         return false;
     }
+
+    private enum BlockStartSide
+    {
+        Top,
+        Left,
+        Right,
+    }
+
+    // Moves the block-start edge of a fieldset's boxes in to where its border is drawn.
+    private static RectF WithoutStart(in RectF r, BlockStartSide side, float by) => side switch
+    {
+        BlockStartSide.Top => new RectF(r.X, r.Y + by, r.Width, Math.Max(0, r.Height - by)),
+        BlockStartSide.Left => new RectF(r.X + by, r.Y, Math.Max(0, r.Width - by), r.Height),
+        _ => new RectF(r.X, r.Y, Math.Max(0, r.Width - by), r.Height),
+    };
 }

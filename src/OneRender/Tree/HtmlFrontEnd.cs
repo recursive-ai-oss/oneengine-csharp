@@ -530,7 +530,19 @@ public sealed partial class HtmlFrontEnd
         // Tables, row groups, rows and column groups take children like any other parent: the boxes of the whole table are generated again from the styled
         // nodes (anonymous rows and cells included, CSS 2 section 17.2.1), and what the table's attributes give its cells (cellpadding, border) is read from
         // the nearest table when a cell is made, so a row made later gets it too.
-        return element.LocalName is "fieldset" or "legend" or "details" ? -1 : 1;
+        return element.LocalName is "fieldset" or "legend" or "details" || IsContentsInFieldset(styledIdx) ? -1 : 1;
+    }
+
+    // A legend added under display: contents elements of a fieldset may be the rendered one, which leaves the content box (HTML §15.3.13).
+    private bool IsContentsInFieldset(int styledIdx)
+    {
+        int at = styledIdx;
+        while (at >= 0 && _tree.Styles[_tree.StyleOf(at)].Display.IsContents)
+        {
+            at = _tree.ParentOf(at);
+        }
+
+        return at != styledIdx && at >= 0 && _tree.Styles[_tree.StyleOf(at)].IsFieldsetContent;
     }
 
     // Which descendants a build makes follows the cascaded display: an animation or transition writes its own into the row after the build.
