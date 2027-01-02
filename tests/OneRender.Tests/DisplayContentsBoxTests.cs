@@ -41,6 +41,17 @@ public class DisplayContentsBoxTests
         Assert.Equal(Of(fresh, "l"), Of(p, "l"));
     }
 
+    [Fact]
+    public void TheRenderedLegendIsTheFirstOneSlottedIntoAFieldset()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><div><template shadowrootmode=open><fieldset><slot></slot></fieldset></template><legend id=a>a</legend><legend id=b>b</legend></div>");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        InteractivePage plain = InteractivePage.Create("<!DOCTYPE html><div><fieldset><legend id=b>b</legend></fieldset></div>", Options());
+        Assert.NotEqual(Of(plain, "b"), Of(p, "b"));
+        md.GetElementById("a").Remove();
+        Assert.Equal(Of(plain, "b"), Of(p, "b"));
+    }
+
     [Theory]
     [InlineData("<textarea id=t style='display:contents'>a</textarea>")]
     [InlineData("<select id=t style='display:contents'></select>")]

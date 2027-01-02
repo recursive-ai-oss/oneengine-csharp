@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (slotted legends and breaks in options)
+
+- The rendered legend of a fieldset is found in the flat tree, so a legend slotted into a fieldset in a shadow tree is one.
+- A `br` put into a list box option by script breaks no line.
+
 ### Fixed (dimension attributes and computed values)
 
 - `width`, `height`, `hspace` and `vspace` on `marquee`, `width` on `col` and `height` on `tr` are part of the computed values, and a dimension attribute computes to its number (`00523` is `523px`).

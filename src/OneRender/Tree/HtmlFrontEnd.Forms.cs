@@ -978,6 +978,12 @@ public sealed partial class HtmlFrontEnd
                 return AdjustOption(element, style);
             }
 
+            // An option of a list box or a drop-down shows its label, which is its text: a br in it breaks no line.
+            if (IsHtmlTag(element, "br") && IsHtmlTag(element.Parent, "option") && !BaseSelectContents(SelectAbove(element)) && !_tree.Styles[style].Display.IsNone)
+            {
+                return DisplayNoneStyle(style);
+            }
+
             if (IsHtmlTag(element, "img"))
             {
                 return AdjustBrokenImage(element, style, parentStyle);
@@ -1556,7 +1562,7 @@ public sealed partial class HtmlFrontEnd
     // box for the fieldset. It keeps the style it inherited from its parent element.
     private void HoistRenderedLegend(StyleSource styles, LayoutNode element, int node)
     {
-        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") && !IsContents(styles, element.Parent) || !IsRenderedLegend(styles, element))
+        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.FlatParent, "fieldset") && !IsContents(styles, element.FlatParent) || !IsRenderedLegend(styles, element))
         {
             return;
         }
@@ -1844,10 +1850,11 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
-        LayoutNode fieldset = element.Parent;
+        // The fieldset's children are those of the flat tree, where a slot is one more display: contents element.
+        LayoutNode fieldset = element.FlatParent;
         while (!fieldset.IsNull && fieldset.Kind == NodeKind.Element && IsContents(styles, fieldset))
         {
-            fieldset = fieldset.Parent;
+            fieldset = fieldset.FlatParent;
         }
 
         if (fieldset.IsNull || !IsHtmlTag(fieldset, "fieldset"))
@@ -1856,7 +1863,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         // Preorder over the fieldset's flat children: only display: contents elements are entered.
-        LayoutNode n = fieldset.FirstChild;
+        LayoutNode n = fieldset.FlatFirstChild;
         while (!n.IsNull)
         {
             if (n.Kind == NodeKind.Element)
@@ -1867,23 +1874,23 @@ public sealed partial class HtmlFrontEnd
                     return n.Equals(element);
                 }
 
-                if (contents && !n.FirstChild.IsNull)
+                if (contents && !n.FlatFirstChild.IsNull)
                 {
-                    n = n.FirstChild;
+                    n = n.FlatFirstChild;
                     continue;
                 }
             }
 
-            while (n.NextSibling.IsNull)
+            while (n.FlatNextSibling.IsNull)
             {
-                n = n.Parent;
+                n = n.FlatParent;
                 if (n.Equals(fieldset))
                 {
                     return false;
                 }
             }
 
-            n = n.NextSibling;
+            n = n.FlatNextSibling;
         }
 
         return false;
