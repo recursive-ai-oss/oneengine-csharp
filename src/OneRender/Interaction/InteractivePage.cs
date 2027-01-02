@@ -529,8 +529,19 @@ public sealed partial class InteractivePage : IDisposable
         // What an earlier flush inside a boundary run reported goes to whoever flushes next.
         InputOutcome carried = _carriedStates;
         _carriedStates = InputOutcome.None;
-        return carried | FlushStatesCore(ct);
+        InputOutcome outcome = carried | FlushStatesCore(ct);
+        if (_focusUnchecked && !_statesDirty)
+        {
+            // HTML focus fixup: a style of :focus itself may stop the element from being rendered. It keeps the focus until the next frame.
+            _focusUnchecked = false;
+            _focusFixupDue = !_focused.IsNull && !IsFocusableNode(_focused);
+        }
+
+        return outcome;
     }
+
+    private bool _focusUnchecked;
+    private bool _focusFixupDue;
 
     private InputOutcome _carriedStates;
 
