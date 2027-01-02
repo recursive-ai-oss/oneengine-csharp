@@ -846,9 +846,9 @@ public sealed partial class InteractivePage
         private ulong Pictures(StyledTree st, int i, in ComputedValues v)
         {
             ulong h = 0;
-            if (st.ReplacedSourceOf(i) is { } replaced)
+            if (st.IsUnwritten(i) || st.WrittenSourceOf(i) is not null)
             {
-                h = Mix(Mix(Mix(Mix(StateHash.Seed, (ulong)RuntimeHelpers.GetHashCode(replaced)), st.NaturalWidthOf(i)), st.NaturalHeightOf(i)), st.NaturalRatioOf(i));
+                h = Mix(Mix(Mix(Mix(StateHash.Seed, (ulong)st.ShownStamp(i)), st.NaturalWidthOf(i)), st.NaturalHeightOf(i)), st.NaturalRatioOf(i));
             }
 
             if (st.TryGetCanvasHandle(i, out Painting.ImageHandle canvas))

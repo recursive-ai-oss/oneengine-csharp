@@ -11,7 +11,7 @@ public sealed partial class HtmlFrontEnd
     private bool _svgDefsStale;
 
     // Whether a drawing's markup holds something a box outside it can refer to.
-    private static bool HasSvgDefs(string? markup) =>
+    internal static bool HasSvgDefs(string? markup) =>
         markup is not null && (markup.Contains("<filter", StringComparison.Ordinal) || markup.Contains("<clipPath", StringComparison.Ordinal)
             || markup.Contains("<mask", StringComparison.Ordinal));
 
@@ -25,7 +25,7 @@ public sealed partial class HtmlFrontEnd
 
         for (int node = removed; node >= 0 && !_svgDefsStale;)
         {
-            _svgDefsStale = tree.ReplacedOf(node) == ReplacedKind.Svg && HasSvgDefs(tree.ReplacedSourceOf(node));
+            _svgDefsStale = tree.ReplacedOf(node) == ReplacedKind.Svg && tree.DrawsDefinitions(node);
             int next = tree.FirstChildOf(node);
             while (next < 0 && node != removed)
             {
@@ -53,7 +53,7 @@ public sealed partial class HtmlFrontEnd
         while (node >= 0)
         {
             int source = tree.ReplacedOf(node) == ReplacedKind.Svg ? tree.SourceIndexOf(node) : -1;
-            if (source >= 0 && HasSvgDefs(tree.ReplacedSourceOf(node)))
+            if (source >= 0 && tree.DrawsDefinitions(node))
             {
                 LayoutNode element = styles.Document.GetNode(source);
                 ComputedValues v = tree.Styles[tree.StyleOf(node)];

@@ -405,6 +405,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _list = list;
         _boxes = fragments.Boxes;
         _lastTree = fragments;
+        _boxes.Styled.WriteDrawings();
         using VisitedPaintScope visited = UnvisitedOnly ? default : _boxes.BeginVisitedPaint();
         ShareSystemFonts(list, options.Fonts, options.Images);
         bool remapped = list.RemapClashes;
