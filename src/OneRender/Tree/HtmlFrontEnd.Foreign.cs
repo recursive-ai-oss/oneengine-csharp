@@ -126,7 +126,7 @@ public sealed partial class HtmlFrontEnd
             int upTo = i + 1 < tops.Length ? tops[i + 1] : int.MaxValue;
             string? tail = upTo > tops[i] ? Piece(tops[i], upTo, null) : null;
             _tree.SetForeignTail(foreign[i].Index, tail);
-            _tree.SetVisitedTail(foreign[i].Index, tail is null ? null : Visited(tops[i], upTo, tail));
+            _tree.SetVisitedTail(idx, foreign[i].Index, tail is null ? null : Visited(tops[i], upTo, tail));
         }
     }
 

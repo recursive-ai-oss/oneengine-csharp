@@ -1917,6 +1917,7 @@ internal sealed partial class RuleGatherer
     private void RunUserAgent(Stack<Frame> frames)
     {
         Run(frames, UserAgentSheets.Standard, StyleOrigin.UserAgent, default, null, null);
+        Run(frames, UserAgentSheets.MathMl, StyleOrigin.UserAgent, default, null, null);
         if (!XmlUserAgent && !_doc.IsXmlContent)
         {
             Run(frames, UserAgentSheets.HtmlDocumentsOnly, StyleOrigin.UserAgent, default, null, null);

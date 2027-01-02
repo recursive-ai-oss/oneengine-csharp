@@ -34,6 +34,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `{}` block beside `var()` that is not the whole value makes the declaration invalid.
 - `DeclarationSupport.IsSupported` refuses a malformed substitution function such as `attr()` with no argument.
 - A container condition with viewport units, or container units that fall back to them, reads the viewport of the pass and not the one a kept style was made with.
+### Added (MathML styles)
+
+- The user-agent rules and presentational hints of MathML Core (`dir`, `mathcolor`, `mathbackground`, `mathsize`, `displaystyle`, `scriptlevel`, and the sizes of scripts and fraction parts), kept up through edits of the document.
+- `display: contents` computes to `none` on a MathML element.
 
 ### Fixed (form owners, labels)
 

@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
 
@@ -38,13 +39,27 @@ internal sealed class ElementNames
         }
     }
 
+    // The names of elements and attributes are mostly the same few objects, element after element: one just added is not hashed by
+    // its characters again. The two kinds do not share a slot's answer, since each has its own set.
+    private readonly string?[] _lastTypes = new string?[16], _lastAttributes = new string?[32];
+
+    private static void AddOnce(HashSet<string> set, string?[] last, string name)
+    {
+        ref string? slot = ref last[RuntimeHelpers.GetHashCode(name) & (last.Length - 1)];
+        if (!ReferenceEquals(slot, name))
+        {
+            slot = name;
+            set.Add(name);
+        }
+    }
+
     public void Add(Node element)
     {
-        _types.Add(element.LocalName);
+        AddOnce(_types, _lastTypes, element.LocalName);
         foreach (Attr a in element.Attributes)
         {
-            _attributes.Add(a.LocalName);
-            _attributes.Add(a.QualifiedName);
+            AddOnce(_attributes, _lastAttributes, a.LocalName);
+            AddOnce(_attributes, _lastAttributes, a.QualifiedName);
         }
 
         if (element.GetAttribute("id") is { } id)

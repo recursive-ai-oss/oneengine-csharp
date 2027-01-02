@@ -1307,11 +1307,11 @@ internal sealed partial class StyleEngine
     /// <summary>Whether any style attribute parsed in this process declared <c>scroll-target-group</c>. Never cleared: a hint that saves a walk.</summary>
     internal static bool StyleAttributesNameTargetGroup => s_styleAttributesNameTargetGroup;
 
-    private StyleRule? InlineRule(string text, DeclarationKind kind, bool strict = false)
+    private StyleRule? InlineRule(string text, DeclarationKind kind)
     {
         // DeclarationKind.Sheet is a block of user-agent declarations the caller supplies.
         bool userAgent = kind == DeclarationKind.Sheet;
-        string key = (userAgent ? "u" : kind == DeclarationKind.InlineStyle ? "s" : strict ? "v" : "h") + text;
+        string key = (userAgent ? "u" : kind == DeclarationKind.InlineStyle ? "s" : "h") + text;
         if (_inlineRules.TryGet(key, out StyleRule cached))
         {
             return cached;
@@ -1329,8 +1329,7 @@ internal sealed partial class StyleEngine
             var decls = new List<CssNode>();
             foreach (CssNode n in tree.Nodes)
             {
-                // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
-                if (n.Kind == CssNodeKind.Declaration && (!strict || DeclarationSupport.IsSupported(n.Name, n.Value)))
+                if (n.Kind == CssNodeKind.Declaration)
                 {
                     decls.Add(n);
                     if (kind == DeclarationKind.InlineStyle && n.Name.Equals("scroll-target-group", StringComparison.OrdinalIgnoreCase))
@@ -1437,7 +1436,7 @@ internal sealed partial class StyleEngine
 
     // The hints of an SVG element follow from its name and its presentation attributes alone. Every version of a document asks again, and
     // writing a long path's data out only to find the rule made from that text allocates far more than comparing the attributes does.
-    private const int MaxSvgHints = 512, MaxSvgHintLength = 8192;
+    private const int MaxSvgHints = 2048, MaxSvgHintLength = 8192;
 
     private readonly BoundedCache<int, SvgHint> _svgHints = new(MaxSvgHints);
 
@@ -1476,7 +1475,7 @@ internal sealed partial class StyleEngine
             return known.Rule;
         }
 
-        StyleRule? rule = PresentationalHints.For(el) is { } hints ? InlineRule(hints, DeclarationKind.PresentationalHint, strict: true) : null;
+        StyleRule? rule = NewSvgHintRule(el, tag, count);
         if (length <= MaxSvgHintLength)
         {
             var attributes = new (string, string)[count];
@@ -1494,6 +1493,178 @@ internal sealed partial class StyleEngine
 
         return rule;
     }
+
+    // Charts and drawings give each element its own coordinates and repeat the colours, widths and classes around them, so the
+    // declarations are read and checked one by one and kept: a rule is put together from those already made. A declaration is kept
+    // with its place among the element's, which orders it against the others of its rule.
+    private const int MaxSvgDeclarations = 4096, MaxSvgDeclarationLength = 64;
+
+    private readonly BoundedCache<(string Property, string Value, int Index), SvgDeclaration> _svgDeclarations = new(MaxSvgDeclarations);
+
+    // A kept declaration belongs to many rules, so it names this one as its own. What is read of a declaration's rule (its source, quirks
+    // and address) comes from fields that every rule made by NewHintRuleShell has alike, so it reads the same as from the rule carrying it.
+    private StyleRule? _svgDeclarationRule;
+
+    private sealed record SvgDeclaration(CssNode Node, bool Accepted, ParsedDeclaration? Parsed);
+
+    private StyleRule NewHintRuleShell() => new()
+    {
+        Id = -1,
+        Kind = DeclarationKind.PresentationalHint,
+        Origin = StyleOrigin.Author,
+        Layer = LayerTree.RootOf(StyleOrigin.Author),
+        Layers = null,
+        Validator = _validator,
+    };
+
+    private StyleRule? NewSvgHintRule(Node el, string tag, int count)
+    {
+        var declarations = new (string Property, string Value)[count];
+        int n = 0;
+        foreach (Attr a in el.Attributes)
+        {
+            if (a.Namespace == AttributeNamespace.None && SvgPresentationAttributes.TryMap(tag, a, out string property, out string value))
+            {
+                declarations[n++] = (property, value);
+            }
+        }
+
+        var made = new SvgDeclaration?[n];
+        bool unread = false;
+        for (int i = 0; i < n; i++)
+        {
+            (string property, string value) = declarations[i];
+            if (!MayRepeat(property, value) || !_svgDeclarations.TryGet((property, value, i), out made[i]!))
+            {
+                unread = true;
+            }
+        }
+
+        if (unread && !ReadSvgDeclarations(declarations.AsSpan(0, n), made))
+        {
+            return null;
+        }
+
+        var nodes = new List<CssNode>(n);
+        var parsed = new List<ParsedDeclaration>(n);
+        foreach (SvgDeclaration? d in made)
+        {
+            if (d is { Accepted: true })
+            {
+                nodes.Add(d.Node);
+                if (d.Parsed is not null)
+                {
+                    parsed.Add(d.Parsed);
+                }
+            }
+        }
+
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+
+        StyleRule rule = NewHintRuleShell();
+        rule.DeclNodes = nodes;
+        rule.SetParsed([.. parsed]);
+        return rule;
+    }
+
+    // Positions, path data and transforms differ from element to element nearly always: keeping them would only push out what does
+    // repeat.
+    private static bool MayRepeat(string property, string value) =>
+        value.Length <= MaxSvgDeclarationLength && property is not ("x" or "y" or "cx" or "cy" or "d" or "transform");
+
+    // Reads the declarations not found made and fills their places. They are parsed in one text while each comes out as the
+    // declaration written; a value that does not (a quote the tokenizer ends elsewhere) would shift the ones after it, so then each is
+    // parsed by itself and none is kept.
+    private bool ReadSvgDeclarations(ReadOnlySpan<(string Property, string Value)> declarations, SvgDeclaration?[] made)
+    {
+        var text = new StringBuilder();
+        var expected = new List<(int Place, int Start, int End)>(made.Length);
+        for (int i = 0; i < made.Length; i++)
+        {
+            if (made[i] is null)
+            {
+                int start = text.Length;
+                text.Append(declarations[i].Property).Append(": ").Append(declarations[i].Value).Append(';');
+                expected.Add((i, start, text.Length));
+                text.Append(' ');
+            }
+        }
+
+        var nodes = new List<CssNode>(expected.Count);
+        bool together;
+        try
+        {
+            foreach (CssNode node in CssTree.ParseDeclarationList(text.ToString(), _parse).Nodes)
+            {
+                nodes.Add(node);
+            }
+
+            together = nodes.Count == expected.Count;
+            for (int k = 0; together && k < nodes.Count; k++)
+            {
+                together = IsDeclarationAt(nodes[k], expected[k].Start, expected[k].End);
+            }
+
+            StyleRule shell = _svgDeclarationRule ??= NewHintRuleShell();
+            for (int k = 0; k < expected.Count; k++)
+            {
+                int i = expected[k].Place;
+                (string property, string value) = declarations[i];
+                CssNode node;
+                if (together)
+                {
+                    node = nodes[k];
+                }
+                else
+                {
+                    string alone = property + ": " + value + ";";
+                    CssNode? only = null;
+                    int count = 0;
+                    foreach (CssNode n in CssTree.ParseDeclarationList(alone, _parse).Nodes)
+                    {
+                        only = n;
+                        count++;
+                    }
+
+                    if (count != 1 || !IsDeclarationAt(only!.Value, 0, alone.Length))
+                    {
+                        continue;
+                    }
+
+                    node = only.Value;
+                }
+
+                SvgDeclaration d;
+                if (SvgPresentationAttributes.IsValidAsMade(property, value))
+                {
+                    d = new(node, true, ParsedDeclaration.CreateValid(node, shell, i, PropertyIds.Get(property)));
+                }
+                else
+                {
+                    // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
+                    d = DeclarationSupport.IsSupported(node.Name, node.Value) ? new(node, true, ParsedDeclaration.Create(node, shell, i)) : new(node, false, null);
+                }
+
+                made[i] = d;
+                if (together && MayRepeat(property, value))
+                {
+                    _svgDeclarations.Add((property, value, i), d);
+                }
+            }
+        }
+        catch (CssLimitExceededException)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsDeclarationAt(CssNode node, int start, int end) =>
+        node.Kind == CssNodeKind.Declaration && node.Range.Start == start && node.Range.End == end;
 
     // The same presentation attributes in the same order: the order of the declarations is theirs.
     private static bool SameHintSource(SvgHint known, Node el, string tag, int count)
@@ -3197,9 +3368,11 @@ internal sealed partial class StyleEngine
             BindCountingVars(el, s, ids.AsSpan(0, n), vals.AsSpan(0, n));
         }
 
-        if (topLayer && displayAt >= 0 && DisplayValue.TryParse(vals[displayAt].Tokens, out DisplayValue shown) && shown.Kind == DisplayKind.Contents)
+        // MathML Core section 2.2.2: `display: contents` computes to `none` on a MathML element.
+        bool unboxes = el.Namespace == ElementNamespace.MathMl;
+        if ((topLayer || unboxes) && displayAt >= 0 && DisplayValue.TryParse(vals[displayAt].Tokens, out DisplayValue shown) && shown.Kind == DisplayKind.Contents)
         {
-            vals[displayAt] = Block(shown);
+            vals[displayAt] = unboxes ? Unboxed : Block(shown);
         }
 
         if (blockify)
@@ -3278,6 +3451,8 @@ internal sealed partial class StyleEngine
 
     private static StyleValue Block(DisplayValue contents) => Blockified.GetOrAdd(contents, static _ =>
         new StyleValue(DisplayId, null, CssTree.ParseComponentValueList("block").Values.Trimmed(), CssWideKeyword.None, null, false, null));
+
+    private static readonly StyleValue Unboxed = new(DisplayId, null, CssTree.ParseComponentValueList("none").Values.Trimmed(), CssWideKeyword.None, null, false, null);
 
     // The display value an absolutely positioned or floated box computes to (CSS Display 3 section 2.7), or null when it already is block-level.
     private static StyleValue? BlockifiedDisplay(StyleValue? current)
