@@ -30,6 +30,28 @@ internal sealed class FormState
 
     internal IEnumerable<Interaction.HtmlMediaElement> MediaElements => _media.Values;
 
+    // What the host draws over a video's picture, by node number.
+    private readonly Dictionary<int, Painting.DisplayList> _videoOverlays = [];
+
+    internal bool TryGetVideoOverlay(int index, out Painting.DisplayList overlay) => _videoOverlays.TryGetValue(index, out overlay!);
+
+    // False when that changed nothing.
+    internal bool SetVideoOverlay(int index, Painting.DisplayList? overlay)
+    {
+        if (overlay is null)
+        {
+            return _videoOverlays.Remove(index);
+        }
+
+        if (_videoOverlays.TryGetValue(index, out Painting.DisplayList? was) && ReferenceEquals(was, overlay))
+        {
+            return false;
+        }
+
+        _videoOverlays[index] = overlay;
+        return true;
+    }
+
     internal int MediaCount => _media.Count;
 
     /// <summary>What the painter draws over the control being edited, or null.</summary>
@@ -362,6 +384,7 @@ internal sealed class FormState
         public string? Color;
         public Interaction.HostFile[]? Files;
         public string? Held;
+        public Painting.DisplayList? VideoOverlay;
     }
 
     private static void Carry<T>(Dictionary<int, T> map, ReadOnlySpan<int> oldToNew, Func<int, ulong> keyOfOld, Dictionary<ulong, Parked> parked, Action<Parked, T> park)
@@ -406,6 +429,7 @@ internal sealed class FormState
         Carry(_color, oldToNew, keyOfOld, parked, static (p, v) => p.Color = v);
         Carry(_files, oldToNew, keyOfOld, parked, static (p, v) => p.Files = v);
         Carry(_held, oldToNew, keyOfOld, parked, static (p, v) => p.Held = v);
+        Carry(_videoOverlays, oldToNew, keyOfOld, parked, static (p, v) => p.VideoOverlay = v);
         if (Picker is not null)
         {
             int moved = Picker.Index >= 0 && Picker.Index < oldToNew.Length ? oldToNew[Picker.Index] : -1;
@@ -490,6 +514,11 @@ internal sealed class FormState
         if (p.Held is { } h)
         {
             _held[index] = h;
+        }
+
+        if (p.VideoOverlay is { } overlay)
+        {
+            _videoOverlays[index] = overlay;
         }
 
         if (p.Files is { } fi)
