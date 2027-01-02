@@ -71,10 +71,10 @@ public sealed partial class ComputedStyle
         get
         {
             DisplayValue d = Parse<DisplayValue>(PropertyIds.Display, KDisplay, DisplayValue.TryParse, default, "inline");
-            if (d.Kind == DisplayKind.Box && d.Inside == DisplayInside.WebkitBox && IsLegacyLineClamp)
+            if (d.Kind == DisplayKind.Box && d.Inside == DisplayInside.WebkitBox && LegacyBoxClamps)
             {
-                // A -webkit-box that clamps its lines (an integer -webkit-line-clamp over a vertical -webkit-box-orient) is an ordinary block container
-                // as far as display goes: Chrome 156 reports flow-root, or inline-block for -webkit-inline-box, and the clamp is the renderer's to apply.
+                // A -webkit-box that clamps its lines (a line-clamp or continue value over a vertical -webkit-box-orient) is an ordinary block
+                // container as far as display goes (CSS Overflow 4, "continue"): Chrome 156 reports flow-root, or inline-block for -webkit-inline-box, and the clamp is the renderer's to apply.
                 d = new DisplayValue(DisplayKind.Box, d.Outside, DisplayInside.FlowRoot, false, null);
             }
 
@@ -92,6 +92,18 @@ public sealed partial class ComputedStyle
 
     private static readonly int LineClampId = PropertyIds.Get("-webkit-line-clamp");
     private static readonly int BoxOrientId = PropertyIds.Get("-webkit-box-orient");
+
+    private static readonly int ContinueId = PropertyIds.Get("continue");
+
+    private static readonly int UnprefixedLineClampId = PropertyIds.Get("line-clamp");
+
+    // The unprefixed line-clamp shorthand (kept whole by the cascade) and the continue longhand clamp a vertical legacy box as the
+    // prefixed integer does.
+    private bool LegacyBoxClamps =>
+        IsLegacyLineClamp
+        || BoxOrientId >= 0 && Get(BoxOrientId).Text.Trim() is "vertical" or "block-axis"
+        && ((ContinueId >= 0 && Get(ContinueId).Text.Trim() is "collapse" or "discard" or "-webkit-legacy")
+            || (UnprefixedLineClampId >= 0 && Get(UnprefixedLineClampId).Text.Trim() is { Length: > 0 } clamp && clamp != "none"));
 
     /// <summary>
     /// True when <c>-webkit-line-clamp</c> is an integer and <c>-webkit-box-orient</c> is <c>vertical</c> or <c>block-axis</c>: the legacy form of line

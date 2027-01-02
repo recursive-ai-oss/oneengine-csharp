@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (unprefixed line clamping of a legacy box)
+
+- A vertical `-webkit-box` clamped by `line-clamp` or `continue` computes `display` to `flow-root` (`inline-block` for the inline box), as with `-webkit-line-clamp`.
+
 ### Fixed (timeline functions)
 
 - `view()` no longer takes an axis between its two insets, and `timeline-trigger-source` checks the arguments of `scroll()` and `view()`.
