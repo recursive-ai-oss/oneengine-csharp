@@ -240,4 +240,36 @@ public class MulticolBreakEdgeTests
         Assert.Equal(0, l["b"].Y, 2);
         Assert.Equal(60, l["c"].Y, 2);
     }
+
+    [Fact]
+    public void ContentBelowAFloatPushedToTheNextColumnFollowsItThere()
+    {
+        // Break 3 section 4.1: the block after the float does not fit beside or below it, so it starts the column after the float's.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:50px'></div><div style='float:left;width:100px;height:100px;break-inside:avoid'></div>"
+            + "<div><div id=a style='display:flow-root;width:100%;height:50px'></div><div id=b style='display:flow-root;width:100%;height:50px'></div></div></div>",
+            "#m{columns:4;column-gap:0;column-fill:auto;height:100px;width:400px;line-height:50px;orphans:1;widows:1}");
+        Assert.Equal(0, l["a"].X, 2);
+        Assert.Equal(200, l["b"].X, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+    }
+
+    [Fact]
+    public void AnUnbreakableFloatBelowTopPaddingCanLeaveThatRoomBehind()
+    {
+        // Break 3 section 4.1 class C: the padding above the float ends the first column, and the float starts the next one.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='padding-top:100px'><div id=f style='float:left;break-inside:avoid;width:100%;height:75px'></div><div style='display:flow-root;width:100%;height:10px'></div></div></div>",
+            "#m{columns:2;column-gap:0;column-fill:auto;height:101px;width:200px}");
+        Assert.Equal(100, l["f"].X, 2);
+        Assert.Equal(0, l["f"].Y, 2);
+    }
+
+    [Fact]
+    public void AFloatThatReachesPastAnEmptyHeightBlockIsCutIntoTheNextColumn()
+    {
+        // Break 3 section 5.1: the float overflows its block and fragments, whatever other columns the same document has.
+        string columns = "#m,#n{columns:2;column-gap:0;column-fill:auto;height:50px;width:150px}";
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div id=o><div id=f style='float:left;width:50px'><div style='height:50px;contain:size'></div><div style='height:50px;contain:size'></div></div></div></div>"
+            + "<div id=n><div style='height:100px'></div></div>", columns);
+        Assert.Equal(2, l.Pieces("f").Length);
+    }
 }

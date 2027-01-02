@@ -128,4 +128,16 @@ public class FlexFragmentationTests
         Assert.Equal(100, l["b"].X, 2);
         Assert.Equal(0, l["b"].Y, 2);
     }
+
+    [Fact]
+    public void AnUnbreakableItemTooTallForAShortNestedColumnGoesOnToATallerOne()
+    {
+        // Flexbox 1 section 12: the items of a line are parallel flows; this one moves past the inner columns that are too short for it.
+        string body = "<div id=m>" + Box("a", 50) + "<div style='columns:5;column-gap:0;column-fill:auto'><div style='display:flex;flex-wrap:wrap'>"
+            + Box("b", 50, "width:100%") + Box("c", 100, "width:50%;break-inside:avoid") + Box("d", 300, "width:50%") + "</div></div></div>";
+        MulticolTests.Lay l = MulticolTests.Run(body, "#m{columns:2;column-gap:0;column-fill:auto;height:100px;width:100px}");
+        Assert.Single(l.Pieces("c"));
+        Assert.Equal(50, l["c"].X, 2);
+        Assert.Equal(100, l["c"].Height, 2);
+    }
 }
