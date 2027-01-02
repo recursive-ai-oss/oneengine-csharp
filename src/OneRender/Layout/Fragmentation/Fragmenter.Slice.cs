@@ -94,6 +94,7 @@ internal sealed partial class Fragmenter
     // box's own boxes or lines.
     private bool _fillerBeforeTail;
     private double _fillerBoxTop;
+    private bool _avoidWaits;
     private double _fillerTallTop;
     private double _fillerEnd;
 
@@ -375,6 +376,7 @@ internal sealed partial class Fragmenter
                     {
                         // Content that only asks not to be cut, cut because the column it stands in is to be used.
                         res.MaxLevel = Math.Max(res.MaxLevel, 2);
+                        res.FirstColumnLevel = res.Count == 0 ? 2 : res.FirstColumnLevel;
                     }
                     else if ((_fillerMonoCut || _fillerBeforeTail) && _kind == FragmentationKind.Column)
                     {
@@ -390,6 +392,15 @@ internal sealed partial class Fragmenter
                     // reaches further (CSS Break 3 §5.1), so the next fragmentainer starts where this one ends.
                     filler = true;
                     fy = BeforeUnbreakable(limit, s);
+                }
+
+                // Content that asks not to be cut and starts the column waits for a taller one in the same way.
+                if (filler && _fillerAvoidMono && _avoidWaits && _fillerBoxTop <= s + Eps && LaterSizeAbove(sizes, k, h))
+                {
+                    cut = -1;
+                    fy = s;
+                    fT = t;
+                    fB = 0;
                 }
 
                 if (cut < 0 && !filler && _leadTop > limit + Eps && s < _leadTop - Eps)
@@ -495,6 +506,11 @@ internal sealed partial class Fragmenter
                 if (!cc.Forced && cc.Level > res.MaxLevel)
                 {
                     res.MaxLevel = cc.Level;
+                }
+
+                if (!cc.Forced && res.Count == 0)
+                {
+                    res.FirstColumnLevel = cc.Level;
                 }
 
                 p = cut + 1;

@@ -24,7 +24,8 @@ internal readonly record struct ShadowMask(byte[] Bytes, bool Borrowed)
 }
 
 // Blurring a shadow costs far more than laying it down, and a box that casts one is drawn again with every change near it. The
-// masks are shared by all drawing threads and dropped together when they pass the limit.
+// masks are shared by all drawing threads and dropped together when they pass the limit, or when none has been used for a while
+// (IdleMemory).
 internal static class ShadowMasks
 {
     public const int MaxEntry = 1 << 20;
@@ -33,6 +34,7 @@ internal static class ShadowMasks
     private static readonly Dictionary<ShadowKey, byte[]> s_masks = [];
     private static readonly Lock s_gate = new();
     private static long s_bytes;
+    private static long s_used;
 
     public static void Clear()
     {
@@ -43,10 +45,23 @@ internal static class ShadowMasks
         }
     }
 
+    // Drops the masks when none has been found or kept since IdleMemory.Milliseconds before <now>.
+    public static void Age(long now)
+    {
+        lock (s_gate)
+        {
+            if (now - s_used >= IdleMemory.Milliseconds)
+            {
+                Clear();
+            }
+        }
+    }
+
     public static ShadowMask? Find(in ShadowKey key)
     {
         lock (s_gate)
         {
+            s_used = Environment.TickCount64;
             return s_masks.TryGetValue(key, out byte[]? mask) ? new ShadowMask(mask, false) : null;
         }
     }
@@ -63,6 +78,8 @@ internal static class ShadowMasks
         EffectArrays<byte>.Give(mask);
         lock (s_gate)
         {
+            IdleMemory.Watch();
+            s_used = Environment.TickCount64;
             if (s_bytes + length > MaxBytes)
             {
                 Clear();
