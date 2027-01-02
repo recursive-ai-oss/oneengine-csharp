@@ -129,7 +129,7 @@ public sealed partial class Painter
                 Pictures = transition.Pictures,
             };
             // Chrome, observed: the root's stable scrollbar gutters stay the canvas's, above the pseudo-element tree as below it.
-            bool clipped = PushViewportGutterClip(list, fragments.Boxes, options.ViewportWidth, 0, options.ViewportHeight, ItemId.Of(0, 5, 3));
+            bool clipped = PushViewportGutterClip(list, fragments.Boxes, options.ViewportWidth, options.ViewportHeight, 0, options.ViewportHeight, ItemId.Of(0, 5, 3));
             transition.OverlayPainter.PaintNested(overlay, list, in above, list.IdSalt ^ OverlaySalt, cancellationToken);
             if (clipped)
             {

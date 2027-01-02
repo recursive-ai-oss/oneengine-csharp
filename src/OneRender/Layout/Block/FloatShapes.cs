@@ -94,10 +94,18 @@ internal sealed class FloatShape
             hi = Math.Floor(hi + 0.5);
         }
 
-        // Sixteenths of a pixel: what curves and their chords differ by does not move the text beside them.
-        lo = Math.Max(Math.Floor((lo * 16) + 0.5) / 16, 0);
-        hi = Math.Min(Math.Floor((hi * 16) + 0.5) / 16, Width);
+        lo = Math.Max(-Settle(-lo), 0);
+        hi = Math.Min(Settle(hi), Width);
         return lo <= hi;
+    }
+
+    // Two drawings of one curve differ by about a hundredth of a pixel, which must not move text: an edge that close to a sixteenth
+    // of a pixel is taken to be there. Chords lie inside the curve they stand for, so the reach is further outward (2/100) than
+    // inward (6/1000). Any other edge stays where the shape puts it. x grows outward.
+    private static double Settle(double x)
+    {
+        double up = Math.Ceiling(x * 16) / 16, down = Math.Floor(x * 16) / 16;
+        return up - x <= 0.02 ? up : x - down <= 0.006 ? down : x;
     }
 
     /// <summary>The first row boundary after <paramref name="y"/> (margin-box coordinates): where the extent may next change.</summary>
