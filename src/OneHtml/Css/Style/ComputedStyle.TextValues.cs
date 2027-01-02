@@ -57,11 +57,61 @@ public sealed partial class ComputedStyle
                     return string.Join(' ', parts, 0, length);
                 }
 
+            case "grid-row-start" or "grid-row-end" or "grid-column-start" or "grid-column-end" when text.Contains('.', StringComparison.Ordinal) || text.Contains('-', StringComparison.Ordinal):
+                return GridLineText(id, text);
+            case "grid-auto-columns" or "grid-auto-rows" when text.Contains('-', StringComparison.Ordinal):
+                return NonNegativeTracksText(text);
             case "text-box-edge":
                 return TextEdgeText(text);
             default:
                 return text;
         }
+    }
+
+    // CSS Values 4 section 10.9: the integer of a grid line that a math function gave is rounded, and in a span it is at least 1. A literal number is
+    // already in range, so only a calculation changes here.
+    private string GridLineText(int id, string text)
+    {
+        if (!Get(id).Text.Contains('(', StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        string[] parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool span = Array.IndexOf(parts, "span") >= 0;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
+            {
+                n = Math.Floor(n + 0.5);
+                parts[i] = (span ? Math.Max(1, n) : n).ToString("0", CultureInfo.InvariantCulture);
+            }
+        }
+
+        return string.Join(' ', parts);
+    }
+
+    // Track sizes are non-negative, so a calculation that came out below zero computes to zero (CSS Values 4 section 10.9).
+    private static string NonNegativeTracksText(string text)
+    {
+        var result = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '-' && (i == 0 || text[i - 1] is ' ' or '(') && i + 1 < text.Length && (char.IsAsciiDigit(text[i + 1]) || text[i + 1] == '.'))
+            {
+                for (i++; i < text.Length && text[i] is not (' ' or ',' or ')'); i++)
+                {
+                }
+
+                result.Append("0px");
+                i--;
+                continue;
+            }
+
+            result.Append(text[i]);
+        }
+
+        return result.ToString();
     }
 
     // Text Decoration 3 section 3.1: the computed style names the shape, which defaults by the typographic mode, and leaves the default fill out.

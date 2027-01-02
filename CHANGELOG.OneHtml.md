@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (computed grid values)
+
+- A grid line number from a math function is rounded, and a span is at least 1.
+- A negative track size from a math function computes to `0px` in `grid-auto-columns` and `grid-auto-rows`.
+- A subgrid line name list with two `repeat(auto-fill, …)` is invalid.
+
+### Fixed (@supports)
+
+- `@supports named-feature(single-axis-scroll-container)` is true.
 ### Fixed (substitution syntax, container conditions)
 
 - A `{}` block beside `var()` that is not the whole value makes the declaration invalid.
