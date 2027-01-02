@@ -460,7 +460,7 @@ internal static class PresentationalHints
 
         // HTML 15.4.3 "Images" and 15.4.2: which elements map width and height to the dimension properties, and which to aspect-ratio.
         bool imageInput = name == "input" && element.GetAttribute("type") is { } inputType && string.Equals(inputType.Trim(), "image", StringComparison.OrdinalIgnoreCase);
-        if (name is "img" or "video" or "iframe" or "embed" or "object" or "table" or "td" or "th" || imageInput)
+        if (name is "img" or "video" or "iframe" or "embed" or "object" or "table" or "td" or "th" or "marquee" || imageInput)
         {
             // HTML 15.3.8: the widths of a table and of a cell, and the height of a cell, ignore zero.
             if (element.GetAttribute("width") is { } w && TryDimension(w, out string wv) && !(name is "table" or "td" or "th" && IsZero(wv)))
@@ -472,6 +472,16 @@ internal static class PresentationalHints
             {
                 Append(ref sb, "height", hv);
             }
+        }
+
+        // HTML 15.3.8: a column's width and a row's height are dimension properties too.
+        if (name == "col" && element.GetAttribute("width") is { } columnWidth && TryDimension(columnWidth, out string cwd))
+        {
+            Append(ref sb, "width", cwd);
+        }
+        else if (name == "tr" && element.GetAttribute("height") is { } rowHeight && TryDimension(rowHeight, out string rhd))
+        {
+            Append(ref sb, "height", rhd);
         }
 
         if ((name is "img" or "video" || imageInput) && element.GetAttribute("width") is { } rw && element.GetAttribute("height") is { } rh
@@ -486,7 +496,7 @@ internal static class PresentationalHints
             Append(ref sb, "aspect-ratio", "auto " + cwv + " / " + chv);
         }
 
-        if (name is "img" or "object" or "embed" || imageInput)
+        if (name is "img" or "object" or "embed" or "marquee" || imageInput)
         {
             // HTML 15.4.3 "Images": hspace and vspace are margins, border a solid border.
             if (element.GetAttribute("hspace") is { } hs && TryDimension(hs, out string hsv))
@@ -501,7 +511,7 @@ internal static class PresentationalHints
                 Append(ref sb, "margin-bottom", vsv);
             }
 
-            if (name != "embed" && element.GetAttribute("border") is { } box && TryNonNegativeInteger(box, out string boxWidth) && boxWidth != "0")
+            if (name is not ("embed" or "marquee") && element.GetAttribute("border") is { } box && TryNonNegativeInteger(box, out string boxWidth) && boxWidth != "0")
             {
                 Append(ref sb, "border-width", boxWidth + "px");
                 Append(ref sb, "border-style", "solid");
@@ -648,9 +658,11 @@ internal static class PresentationalHints
             return false;
         }
 
+        // The number as CSS writes it: "00523" is 523 in a computed value.
+        string text = value.ToString(CultureInfo.InvariantCulture);
         css = (i < input.Length && input[i] == '%')
-            ? number + "%"
-            : number + "px";
+            ? text + "%"
+            : text + "px";
         return true;
     }
 

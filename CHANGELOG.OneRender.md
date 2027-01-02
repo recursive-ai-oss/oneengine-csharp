@@ -42,6 +42,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (unbreakable floats inside a formatting context root)
 
 - A float with `break-inside: avoid` that does not fit its column moves to the next one also when it sits inside a `display: flow-root` that ends with it; the root and the boxes around it continue there (CSS Fragmentation 3 section 5.1).
+### Fixed (slotted legends and breaks in options)
+
+- The rendered legend of a fieldset is found in the flat tree, so a legend slotted into a fieldset in a shadow tree is one.
+- A `br` put into a list box option by script breaks no line.
+
+### Fixed (dimension attributes and computed values)
+
+- `width`, `height`, `hspace` and `vspace` on `marquee`, `width` on `col` and `height` on `tr` are part of the computed values, and a dimension attribute computes to its number (`00523` is `523px`).
+- An absolutely positioned element with no box has a computed `float` of `none`.
+
+### Fixed (table captions and fieldset legends)
+
+- A table's border and background start where a caption's margin box ends, so a negative caption margin puts them under the caption.
+- In vertical writing modes a fieldset draws its block-start border (left or right) behind the rendered legend, and the legend is as long as its content.
+
+### Fixed (display: contents in fieldsets and form fields)
+
+- The rendered legend is found through a `display: contents` fieldset, and a legend added later under a `display: contents` element of a fieldset takes that place.
+- Form fields (`input`, `select`, `textarea`, `progress`, `meter`) with `display: contents` generate no boxes, also for content added later.
+
+### Changed (run-in boxes)
+
+- A `display: run-in` box that has no block to run into, or that holds a block, is a block box (as in the CSS 2.1 drafts) instead of staying inline. It runs in again, or stops, when the block after it changes whether it starts a formatting context.
 
 ### Fixed (animating anchor sizes)
 
@@ -104,6 +127,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
 - An image in a margin box's `content` is drawn.
 - A centre margin box with no neighbours takes the whole side.
+- A block-start margin on the root element is kept in print output, where content behind a large one was lost; a margin taller than the first page gives one empty page.
+- A page background image is positioned in the page box, inside the margins, by `background-origin`; it still covers the whole sheet.
+- In PDF output, box edges on a page whose margins are not whole pixels (2 cm) snap to pixels of the sheet.
 
 ### Fixed (multi-column breaking and balancing)
 
@@ -111,6 +137,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A float with a percentage width takes that width from its line, so one that does not fit beside the content goes below it.
 - A size-contained float after lines only can move to the next column whole, margins included.
 - Inside an absolutely positioned box, content that overflows a box of a set height keeps its unbreakable boxes whole in columns.
+
+- An under annotation goes below an image or inline block that is the whole base, also when that box stands on the baseline, and an annotation of boxes only adds no room for text below them.
+
+- In filled columns of a set height, a box with `break-inside: avoid` that overflows a shorter block moves to the next column instead of being cut at the foot of the column.
 
 ### Fixed (repeated table headers and footers in columns)
 

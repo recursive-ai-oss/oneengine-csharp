@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Globalization;
 using System.Text;
 using OneRender.Style;
@@ -13,6 +14,7 @@ internal sealed partial class InlineWorker
     private const float AutospaceSize = 0.125f;
 
     // The space text-autospace puts after the cluster's last character, if any.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private double AutoAfter(in Elem e, in GlyphCluster cl)
     {
         int at = e.Start + cl.TextStart + cl.TextLength - 1;
