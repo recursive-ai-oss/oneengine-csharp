@@ -124,14 +124,4 @@ public class ColumnsMonolithicOverflowTests
             Columns + "<div><div id=f style='float:left;width:30px'><div style='height:100px'></div></div></div></div>" + Columns + "<div style='height:100px'></div></div>");
         Assert.Equal(2, l.Pieces("f").Length);
     }
-
-    [Fact]
-    public void AnEmptyContainedBoxTallerThanAColumnMovesToTheNextOneWhole()
-    {
-        MulticolTests.Lay l = MulticolTests.Run(
-            "<div style='columns:3;column-fill:auto;column-gap:0;width:300px;height:100px'><div style='contain:size;height:250px'></div>"
-            + "<div style='contain:size;height:50px'></div><div id=m style='contain:size;height:250px'></div></div>");
-        Rect piece = Assert.Single(l.Pieces("m"));
-        Assert.Equal(250, piece.Height, 2);
-    }
 }

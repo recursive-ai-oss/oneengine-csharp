@@ -157,13 +157,6 @@ internal sealed partial class Fragmenter
                 continue;
             }
 
-            // Monolithic content taller than a column that does not start one moves to the next column whole when a break before it is
-            // allowed, and overflows there (CSS Break 4 section 4.1).
-            if (f.Mono && !f.Avoidable && !f.Float && _kind == FragmentationKind.Column && BreaksBefore(f.Top, start))
-            {
-                continue;
-            }
-
             _fillerMonoCut = f.Mono && !f.BreakableFloat;
             _fillerAvoidMono = f.Mono && f.Avoidable;
 
@@ -196,21 +189,6 @@ internal sealed partial class Fragmenter
                     Unreduced(cut, f.Bottom, ref cloneTop, ref cloneBottom);
                 }
 
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Whether a break that no rule asks to avoid lies below start and resumes at y.
-    private bool BreaksBefore(double y, double start)
-    {
-        int at = UpperBound(y + Eps, 0, _cn) - 1;
-        for (int i = at; i >= 0 && i >= at - 16 && _c[i].Ye > start + Eps; i--)
-        {
-            if (_c[i].Level == 0 && !_c[i].IsLine && Math.Abs(_c[i].Ys - y) <= Eps)
-            {
                 return true;
             }
         }
