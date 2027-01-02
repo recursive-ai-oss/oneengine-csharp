@@ -236,7 +236,8 @@ public sealed partial class HtmlPage : ITimelineGeometry
         int source = walk.ViewportSource(Fragments);
         TimelineWalk.Step step = ScrollerStep(f, axis, out TimelineAxisKind physical);
         Fragment scroller = step.Scroller < 0 ? default : Fragments.Make(step.Scroller);
-        if (!TryReadScroll(scroller, physical, out ScrollAlong along) || along.Length <= 0)
+        // A scroll container with nothing to scroll leaves a view timeline its ranges: only a scroll timeline has none then.
+        if (!TryReadScroll(scroller, physical, out ScrollAlong along))
         {
             return false;
         }

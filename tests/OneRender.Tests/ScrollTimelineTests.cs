@@ -687,6 +687,16 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.True(At("0%") <= At("100%") + 1e-6);
     }
 
+    // Scroll-driven Animations 1 section 3: a scroll container with nothing to scroll still has the ranges of a view in it.
+    [Fact]
+    public void AViewTimelineRunsInAContainerWithNothingToScroll()
+    {
+        using var page = Page("#t{position:relative;top:25px;height:50px;width:auto;view-timeline:--x}#s{overflow:scroll}" +
+            "#u{animation:grow linear;animation-timeline:--x;height:1px;position:absolute;top:0}body{timeline-scope:--x}",
+            "<div id=s><div id=t></div></div><div id=u></div>");
+        Assert.Equal("150px", Width(page, "u"));
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();
