@@ -1405,9 +1405,10 @@ internal sealed partial class Fragmenter
         }
 
         else if (!_walk[wi].IsRoot && !_walk[wi].Overlapping && _walk[wi].FloatBottom > double.NegativeInfinity && _walk[wi].FloatBottom <= cTop + Eps && cTop - _walk[wi].FloatBottom <= Eps
-            && v.Clear != ClearKind.None && cBot - cTop > Eps)
+            && (v.Clear != ClearKind.None || box.Context == FormattingContext.FlowRoot) && cBot - cTop > Eps)
         {
-            // Break 3 section 4.1 class C: a box that clears the floats before it (with nothing in flow between) starts below them; the
+            // Break 3 section 4.1 class C: a box that clears the floats before it (with nothing in flow between) starts below them, and so
+            // does a formatting context root that does not fit beside them (CSS2 section 9.5); the
             // room the floats occupy can be cut off here, leaving them in the fragmentainer that ends and the box in the next one.
             Add(_walk[wi].FloatBottom, cTop, in _walk[wi], AvoidLevel(in _walk[wi]), false, false, BreakBits.None);
         }

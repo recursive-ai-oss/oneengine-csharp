@@ -217,4 +217,15 @@ public class MulticolBreakEdgeTests
         Assert.Equal(40, l["r"].Y, 2);
         Assert.Equal(100, l["r"].Height, 2);
     }
+
+    [Fact]
+    public void ABreakCanFallBetweenAFloatAndTheFormattingContextRootBelowIt()
+    {
+        // Break 3 section 4.1 class C: the root does not fit beside the float, so the room above it is a place to break.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:90px'></div><div id=c><div id=f style='float:left;width:100%;height:5px'></div>"
+            + "<div id=r style='display:flow-root;break-inside:avoid;width:50px;height:100px'></div></div></div>", "#m{columns:2;column-gap:0;column-fill:auto;height:100px;width:200px}");
+        Assert.Equal(0, l["f"].X, 2);
+        Assert.Equal(100, l["r"].X, 2);
+        Assert.Equal(2, l.Pieces("c").Length);
+    }
 }
