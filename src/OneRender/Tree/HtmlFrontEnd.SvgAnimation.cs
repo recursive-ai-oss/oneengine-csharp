@@ -150,17 +150,16 @@ public sealed partial class HtmlFrontEnd
         string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, percent, lengths: SvgLengthsOf(tree, style), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone), retarget: MovingUseTarget(tree, node, LitUseTarget(styles)));
         markup = WithSvgReferences(element, node, markup, styles, dark);
         SvgPercentTransforms.Attach(markup, percent);
-        _visitedMarkupChanged = false;
         if (VisitedSvgStyles(element, styles) is { } visitedStyle)
         {
             var shifts = new List<SvgPercentTransform>();
             string? visited = WithSvgReferences(element, node, SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, shifts, lengths: SvgLengthsOf(tree, style), visitedStyle: visitedStyle, styleOf: SvgStyleOf(style), animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone), retarget: MovingUseTarget(tree, node, LitUseTarget(styles))), styles, dark);
             SvgPercentTransforms.Attach(visited, shifts);
-            _visitedMarkupChanged = tree.SetVisitedDrawing(node, SvgPercentTransforms.Same(visited, markup) ? null : visited);
+            tree.SetVisitedDrawing(node, SvgPercentTransforms.Same(visited, markup) ? null : visited);
         }
         else
         {
-            _visitedMarkupChanged = tree.SetVisitedDrawing(node, null);
+            tree.SetVisitedDrawing(node, null);
         }
         tree.NoteSvgInk(node, markup, tree.Styles[style].Color);
         if (sync && (_svgMoving.Count > 0 || tree.HasSvgMotion))
@@ -372,7 +371,7 @@ public sealed partial class HtmlFrontEnd
             double vw = double.IsNaN(w) ? 300 : w, vh = double.IsNaN(h) ? 150 : h;
             motion = (n, cs) => OffsetTransformOf(n, cs, style, vw, vh);
             string? markup = SvgMarkup(tree, node, element, styles, style, motion, sync: false);
-            if (!SvgPercentTransforms.Same(markup, tree.ReplacedSourceOf(node)) || _visitedMarkupChanged)
+            if (!SvgPercentTransforms.Same(markup, tree.ReplacedSourceOf(node)))
             {
                 tree.SetReplacedSource(node, markup);
                 if (noteChange)

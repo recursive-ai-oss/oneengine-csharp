@@ -98,11 +98,32 @@ public sealed partial class StyledTree
     // and what differs with visited colors waits here for painting. Whole drawings and first pieces by node, later pieces by source index.
     private readonly Dictionary<int, string> _visitedDrawing = [], _visitedPiece = [], _visitedTail = [];
 
-    internal bool SetVisitedDrawing(int node, string? markup) => Put(_visitedDrawing, node, markup);
+    // A drawing whose visited colors alone changed is painted again and is not a change of its node: a visited and an unvisited link must
+    // give layout the same work.
+    private readonly List<int> _visitedRepaints = [];
 
-    internal bool SetVisitedPiece(int node, string? markup) => Put(_visitedPiece, node, markup);
+    internal List<int> VisitedRepaints => _visitedRepaints;
 
-    internal bool SetVisitedTail(int sourceIndex, string? markup) => Put(_visitedTail, sourceIndex, markup);
+    internal void SetVisitedDrawing(int node, string? markup) => Note(node, Put(_visitedDrawing, node, markup));
+
+    internal void SetVisitedPiece(int node, string? markup) => Note(node, Put(_visitedPiece, node, markup));
+
+    internal void SetVisitedTail(int svg, int sourceIndex, string? markup) => Note(svg, Put(_visitedTail, sourceIndex, markup));
+
+    // The later pieces of a drawing are painted by the boxes of its foreignObjects, which are nodes under the svg.
+    private void Note(int svg, bool changed)
+    {
+        if (!changed)
+        {
+            return;
+        }
+
+        _visitedRepaints.Add(svg);
+        for (int c = FirstChildOf(svg); c >= 0; c = NextSiblingOf(c))
+        {
+            _visitedRepaints.Add(c);
+        }
+    }
 
     internal string? VisitedDrawingOf(int node) => _visitedDrawing.GetValueOrDefault(node);
 
@@ -131,6 +152,7 @@ public sealed partial class StyledTree
         _visitedDrawing.Clear();
         _visitedPiece.Clear();
         _visitedTail.Clear();
+        _visitedRepaints.Clear();
     }
 
     /// <summary>The animations of the page, which painting asks about.</summary>

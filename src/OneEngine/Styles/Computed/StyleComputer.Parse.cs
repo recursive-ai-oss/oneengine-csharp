@@ -1025,7 +1025,7 @@ internal sealed partial class StyleComputer
                 OuterDisplay outer = d.Outside == RecursiveAI.OneHtml.Css.DisplayOutside.Block ? OuterDisplay.Block : OuterDisplay.Inline;
                 if (d.Inside == RecursiveAI.OneHtml.Css.DisplayInside.Math && words == 1)
                 {
-                    // MathML Core §2.1: a lone `math` is inline math; only `block math` is block-level. Math boxes lay out as flow here.
+                    // MathML Core §2.1: a lone `math` is inline math; only `block math` is block-level.
                     outer = OuterDisplay.Inline;
                 }
 
@@ -1039,7 +1039,7 @@ internal sealed partial class StyleComputer
                     _ => InnerDisplay.Flow,
                 };
                 // list-item only applies to flow and flow-root inner types (CSS Display 3 §2.5).
-                _r.Display = new DisplayType(outer, inner, d.IsListItem && inner is InnerDisplay.Flow or InnerDisplay.FlowRoot);
+                _r.Display = new DisplayType(outer, inner, d.IsListItem && inner is InnerDisplay.Flow or InnerDisplay.FlowRoot) { IsMath = d.Inside == RecursiveAI.OneHtml.Css.DisplayInside.Math };
                 return true;
             }
         }

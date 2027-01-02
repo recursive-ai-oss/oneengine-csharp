@@ -922,6 +922,11 @@ public sealed partial class HtmlFrontEnd
             ApplySpanAttributes(element, idx, tag);
         }
 
+        else if (element.Namespace == ElementNamespace.MathMl && tag.Equals("mtd", StringComparison.Ordinal))
+        {
+            ApplySpanAttributes(element, idx, tag);
+        }
+
         if (element.Namespace == ElementNamespace.Html && HasTableHints(tag))
         {
             ApplyTableHints(element, idx, tag);
@@ -2530,12 +2535,14 @@ public sealed partial class HtmlFrontEnd
     // rowspan to 0..65534. A column's or column group's span attribute follows the same rules as colspan.
     private void ApplySpanAttributes(LayoutNode element, int idx, string tag)
     {
-        bool cell = tag.Length == 2 && tag[0] == 't';
+        // MathML Core section 3.5.3: an mtd spans by columnspan and rowspan.
+        bool math = tag.Equals("mtd", StringComparison.Ordinal);
+        bool cell = math || (tag.Length == 2 && tag[0] == 't');
         int cols = 1, rows = 1;
         foreach (Attr a in element.Attributes)
         {
             ReadOnlySpan<char> name = a.LocalName;
-            if (cell && name.Equals("colspan", StringComparison.Ordinal))
+            if (cell && name.Equals(math ? "columnspan" : "colspan", StringComparison.Ordinal))
             {
                 cols = ParseNonNegative(a.Value, 1);
             }
