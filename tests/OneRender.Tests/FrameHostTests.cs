@@ -93,6 +93,29 @@ public class FrameHostTests
         Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
     }
 
+    // HTML's meta color-scheme can change, and the frame that is shown follows.
+    [Fact]
+    public void AChangedMetaColorSchemeReachesTheFrame()
+    {
+        var document = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse(
+            "<!DOCTYPE html><meta id=m name=color-scheme><iframe id=f srcdoc=\"<div id=d style='color-scheme:light dark;color:light-dark(lime,green)'>x</div>\"></iframe>");
+        using InteractivePage p = InteractivePage.Create(document, Options(null));
+        string Color()
+        {
+            Paint(p);
+            Assert.True(p.TryGetFramePage(Id(p, "f"), out InteractivePage? frame));
+            return ComputedStyleSerializer.Get(frame!.Page.Styled.FindBySource(Id(frame, "d").Index), "color")!;
+        }
+
+        Assert.Equal("rgb(0, 255, 0)", Color());
+        foreach ((string content, string color, bool dark) in new[] { ("dark", "rgb(0, 128, 0)", true), ("light", "rgb(0, 255, 0)", false) })
+        {
+            document.GetElementById("m")!.SetAttribute("content", content);
+            Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
+            Assert.Equal(color, Color());
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
