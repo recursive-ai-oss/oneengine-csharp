@@ -23,6 +23,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (attribute names with capitals)
 
 - `Node.GetAttribute` and `HasAttribute` on an HTML element lowercase the name asked for and compare it as written, as DOM `getAttribute` does: an attribute set with capitals through a namespace setter is not found. CSS `attr()` follows.
+### Fixed (justify-items legacy)
+
+- `justify-items: legacy` computes to the parent's value when that holds `legacy` beside `left`, `right` or `center`, and `left legacy` is written back as `legacy left`.
+
 ### Fixed (computed grid values)
 
 - A grid line number from a math function is rounded, and a span is at least 1.

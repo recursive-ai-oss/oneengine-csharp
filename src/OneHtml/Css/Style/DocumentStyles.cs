@@ -4511,7 +4511,7 @@ public sealed partial class DocumentStyles
                 && !(linkHints && a.Kind[idx] == (byte)NodeKind.Element && new Node(_doc, idx).LocalName is "a" or "area"))
             {
                 old = _fallback!.StyleOf(idx);
-                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) ? null : _engine.Reparent(old, parent, _match);
+                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) || StyleEngine.TakesFromParentByLegacy(old, parent) ? null : _engine.Reparent(old, parent, _match);
             }
 
             RestyleWork.Cascaded++;
