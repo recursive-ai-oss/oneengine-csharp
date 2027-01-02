@@ -401,7 +401,7 @@ internal static class BuiltInActivation
         // tree); an unconnected control with the attribute falls back to its nearest ancestor form.
         if (attr is not null && control.IsConnected)
         {
-            MutableNode byId = FindById(RootOf(control), attr);
+            MutableNode byId = FindReferenced(RootOf(control), attr);
             return !byId.IsNull && byId.Kind == NodeKind.Element && byId.Namespace == ElementNamespace.Html && byId.LocalName == "form" ? byId : default;
         }
 
@@ -427,6 +427,27 @@ internal static class BuiltInActivation
         while (!(p = n.Parent).IsNull)
         {
             n = p;
+        }
+
+        return n;
+    }
+
+    // The element an ID reference stands for (Node.GetReferencedElement, on the working tree): the first with the id, and for a shadow
+    // host whose root has a reference target, what that resolves to.
+    private static MutableNode FindReferenced(MutableNode root, string id) => FollowReferenceTargets(FindById(root, id));
+
+    // Node.ResolveReferenceTarget on the working tree. Each step goes one shadow tree deeper, so it ends.
+    internal static MutableNode FollowReferenceTargets(MutableNode n)
+    {
+        while (!n.IsNull && n.Kind == NodeKind.Element)
+        {
+            MutableNode root = n.ShadowRoot;
+            if (root.IsNull || root.ReferenceTarget is not { } target)
+            {
+                break;
+            }
+
+            n = FindById(root, target);
         }
 
         return n;
@@ -496,15 +517,17 @@ internal static class BuiltInActivation
         string? f = label.GetAttribute("for");
         if (f is not null)
         {
-            MutableNode c = FindById(RootOf(label), f);
+            MutableNode c = FindReferenced(RootOf(label), f);
             return !c.IsNull && IsLabelable(c) ? c : default;
         }
 
         for (MutableNode n = NextPreorder(label, label); !n.IsNull; n = NextPreorder(n, label))
         {
-            if (IsLabelable(n))
+            // A host with a reference target stands for the element it resolves to, which counts only when it is labelable.
+            MutableNode t = n.Kind == NodeKind.Element && n.ShadowRoot is { IsNull: false } r && r.ReferenceTarget is not null ? FollowReferenceTargets(n) : n;
+            if (!t.IsNull && IsLabelable(t))
             {
-                return n;
+                return t;
             }
         }
 

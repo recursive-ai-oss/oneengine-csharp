@@ -360,8 +360,18 @@ public sealed partial class LayoutQueries
     private bool TrySvgSubject(int element, out Fragment svg, out Rect within)
     {
         within = default;
-        if (!TrySvgScene(_html!.Document.GetNode(element), out _, out svg, out SvgHitScene? scene, out double ox, out double oy)
-            || !scene.TryBounds(_html!.Document.GetNode(element), out double x, out double y, out double w, out double h) || w < 0)
+        if (!TrySvgScene(_html!.Document.GetNode(element), out _, out svg, out SvgHitScene? scene, out double ox, out double oy))
+        {
+            return false;
+        }
+
+        double x, y, w, h;
+        // A foreignObject draws no shape: its bounding box is its own rectangle, through the transforms down to it.
+        if (scene.TryForeign(element, out SvgHitScene.ForeignPlacement foreign))
+        {
+            foreign.Bounds(out x, out y, out w, out h);
+        }
+        else if (!scene.TryBounds(_html!.Document.GetNode(element), out x, out y, out w, out h) || w < 0)
         {
             return false;
         }

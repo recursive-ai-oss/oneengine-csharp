@@ -62,16 +62,18 @@ public sealed partial class InteractivePage
         FlushPending();
         StyledTree tree = _page.Styled;
         StyledNode root = tree.FindBySource(_page.Document.DocumentElement.Index);
-        bool dark = !root.IsNull && tree.Styles[tree.StyleOf(root.Index)].DarkScheme;
+        int top = root.IsNull ? -1 : root.Index;
+        StyledNode own = default;
+        ComputedValues? values = null;
         if (!element.IsNull && ReferenceEquals(element.Document, _page.Document) && element.Kind == NodeKind.Element)
         {
-            StyledNode own = tree.FindBySource(element.Index);
-            ComputedValues values = own.IsNull ? BoxlessValues(element) : own.Values;
-            if (values.ColorScheme != ColorSchemes.Normal)
-            {
-                dark = values.DarkScheme;
-            }
+            own = tree.FindBySource(element.Index);
+            values = own.IsNull ? BoxlessValues(element) : own.Values;
         }
+
+        // With no element, what an element with color-scheme: normal would get.
+        bool dark = values is { } v ? NestedFrames.SchemeOfFrame(tree, in v, top, _options.DarkScheme)
+            : top >= 0 && NestedFrames.SchemeOfFrame(tree, in tree.Styles[tree.StyleOf(top)], top, _options.DarkScheme);
 
         return dark ? PrefersColorScheme.Dark : PrefersColorScheme.Light;
     }

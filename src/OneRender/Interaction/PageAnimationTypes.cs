@@ -252,6 +252,12 @@ public sealed class AnimationKeyframe
     /// <summary>The offset after the missing ones were filled in (Web Animations 1 §6.5.? "compute missing keyframe offsets"); NaN before the keyframe was used by an effect.</summary>
     public double ComputedOffset { get; internal set; } = double.NaN;
 
+    /// <summary>
+    /// For a keyframe with a <see cref="TimelineOffset"/> as read from an effect: the timeline is active and the attachment range on it has
+    /// no length. <see cref="ComputedOffset"/> is then not a number, where without this it is only not known yet.
+    /// </summary>
+    public bool IsAttachmentRangeEmpty { get; internal set; }
+
     /// <summary>The easing from this keyframe to the next, as CSS text (<c>ease-in</c>, <c>cubic-bezier(...)</c>, <c>steps(...)</c>, <c>linear(...)</c>); null uses <c>linear</c>.</summary>
     public string? Easing { get; set; }
 
@@ -276,7 +282,7 @@ public sealed class AnimationKeyframe
 
     internal AnimationKeyframe Clone()
     {
-        var k = new AnimationKeyframe { Offset = Offset, TimelineOffset = TimelineOffset, ComputedOffset = ComputedOffset, Easing = Easing, Composite = Composite };
+        var k = new AnimationKeyframe { Offset = Offset, TimelineOffset = TimelineOffset, ComputedOffset = ComputedOffset, IsAttachmentRangeEmpty = IsAttachmentRangeEmpty, Easing = Easing, Composite = Composite };
         k._values.AddRange(_values);
         return k;
     }

@@ -416,6 +416,7 @@ public sealed partial class StyledTree
         }
 
         _svgInk.Remove(n);
+        _svgWrites?.Remove(n);
         _gen[n]++;
         ClearName(n);
         // The lookup from a source node must not keep naming the slot once it is free (it is handed out again for another kind of node).

@@ -368,7 +368,8 @@ internal readonly struct TextGeometry
             }
         }
 
-        return best < 0 ? 0 : xs[best];
+        // An upright glyph is drawn its vertical origin after the pen; its character starts where the advance does.
+        return best < 0 ? 0 : xs[best] - (run.Upright ? run.UprightOrigin : 0);
     }
 
     /// <summary>The text offset nearest to a point (document space).</summary>

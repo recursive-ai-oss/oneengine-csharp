@@ -297,7 +297,12 @@ public sealed partial class Painter
         return zero > 0 ? zero : v.FontSize / 2;
     }
 
-    private PaintColor CaretColorOf(in ComputedValues v) => _edit!.Caret.Color(_edit.CaretColor, in v);
+    // From the box's style as it is now: a script may change caret-color while the control is being edited.
+    private PaintColor CaretColorOf(in ComputedValues v)
+    {
+        ColorValue declared = v.CaretColorAuto ? default : v.CaretColor.Resolve(v.Color);
+        return _edit!.Caret.Color(v.CaretColorAuto ? default : new PaintColor(declared.R, declared.G, declared.B, declared.A), in v);
+    }
 
     // How far the character after the caret reaches, or zero at the end of the fragment; in right-to-left text it lies before the caret, so
     // the caret's left edge moves to it.
