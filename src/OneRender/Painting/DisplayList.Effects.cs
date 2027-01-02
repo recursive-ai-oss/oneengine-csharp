@@ -534,8 +534,11 @@ public sealed partial class DisplayList
         Begin(ItemKind.SvgImage, id, rect, 0, 8);
         PutRect(rect);
         PutColor(ClampColor(color));
-        _items[_count - 1].A = StoreString(markup);
+        // The key is a hash of the markup kept with the string, so a drawing that stays is not read through for the item's hash again.
         ulong key = SvgKeyOf(markup, ClampColor(color));
+        H(key);
+        H((ulong)markup.Length);
+        _items[_count - 1].A = KeepString(markup);
         if (pictured)
         {
             Grow(ref _handles, _handleCount + images.Length);
