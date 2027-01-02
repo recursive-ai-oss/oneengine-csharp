@@ -66,7 +66,9 @@ internal static partial class ValueGrammar
         ["track-list"] = "[ <line-names>? [ <track-size> | <track-repeat> ] ]+ <line-names>?",
         ["auto-track-list"] = "[ <line-names>? [ <fixed-size> | <fixed-repeat> ] ]* <line-names>? <auto-repeat> [ <line-names>? [ <fixed-size> | <fixed-repeat> ] ]* <line-names>?",
         ["explicit-track-list"] = "[ <line-names>? <track-size> ]+ <line-names>?",
-        ["line-name-list"] = "[ <line-names> | repeat([ <integer [1,\u221E]> | auto-fill ] , <line-names>+) ]+",
+        // CSS Grid 2 section 7.2.3.1: a subgrid's line name list holds at most one auto-fill repeat.
+        ["line-name-list"] = "<line-name-part>* [ repeat(auto-fill, <line-names>+) <line-name-part>* ]?",
+        ["line-name-part"] = "<line-names> | repeat(<integer [1,\u221E]>, <line-names>+)",
         ["grid-tracks"] = "none | <track-list> | <auto-track-list> | subgrid <line-name-list>?",
         ["grid-line"] = "auto | <ident-not:span,auto> | [ <nonzero-integer> && <ident-not:span,auto>? ] | [ span && [ <integer [1,\u221E]> || <ident-not:span,auto> ] ]",
         ["grid-template-value"] = "none | <grid-tracks> / <grid-tracks> | [ <line-names>? <area-string> <track-size>? <line-names>? ]+ [ / <explicit-track-list> ]?",

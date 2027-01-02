@@ -16,6 +16,52 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A float with `break-inside: avoid` that does not fit its column moves to the next one also when it sits inside a `display: flow-root` that ends with it; the root and the boxes around it continue there (CSS Fragmentation 3 section 5.1).
 
+### Fixed (animating anchor sizes)
+
+- Animations and transitions of a width or height written with `anchor-size()` interpolate instead of switching.
+
+### Fixed (anchors in vertical scroll containers)
+
+- In `vertical-rl` and `sideways-lr`, a box positioned outside a scroll container measures an anchor inside it beside the scrollbar, where it shows.
+
+### Fixed (math functions in grid values)
+
+- A math function works as the count of `repeat()`, and a span it gives for a grid line is at least 1.
+
+### Fixed (sticky boxes in single-axis scrollers)
+
+- The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (hover during boundary events)
+
+- The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.
+
+### Fixed (positioned boxes under an opacity group)
+
+- An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
+- A box positioned by a scroller above an opacity group is no longer scrolled twice.
+- An absolutely positioned box inside a sticky inline box moves and stacks with it, in painting, hit testing and the geometry APIs.
+
+### Fixed (container conditions on resize)
+
+- Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
+### Fixed (page backgrounds and page-margin boxes)
+
+- A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
+- An image in a margin box's `content` is drawn.
+- A centre margin box with no neighbours takes the whole side.
+
+### Fixed (multi-column breaking and balancing)
+
+- An auto-height multi-column container inside one that balances its columns balances its own, also with `column-fill: auto`.
+- A float with a percentage width takes that width from its line, so one that does not fit beside the content goes below it.
+- A size-contained float after lines only can move to the next column whole, margins included.
+- Inside an absolutely positioned box, content that overflows a box of a set height keeps its unbreakable boxes whole in columns.
+
+### Fixed (repeated table headers and footers in columns)
+
+- Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
+- A first row taller than the column stays below the repeated header and overflows.
+- A table in a multi-column container that is itself in columns repeats its header and footer; the first row of inner columns decides whether they are small enough.
 ### Fixed (flex and grid items in nested columns and across breaks)
 
 - In a column container nested in columns, a flex line that has to stay with the next one, and an unbreakable item, leave a short first column empty and go to a taller one (CSS Fragmentation 3 section 4.4).
@@ -24,6 +70,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A grid item in a row of fixed height, or one limited by `max-height`, no longer grows by what a break pushed down.
 - The margin of a fieldset's last child that a column break cuts is truncated.
 
+### Fixed (grid heights)
+
+- A grid track holding a table with percentage columns is sized to the table's min-content width, not to an unbounded width.
+- In a vertical writing mode, a replaced grid item with a percentage maximum size no longer holds its track at its natural size.
+- A grid whose `min-height` is above its `max-height` sizes its flexible rows to the minimum.
+
+### Fixed (gutters of a vertical root)
+
+- `scrollbar-gutter: stable both-edges` on a root in a vertical writing mode keeps a gutter at the top of the viewport as well as the bottom, for layout and for viewport units.
+
+### Fixed (scroll size across columns)
+
+- `scrollWidth` and `scrollHeight` of a box split over columns measure its content with the columns laid end to end.
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).

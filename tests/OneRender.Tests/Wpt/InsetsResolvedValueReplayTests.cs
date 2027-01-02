@@ -157,6 +157,17 @@ public class InsetsResolvedValueReplayTests
     }
 
     [Fact]
+    public void AStickyPercentageResolvesAgainstTheScrollerOfItsOwnAxis()
+    {
+        // The inner box scrolls sideways only, so top and bottom pass it by and refer to the outer one.
+        const string Html = "<!DOCTYPE html><body><div style=\"overflow:hidden;width:200px;height:150px\"><div style=\"overflow:hidden clip;width:120px;height:80px\">"
+            + "<div id=t style=\"position:sticky;inset:50% calc(20% + 5px) calc(20% + 5px) 60%\"></div></div></div></body>";
+        InteractivePage p = InteractivePage.Create(Html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Node t = p.Page.Document.GetElementById("t");
+        Assert.Equal(["75px", "29px", "35px", "72px"], [p.GetResolvedValue(t, "top"), p.GetResolvedValue(t, "right"), p.GetResolvedValue(t, "bottom"), p.GetResolvedValue(t, "left")]);
+    }
+
+    [Fact]
     public void AnOutOfFlowBoxInAGridAreaResolvesAgainstTheArea()
     {
         // css/cssom/getComputedStyle-insets-grid.html: the containing block of an absolutely positioned grid child is its grid area.

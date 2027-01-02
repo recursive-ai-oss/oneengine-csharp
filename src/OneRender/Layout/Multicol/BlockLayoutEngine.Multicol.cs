@@ -188,6 +188,9 @@ public sealed partial class BlockLayoutEngine
             Wrap = wrap,
             RowGap = rowGap,
         };
+        // Multicol 1 section 7: columns are filled in order only where their length is constrained. Inside a container that is still
+        // looking for its own height nothing constrains it, so the columns are balanced.
+        input.Balance |= double.IsNaN(height) && double.IsNaN(colHeight) && BalancesToItsContent(_boxes.Make(t.Box));
         if (double.IsNaN(colHeight) && NestedContext(ti, out double firstH, out double outerH))
         {
             input.Nested = true;
@@ -297,6 +300,23 @@ public sealed partial class BlockLayoutEngine
         }
 
         return 0;
+    }
+
+    // Whether the nearest multi-column container around this one balances columns of a height that only its content gives.
+    private static bool BalancesToItsContent(Box box)
+    {
+        int steps = 0;
+        for (Box p = box.Parent; !p.IsNull && ++steps <= 64; p = p.Parent)
+        {
+            if (p.Values.IsMulticol)
+            {
+                ref readonly ComputedValues v = ref p.Values;
+                return v.ColumnFill == ColumnFillKind.Balance && v.Height.Kind == LengthKind.Auto && v.MaxHeight.Kind is LengthKind.Auto or LengthKind.None
+                    && v.ColumnHeight.Kind != LengthKind.Px;
+            }
+        }
+
+        return false;
     }
 
     // Whether the container holds absolutely positioned boxes, which may reach columns its flow does not.

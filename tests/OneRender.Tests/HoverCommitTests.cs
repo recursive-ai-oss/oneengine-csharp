@@ -51,6 +51,24 @@ public class HoverCommitTests
         return InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 500, ViewportHeight = 400 });
     }
 
+    // Selectors 4 :hover and UI Events: queries on the live tree see the new hover in every listener of the move, the leaving ones too.
+    [Fact]
+    public void BoundaryListenersFindTheNewElementHovered()
+    {
+        InteractivePage page = Make(out MutableDocument doc);
+        MutableNode a = Find(doc.Root, "a"), b = Find(doc.Root, "b");
+        Move(page, 20, 20);
+        var seen = new List<string>();
+        foreach (string type in new[] { "pointerout", "pointerleave", "mouseout", "mouseleave" })
+        {
+            page.Events.AddEventListener(EventTarget.Of(page.NodeOf(b)), type, _ => seen.Add(type + " " + a.Matches(":hover") + " " + b.Matches(":hover")));
+        }
+
+        Move(page, 150, 80);
+
+        Assert.Equal(["pointerout True False", "pointerleave True False", "mouseout True False", "mouseleave True False"], seen);
+    }
+
     [Fact]
     public void ARunKeepsGoingOnCurrentNodesAfterAListenerCommits()
     {
