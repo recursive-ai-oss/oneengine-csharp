@@ -24,6 +24,9 @@ internal sealed class WinnerTokens(Dictionary<string, StyleValue> winners) : IRe
 
     public int Count => winners.Count;
 
+    // Whether the value is literal text that an attr() produced (see StyleValue.Tainted).
+    public bool IsTainted(string key) => winners[key].Tainted;
+
     public bool ContainsKey(string key) => winners.ContainsKey(key);
 
     public bool TryGetValue(string key, out ComponentValueList value)

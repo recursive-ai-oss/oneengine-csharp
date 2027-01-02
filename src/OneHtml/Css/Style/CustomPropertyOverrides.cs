@@ -80,7 +80,11 @@ public sealed class CustomPropertyOverrides
     /// <param name="value">The value as CSS text, as it would follow the colon in a declaration (no <c>!important</c>). Empty text is the empty value; a CSS-wide keyword is honoured.</param>
     /// <param name="origin">The origin; <see cref="CustomPropertyOverrideOrigin.Animation"/> by default.</param>
     /// <exception cref="ArgumentException">The node is not an element, belongs to another document than the earlier overrides, the name is not a custom property name, or the value is not valid in a custom property (an unbalanced bracket, a malformed <c>var()</c>).</exception>
-    public void Set(Node element, string name, string value, CustomPropertyOverrideOrigin origin = CustomPropertyOverrideOrigin.Animation)
+    public void Set(Node element, string name, string value, CustomPropertyOverrideOrigin origin = CustomPropertyOverrideOrigin.Animation) =>
+        SetCarrying(element, name, value, origin, tainted: false);
+
+    // tainted: the text was made from an attr(), so it may not become a URL (CSS Values 5 section 8.7.2) though it no longer says attr().
+    internal void SetCarrying(Node element, string name, string value, CustomPropertyOverrideOrigin origin, bool tainted)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(value);
@@ -94,7 +98,7 @@ public sealed class CustomPropertyOverrides
 
         // An attr() in the text reads the element the override is for (CSS Values 5 section 8.7), as in a declaration of its own.
         bool attributes = AttrFunction.ContainsAttr(tokens) || IfFunction.Contains(tokens) || DashedFunction.Contains(tokens) || RandomFunction.Contains(tokens);
-        var v = new StyleValue(-1, name, tokens, CssWideKeywords.Detect(tokens), null, false, null) { NeedsAttrs = attributes, AttrElement = attributes ? element : default };
+        var v = new StyleValue(-1, name, tokens, CssWideKeywords.Detect(tokens), null, false, null) { NeedsAttrs = attributes, AttrElement = attributes ? element : default, Tainted = tainted };
         bool transition = origin == CustomPropertyOverrideOrigin.Transition;
         Slot slot = SlotFor(element, name, transition, out bool added);
         slot.IsTyped = false;

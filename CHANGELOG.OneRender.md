@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (attr() text carried by animations and transitions)
+
+- Text made from `attr()` stays barred from URLs when an animation or a transition carries it, including in the standard properties a keyframe sets from such a value (CSS Values 5 section 8.7.2). It could reach `url()` or `image-set()` before.
+
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
 - Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).

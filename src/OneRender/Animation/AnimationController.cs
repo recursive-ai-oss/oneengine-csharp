@@ -1010,10 +1010,12 @@ internal sealed partial class AnimationController : IStyleHolder
         bool hasBefore = false;
         IReadOnlyDictionary<string, string>? beforeCustom = null;
         ComputedStyle? beforeCascade = null;
+        _taintBefore = null;
         if (kept is { Table: { } keptTable } was)
         {
             before = was.Shown is { } shown ? shown.Value : keptTable[was.Style];
             beforeCustom = was.Custom;
+            _taintBefore = was.Cascade;
             hasBefore = true;
         }
         else if (previous is not null)
@@ -1087,10 +1089,12 @@ internal sealed partial class AnimationController : IStyleHolder
         }
 
         _beforeCascade = beforeCascade;
+        _taintBefore ??= beforeCascade;
         _skipSlots = KeepForLayout(tree, i, in before, hasBefore, in baseValues, wantsTransitions);
         UpdateTransitions(tree, e, i, beforeCustom, in before, hasBefore, in baseValues, wantsTransitions, now);
         _skipSlots = false;
         _beforeCascade = null;
+        _taintBefore = null;
         FinishRecalc(tree, e, i, hadRow, now);
     }
 

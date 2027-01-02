@@ -890,14 +890,14 @@ internal static class KeyframeResolver
         {
             if (!expansions.TryGetValue(d, out ShorthandExpansion? ex))
             {
-                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, custom, null, Calling(db, d.FullValue, shorthand, scope));
+                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, custom, null, Calling(db, d.FullValue, shorthand, scope), style.Custom.Tainted);
                 ComponentValueList whole = sub.Value;
                 if (d.Rule.Quirks && sub.IsValid)
                 {
                     QuirkyValues.Rewrite(shorthand, ref whole);
                 }
 
-                ex = sub.IsValid && !VarSubstitution.ContainsVar(whole) ? Shorthands.Expand(shorthand, whole) : null;
+                ex = sub.IsValid && !UrlTaint.Violates(sub) && !VarSubstitution.ContainsVar(whole) ? Shorthands.Expand(shorthand, whole) : null;
                 if (ex is not null && ex.Status != ShorthandStatus.Expanded)
                 {
                     ex = null;
@@ -925,8 +925,8 @@ internal static class KeyframeResolver
             return;
         }
 
-        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom, null, Calling(db, v.Tokens, name, scope));
-        if (!r.IsValid)
+        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom, null, Calling(db, v.Tokens, name, scope), style.Custom.Tainted);
+        if (!r.IsValid || UrlTaint.Violates(r))
         {
             into[slot] = unset;
             return;

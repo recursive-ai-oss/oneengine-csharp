@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (attr() text in keyframes)
+
+- A keyframe value for a standard property that puts `attr()` text into a URL is invalid, as the same declaration in a rule is (CSS Values 5 section 8.7.2).
+
 ### Fixed (unmatched brackets in custom properties)
 
 - A custom property value with a closing bracket that has no opener is invalid at any depth.

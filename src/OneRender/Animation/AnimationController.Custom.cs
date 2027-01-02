@@ -248,8 +248,66 @@ internal sealed partial class AnimationController
                 continue;
             }
 
+            // A transition runs from the value before the change, whose taint the new cascade no longer shows.
+            if (_taintBefore?.IsTainted(name) == true)
+            {
+                MarkTainted(e, name);
+            }
+
             ConsiderListed(e, name, ValueOf(beforeCustom, name), ValueOf(afterCustom, name), ti, in after, now);
         }
+    }
+
+    // The style the custom properties had before the change being applied.
+    private ComputedStyle? _taintBefore;
+
+    private bool _anyTainted;
+
+    private void MarkTainted(ElementEffects e, string name)
+    {
+        (e.CustomTainted ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+        _anyTainted = true;
+    }
+
+    private RecursiveAI.OneHtml.Node SourceNode(StyledTree tree, int node)
+    {
+        int source = tree.SourceIndexOf(node);
+        if (source < 0 || _styles.IsNull)
+        {
+            return default;
+        }
+
+        RecursiveAI.OneHtml.Node found = _styles.Document.GetNode(source);
+        return found.IsElement ? found : default;
+    }
+
+    private bool HasTaintNear(RecursiveAI.OneHtml.Node node) =>
+        !node.IsNull && (_styles.GetStyle(node).HasTaint || (node.Parent.IsElement && _styles.GetStyle(node.Parent).HasTaint));
+
+    // Whether the running value of a custom property may hold attr() text: the element's own value does, or an effect on the element
+    // or on an ancestor it inherits from made it from such a value.
+    private bool IsCustomTainted(ElementEffects e, RecursiveAI.OneHtml.Node node, string name)
+    {
+        if (_styles.GetStyle(node).IsTainted(name))
+        {
+            MarkTainted(e, name);
+            return true;
+        }
+
+        if (!_anyTainted || _tree is not { } tree)
+        {
+            return false;
+        }
+
+        for (int n = e.NodeIndex; n >= 0; n = tree.ParentOf(n))
+        {
+            if (_effects.TryGetValue(KeyOf(tree, n), out ElementEffects? own) && own.CustomTainted?.Contains(name) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Starts or replaces the transition of one value kept as text, with the timing of the list entry that names it.
@@ -458,6 +516,14 @@ internal sealed partial class AnimationController
             // CSS Animations 2 section 3.5: a keyframe's own animation-composition wins, else the animation's item of the list applies.
             AnimationComposite composite = ParseComposite(block.Composition ?? resolved.Composition);
             List<KeyValuePair<string, string>> values = WithCallsResolved(block, resolved);
+            if (!ReferenceEquals(values, block.Values) && (_anyTainted || HasTaintNear(SourceNode(tree, node))))
+            {
+                foreach ((string name, _) in values)
+                {
+                    MarkTainted(_effects[KeyOf(tree, node)], name);
+                }
+            }
+
             frames.Add(new CustomFrame(block.Offset, block.Timing is null ? null : StyleComputer.ParseEasing(block.Timing), composite, inst.CountsTree ? CountedValues(values, inst) : values));
         }
 
@@ -704,6 +770,13 @@ internal sealed partial class AnimationController
         if (attributes && script)
         {
             return underlying; // attr() is substituted by the cascade, which keyframe values set by script do not go through
+        }
+
+        // A value that reads others, a custom function or the parent's value may bring attr() text along without saying so.
+        if (attributes || ((_anyTainted || HasTaintNear(node))
+            && (text.Contains("--", StringComparison.Ordinal) || IsKeyword(text, "inherit"))))
+        {
+            MarkTainted(e, track.Name);
         }
 
         string value = ComputedKeyframeValue(e, track, index, node, attributes);

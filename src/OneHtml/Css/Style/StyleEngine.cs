@@ -3969,7 +3969,7 @@ internal sealed partial class StyleEngine
         bool any = inherited.Tainted is not null;
         foreach (StyleValue w in winners.Values)
         {
-            any |= w.NeedsAttrs;
+            any |= w.NeedsAttrs || w.Tainted;
         }
 
         return !any ? null : inherited.Tainted is null ? [] : new HashSet<string>(inherited.Tainted, StringComparer.Ordinal);
@@ -3989,7 +3989,7 @@ internal sealed partial class StyleEngine
         bool shared = cyclic is null && parent is not null && _custom.Capacity != 0 && (names.Length != 0 || registry is { NonInheriting.Length: > 0 });
         for (int i = 0; shared && i < values.Length; i++)
         {
-            shared = !values[i].NeedsAttrs;
+            shared = !values[i].NeedsAttrs && !values[i].Tainted;
         }
 
         if (!shared)

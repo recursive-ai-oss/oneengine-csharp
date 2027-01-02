@@ -1,0 +1,103 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+/// <summary>
+/// CSS Values 5 §8.7.2: text that an <c>attr()</c> produced stays tainted when an animation or a transition carries it, so it
+/// can't name a URL. The same URL written by the sheet is fine.
+/// </summary>
+public class AnimatedAttrTaintTests
+{
+    private const string Url = "url(https://example.test/a.png)";
+
+    private static InteractivePage Page(string css)
+    {
+        string registrations = "@property --n{syntax:'<number>';inherits:false;initial-value:0}"
+            + "@property --s{syntax:'<string>';inherits:false;initial-value:'x'}"
+            + "@property --p{syntax:'<length>';inherits:false;initial-value:0px}";
+        string html = Ix.Head.Replace("</style>", registrations + css + "</style>", StringComparison.Ordinal)
+            + "<div id=box data-n=42 data-p=42px href=https://example.test/a.png></div></body></html>";
+        return InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+    }
+
+    [Theory]
+    [InlineData("#box{--n:attr(data-n type(<number>));animation:k 1000s linear paused}@keyframes k{to{--n:0}}", "42")]
+    [InlineData("#box{--n:attr(data-n type(<number>));animation:k 1000s linear paused}@keyframes k{from{--n:0}}", "0")]
+    [InlineData("#box{animation:k 1000s linear paused}@keyframes k{from{--n:attr(data-n type(<number>))}to{--n:100}}", "42")]
+    [InlineData("#box{--n:attr(data-n type(<number>));animation:k 1000s linear paused;animation-composition:add}@keyframes k{from{--n:0}to{--n:0}}", "42")]
+    public void AnAnimatedNumberKeepsTheTaint(string css, string value)
+    {
+        InteractivePage p = Page(css + "#box{background-image:if(style(--n >= 40):" + Url + ";else:none)}");
+        p.Advance(0);
+        Assert.Equal(value, p.GetResolvedValue(Ix.Id(p, "box"), "--n"));
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+    }
+
+    [Fact]
+    public void AnAnimatedLengthKeepsTheTaint()
+    {
+        InteractivePage p = Page("#box{--p:attr(data-p type(<length>));animation:k 1000s linear paused}@keyframes k{to{--p:0px}}"
+            + "#box{background-image:if(style(--p >= 40px):" + Url + ";else:none)}");
+        p.Advance(0);
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+    }
+
+    [Fact]
+    public void ADiscreteStringAnimationKeepsTheTaint()
+    {
+        InteractivePage p = Page("#box{--s:attr(href);animation:k 1s linear;background-image:image-set(var(--s))}@keyframes k{from{--s:'x'}to{--s:attr(href)}}");
+        p.Advance(0);
+        p.Advance(600);
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+        p.Advance(3000);
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+    }
+
+    [Theory]
+    [InlineData("--s:attr(href)", "background-image:image-set(var(--s))")]
+    [InlineData("--s:attr(href)", "background:image-set(var(--s))")]
+    public void AKeyframeCannotPutTaintedTextInAUrl(string declared, string keyframe)
+    {
+        InteractivePage p = Page("#box{" + declared + ";animation:k 1000s linear paused}@keyframes k{from,to{" + keyframe + "}}");
+        p.Advance(0);
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+    }
+
+    [Fact]
+    public void AnInheritedAnimatedValueKeepsTheTaint()
+    {
+        InteractivePage p = Page("#box{animation:k 1000s linear paused}@keyframes k{from,to{--u:attr(href)}}#box::after{content:'';display:block;background-image:image-set(var(--u))}"
+            + "#box{background-image:image-set(var(--u))}");
+        p.Advance(0);
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+    }
+
+    [Fact]
+    public void AnAnimationOfAValueTheSheetWroteMayNameAUrl()
+    {
+        InteractivePage p = Page("#box{--u:'https://example.test/a.png';animation:k 1000s linear paused;background-image:image-set(var(--u))}@keyframes k{to{--u:'b.png'}}");
+        p.Advance(0);
+        Assert.Contains("https://example.test/a.png", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATransitionFromATaintedValueKeepsTheTaint()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>@property --src{syntax:'<number>';inherits:true;initial-value:0}"
+            + "@property --n{syntax:'<number>';inherits:false;initial-value:0}@keyframes k{from{--src:0}to{--src:0}}"
+            + "#t{transition:--n 1000s steps(1,end)}#t.a{--src:attr(data-n type(<number>));--n:var(--src);animation:k 1000s linear}"
+            + "#t.b{--n:-1;background-image:if(style(--n:42):" + Url + ";else:none)}</style><div id=t class=a data-n=42></div>");
+        var page = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        page.Flush();
+        page.Advance(0);
+        MutableNode t = md.GetElementById("t");
+        page.GetResolvedValue(t, "--n");
+        t.SetAttribute("class", "b");
+        page.Advance(16);
+        Assert.Equal("42", page.GetResolvedValue(t, "--n"));
+        Assert.Equal("none", page.GetResolvedValue(t, "background-image"));
+    }
+}
