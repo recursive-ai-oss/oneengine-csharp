@@ -231,6 +231,7 @@ public sealed partial class StyledTree : IStyleHolder
             _kind[i] = FreeKind;
             _decl[i] = null;
             _src[i] = null;
+            ForgetDrawing(i);
             if (_focusDecl is not null)
             {
                 _focusDecl[i] = null;
@@ -356,6 +357,7 @@ public sealed partial class StyledTree : IStyleHolder
             throw new ArgumentException("The node does not belong to this tree, or it was removed and its slot reclaimed.", nameof(node));
         }
 
+        ForgetDrawing(node.Index);
         if (!SvgPercentTransforms.Same(_src[node.Index], source))
         {
             ReplacedChanges++;
@@ -538,11 +540,20 @@ public sealed partial class StyledTree : IStyleHolder
 
     internal ReplacedKind ReplacedOf(int i) => (ReplacedKind)_replaced[i];
 
-    internal string? ReplacedSourceOf(int i) => _src[i];
+    internal string? ReplacedSourceOf(int i)
+    {
+        if (_unwritten is { Count: > 0 })
+        {
+            Write(i);
+        }
+
+        return _src[i];
+    }
 
     // Source addresses repeat from build to build; the same string object is reused so a rebuild allocates nothing once warm.
     internal void SetReplacedSource(int i, ReadOnlySpan<char> source)
     {
+        ForgetDrawing(i);
         if (source.IsEmpty)
         {
             _src[i] = null;
@@ -562,8 +573,12 @@ public sealed partial class StyledTree : IStyleHolder
         _src[i] = s;
     }
 
+    // What a waiting drawing is written as: its change was counted when it was left.
+    internal void SetWrittenDrawing(int i, string? source) => _src[i] = source;
+
     internal void SetReplacedSource(int i, string? source)
     {
+        ForgetDrawing(i);
         if (!SvgPercentTransforms.Same(_src[i], source))
         {
             ReplacedChanges++;
@@ -1050,6 +1065,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalZero[i] = 0;
         _span[i] = DefaultSpan;
         _src[i] = null;
+        ForgetDrawing(i);
         _decl[i] = null;
         if (_focusDecl is not null)
         {

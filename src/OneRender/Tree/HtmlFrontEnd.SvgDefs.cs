@@ -25,7 +25,7 @@ public sealed partial class HtmlFrontEnd
 
         for (int node = removed; node >= 0 && !_svgDefsStale;)
         {
-            _svgDefsStale = tree.ReplacedOf(node) == ReplacedKind.Svg && HasSvgDefs(tree.ReplacedSourceOf(node));
+            _svgDefsStale = tree.ReplacedOf(node) == ReplacedKind.Svg && HasSvgDefs(tree.WrittenSourceOf(node));
             int next = tree.FirstChildOf(node);
             while (next < 0 && node != removed)
             {
@@ -53,7 +53,7 @@ public sealed partial class HtmlFrontEnd
         while (node >= 0)
         {
             int source = tree.ReplacedOf(node) == ReplacedKind.Svg ? tree.SourceIndexOf(node) : -1;
-            if (source >= 0 && HasSvgDefs(tree.ReplacedSourceOf(node)))
+            if (source >= 0 && HasSvgDefs(tree.WrittenSourceOf(node)))
             {
                 LayoutNode element = styles.Document.GetNode(source);
                 ComputedValues v = tree.Styles[tree.StyleOf(node)];
