@@ -42,4 +42,8 @@ public class TransitionValueTests
         Assert.Equal(
             "shape(from 10px 10px, hline to 15px, vline to -10px, close)",
             AtHalf("offset-path", "offset-path", "shape(from 5px 5px, hline to 5px, vline to -5px, close)", "path('M 15 15 H 25 V -15 Z')"));
+
+    [Fact]
+    public void MatricesOfThePlaneMixToAMatrixOfThePlane() =>
+        Assert.StartsWith("matrix(", AtHalf("transform", "transform", "skewX(45deg) skewY(45deg)", "skewY(45deg) skewX(45deg)"), StringComparison.Ordinal);
 }
