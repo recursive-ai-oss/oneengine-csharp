@@ -11,7 +11,7 @@ public static partial class Shorthands
     private static bool IsNumberAt(TokenRange r, int i, out double value)
     {
         value = 0;
-        if (r.Kind(i) == CssTokenKind.Function && ValueKinds.Number(r, i, nonNegative: false) == r.Next(i))
+        if (r.Kind(i) == CssTokenKind.Function && (ValueKinds.Number(r, i, nonNegative: false) == r.Next(i) || IsTreeCountingNumber(r.Sub(i, r.Next(i)))))
         {
             // A math function that gives a number is a flex factor too (its value is clamped to zero when negative).
             value = 1;
@@ -25,6 +25,19 @@ public static partial class Shorthands
 
         value = r.Number(i);
         return value >= 0;
+    }
+
+    // sibling-index() and sibling-count(), alone or in a math function, are numbers only an element gives (CSS Values 5, tree-counting
+    // functions), so the grammar reads them as one.
+    private static bool IsTreeCountingNumber(TokenRange component)
+    {
+        if (AttrFunction.TreeCountingProbe(component) is not { Length: > 0 } probe)
+        {
+            return false;
+        }
+
+        TokenRange p = TokenRange.Of(CssTree.ParseComponentValueList(probe).Values).Trim();
+        return !p.IsEmpty && ValueKinds.Number(p, p.From, nonNegative: false) == p.To;
     }
 
     // none | [ <'flex-grow'> <'flex-shrink'>? || <'flex-basis'> ]. A unitless number is a flex factor; a shrink factor must follow the grow factor

@@ -166,7 +166,7 @@ namespace RecursiveAI.OneHtml
 
         /// <summary>
         /// The value of the attribute with this name, or <see langword="null"/>. For an element in the HTML namespace
-        /// of an HTML document the name is matched ASCII case-insensitively, as <c>getAttribute</c> does (DOM "get an attribute by name");
+        /// of an HTML document the name is lowercased (ASCII) first, as <c>getAttribute</c> does (DOM "get an attribute by name");
         /// otherwise, including every element of an XML document (<see cref="Document.IsXmlContent"/>), exactly. Only
         /// attributes with no namespace are considered.
         /// </summary>
@@ -245,7 +245,7 @@ namespace RecursiveAI.OneHtml
 
         private Node Make(int index) => index < 0 ? default : new Node(Document!, index);
 
-        private static bool NameEquals(string actual, string wanted, bool ignoreCase)
+        private static bool NameEquals(string actual, string wanted, bool lowercaseWanted)
         {
             if (actual.Length != wanted.Length)
             {
@@ -254,24 +254,17 @@ namespace RecursiveAI.OneHtml
 
             for (int i = 0; i < actual.Length; i++)
             {
-                char a = actual[i];
+                // DOM Standard, "get an attribute by name": on an HTML element the name asked for is lowercased and then compared as
+                // written, so an attribute set with capitals (setAttributeNS) is not found by either spelling.
                 char w = wanted[i];
-                if (a != w)
+                if (lowercaseWanted && w is >= 'A' and <= 'Z')
                 {
-                    if (!ignoreCase)
-                    {
-                        return false;
-                    }
+                    w = (char)(w + 0x20);
+                }
 
-                    if (w is >= 'A' and <= 'Z')
-                    {
-                        w = (char)(w + 0x20);
-                    }
-
-                    if (a != w)
-                    {
-                        return false;
-                    }
+                if (actual[i] != w)
+                {
+                    return false;
                 }
             }
 

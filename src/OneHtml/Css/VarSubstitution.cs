@@ -381,6 +381,11 @@ public static class VarSubstitution
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
     internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value);
 
+    // Whether sibling-index() or sibling-count() is the only thing that keeps a value from being read as written.
+    internal static bool ContainsOnlyTreeCounting(ComponentValueList value) =>
+        AttrFunction.ContainsTreeCounting(value) && !ContainsVar(value) && !AttrFunction.ContainsAttr(value) && !IfFunction.Contains(value)
+        && !DashedFunction.Contains(value) && !RandomFunction.Contains(value);
+
     // The indices of the bad strings and URLs of a range, in order.
     private static int[] BadTokens(TokenRange r)
     {
