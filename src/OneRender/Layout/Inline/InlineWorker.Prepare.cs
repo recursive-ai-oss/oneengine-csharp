@@ -528,7 +528,8 @@ internal sealed partial class InlineWorker
             int end = e.Start + e.Len;
             for (int p = Math.Max(1, e.Start); p < end; p++)
             {
-                if (_opp[p] != OppNone || _gs[p] == 0)
+                // Unless loose, only a character from U+3000 up is ever allowed a break here.
+                if (_opp[p] != OppNone || _gs[p] == 0 || (!loose && _t[p] < '\u3000'))
                 {
                     continue;
                 }
@@ -1651,7 +1652,7 @@ internal sealed partial class InlineWorker
 
             // Chrome 156, measured at 10 to 48 px in Liberation Sans (inside disc, circle and square give 14, 17, 19, 22, 27, 32, 43, 63 px at
             // 10, 12, 14, 16, 20, 24, 32, 48 px): the bullet is a third of the ascent rounded, and the gap after it is the font size plus 1.
-            if (!mv.ListStyleTypeIsString && CounterStyles.IsDisclosure(mv.ListStyleType) && _boxes.Styled.AuthorCounterStyles?.Map.ContainsKey(mv.ListStyleType) != true)
+            if (!mv.ListStyleTypeIsString && CounterStyles.IsDisclosure(mv.ListStyleType) && _boxes.Styled.CounterStylesOf(marker.Index)?.Map.ContainsKey(mv.ListStyleType) != true)
             {
                 // A disclosure triangle, measured in Chrome 156 from 16 to 128 px: the text after it starts 1.02 to 1.06 em from the start edge.
                 e.W = e.W2 = OneRender.Painting.Painter.DisclosureInsideAdvance(mv.FontSize);
@@ -2262,9 +2263,10 @@ internal sealed partial class InlineWorker
 
     // How far down the base row the atomic inlines in its bases reach, measured from the row's top; 0 without any.
 
-    private static double BaseAtomicBottom(Fragment table)
+    private static double BaseAtomicBottom(Fragment table, out double textBottom)
     {
         double bottom = 0;
+        textBottom = 0;
         if (FindRubyBaseRow(table, out Fragment row, out _, out _, out _))
         {
             for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
@@ -2273,9 +2275,14 @@ internal sealed partial class InlineWorker
                 {
                     for (Fragment c = line.FirstChild; !c.IsNull; c = c.NextSibling)
                     {
+                        double end = cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height;
                         if (c.Kind == FragmentKind.Box && c.Box.IsAtomicInline)
                         {
-                            bottom = Math.Max(bottom, cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height);
+                            bottom = Math.Max(bottom, end);
+                        }
+                        else if (c.Kind == FragmentKind.Text && c.BorderBox.Width > 0)
+                        {
+                            textBottom = Math.Max(textBottom, end);
                         }
                     }
                 }
@@ -2283,6 +2290,48 @@ internal sealed partial class InlineWorker
         }
 
         return bottom;
+    }
+
+    // How much of the last under annotation row lies below the lowest atomic inline in it; 0 when the row holds text or no such box.
+    private static double UnderAnnotationSlack(Fragment table)
+    {
+        if (!FindRubyBaseRow(table, out Fragment row, out _, out _, out _))
+        {
+            return 0;
+        }
+
+        double slack = 0;
+        for (row = row.NextSibling; !row.IsNull; row = row.NextSibling)
+        {
+            if (row.Kind != FragmentKind.Box)
+            {
+                continue;
+            }
+
+            double bottom = 0;
+            for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
+            {
+                for (Fragment line = cell.FirstChild; !line.IsNull; line = line.NextSibling)
+                {
+                    for (Fragment c = line.FirstChild; !c.IsNull; c = c.NextSibling)
+                    {
+                        if (c.Kind == FragmentKind.Text && c.BorderBox.Width > 0)
+                        {
+                            return 0;
+                        }
+
+                        if (c.Kind == FragmentKind.Box && c.Box.IsAtomicInline)
+                        {
+                            bottom = Math.Max(bottom, cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height);
+                        }
+                    }
+                }
+            }
+
+            slack = bottom > 0 ? Math.Max(0, row.BorderBox.Height - bottom) : 0;
+        }
+
+        return slack;
     }
 
     private static bool FindRubyBaseRow(Fragment table, out Fragment row, out double x, out double top, out double height)

@@ -426,6 +426,9 @@ public sealed partial class DocumentStyles
         return _engine.Db.FindCounterStyle(CounterScope(scope), name);
     }
 
+    /// <summary>Whether some shadow tree has counter styles of its own, so that a name may mean different styles in different trees.</summary>
+    internal bool HasScopedCounterStyles => _engine.Db.HasScopedCounterStyles;
+
     internal int CounterScope(Node scope)
     {
         if (scope.IsNull)
@@ -4508,7 +4511,7 @@ public sealed partial class DocumentStyles
                 && !(linkHints && a.Kind[idx] == (byte)NodeKind.Element && new Node(_doc, idx).LocalName is "a" or "area"))
             {
                 old = _fallback!.StyleOf(idx);
-                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) ? null : _engine.Reparent(old, parent, _match);
+                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) || StyleEngine.TakesFromParentByLegacy(old, parent) ? null : _engine.Reparent(old, parent, _match);
             }
 
             RestyleWork.Cascaded++;
@@ -4555,6 +4558,18 @@ public sealed partial class DocumentStyles
             if (MatchesVisitedApart(idx))
             {
                 (same, forced) = (false, true);
+            }
+
+            if ((!same || affected.Contains(idx)) && StyleEngine.RestylesContents(new Node(_doc, idx), old, fresh))
+            {
+                foreach (int inner in DescendantElements(idx))
+                {
+                    affected.Add(inner);
+                    if (queued.Add(inner))
+                    {
+                        queue.Enqueue(inner, flat ? FlatDepth(inner) : Depth(a, inner));
+                    }
+                }
             }
 
             if (same)
@@ -4614,6 +4629,23 @@ public sealed partial class DocumentStyles
 
         NodeSetPool.Return(queued);
         return customOnly;
+    }
+
+    private IEnumerable<int> DescendantElements(int root)
+    {
+        var walk = new Stack<Node>();
+        walk.Push(new Node(_doc, root));
+        while (walk.Count > 0)
+        {
+            for (Node c = walk.Pop().FirstChild; !c.IsNull; c = c.NextSibling)
+            {
+                if (c.IsElement)
+                {
+                    walk.Push(c);
+                    yield return c.Index;
+                }
+            }
+        }
     }
 
     // Whether the element is a visited link or lies in one. The second cascade, with :visited matching, may then match other rules for it

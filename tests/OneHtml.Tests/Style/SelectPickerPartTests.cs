@@ -79,4 +79,31 @@ public class SelectPickerPartTests
         Assert.NotEqual(idle.GetPropertyValue("background-color"), hover);
         Assert.NotEqual(hover, active);
     }
+
+    [Fact]
+    public void The_options_of_a_select_with_base_appearance_are_flex_rows_and_those_of_a_select_inside_it_are_not()
+    {
+        Document doc = Document.Parse("<style>.c,.c::picker(select){appearance:base-select}</style><select class=c><optgroup><option id=o>a</option></optgroup><option id=h hidden>b</option></select>"
+            + "<select class=c><selectedcontent><option id=copy>a</option></selectedcontent></select><select style=appearance:base-select><option id=nopicker>a</option></select><select><option id=plain>a</option></select>");
+        DocumentStyles styles = DocumentStyles.Create(doc);
+        string Display(string id) => styles.GetStyle(doc.GetElementById(id)).GetPropertyValue("display");
+        Assert.Equal("flex", Display("o"));
+        Assert.Equal("none", Display("h"));
+        Assert.Equal("block", Display("nopicker"));
+        Assert.Equal("block", Display("plain"));
+    }
+
+    [Fact]
+    public void An_option_with_base_appearance_is_tinted_under_the_pointer_and_faded_when_disabled()
+    {
+        Document doc = Document.Parse("<style>select,select::picker(select){appearance:base-select}</style><select><option id=a>a</option><option id=b disabled>b</option></select>");
+        DocumentStyles idle = DocumentStyles.Create(doc);
+        Node a = doc.GetElementById("a"), b = doc.GetElementById("b");
+        Node select = a.Parent;
+        Assert.Equal("color-mix(currentcolor 10%, transparent)", idle.WithContext(StyleContext.Default.WithHover(select)).GetStyle(select).GetPropertyValue("background-color"));
+        Assert.Equal("transparent", idle.GetStyle(a).GetPropertyValue("background-color"));
+        Assert.Equal("color-mix(currentcolor 50%, transparent)", idle.GetStyle(b).GetPropertyValue("color"));
+        Assert.Equal("color-mix(currentcolor 10%, transparent)", idle.WithContext(StyleContext.Default.WithHover(a)).GetStyle(a).GetPropertyValue("background-color"));
+        Assert.Equal("transparent", idle.WithContext(StyleContext.Default.WithHover(b)).GetStyle(b).GetPropertyValue("background-color"));
+    }
 }

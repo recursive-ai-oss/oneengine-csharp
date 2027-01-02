@@ -21,7 +21,7 @@ public sealed partial class Painter
             if (!ReferenceEquals(_gatedFor, value))
             {
                 _gatedFor = value;
-                _gatedImages = value is null ? null : new DocumentHostLookups(null, value, null, nested: false);
+                _gatedImages = value is null ? null : new DocumentHostLookups(null, value, value as IResourceResolver, nested: false);
             }
         }
     }
@@ -168,14 +168,29 @@ public sealed partial class Painter
             }
 
             Rect cb = _tree.BorderBoxOf(c);
-            double pos = vertical ? cb.X : cb.Y, len = vertical ? cb.Width : cb.Height, total = vertical ? bb.Width : bb.Height;
-            if (pos + (len / 2) < total / 2)
+            if (vertical)
             {
-                cutStart = Math.Max(cutStart, pos + len);
+                if (cb.X + (cb.Width / 2) < bb.Width / 2)
+                {
+                    cutStart = Math.Max(cutStart, cb.X + cb.Width);
+                }
+                else
+                {
+                    cutEnd = Math.Max(cutEnd, bb.Width - cb.X);
+                }
+
+                continue;
             }
-            else
+
+            // The grid starts where the caption's margin box ends (CSS2 §17.4), which a negative margin puts inside the caption.
+            ref readonly ComputedValues v = ref _boxes.Make(_tree.BoxOf(c)).Values;
+            if (v.CaptionSide == CaptionSideKind.Top)
             {
-                cutEnd = Math.Max(cutEnd, total - pos);
+                cutStart = cb.Y + cb.Height + v.MarginBottom.ResolveOr(bb.Width, 0);
+            }
+            else if (cutEnd == 0)
+            {
+                cutEnd = bb.Height - cb.Y + v.MarginTop.ResolveOr(bb.Width, 0);
             }
         }
 
@@ -339,17 +354,38 @@ public sealed partial class Painter
 
         bool legendGap = false;
         RectF gap = default;
-        if (v.Control == ControlKind.Fieldset && FindLegend(f, v.BorderTopWidth, out Rect legend, out double shift, out double legendEnd))
+        BlockStartSide start = v.WritingMode switch
         {
-            // The background and inset shadows are drawn in the box that border bounds, so every edge of it moves down with the border.
-            g.Border = new RectF(g.Border.X, g.Border.Y + C(shift), g.Border.Width, Math.Max(0, g.Border.Height - C(shift)));
-            g.Padding = new RectF(g.Padding.X, g.Padding.Y + C(shift), g.Padding.Width, Math.Max(0, g.Padding.Height - C(shift)));
-            g.Content = new RectF(g.Content.X, g.Content.Y + C(shift), g.Content.Width, Math.Max(0, g.Content.Height - C(shift)));
+            WritingModeKind.HorizontalTb => BlockStartSide.Top,
+            WritingModeKind.VerticalLr or WritingModeKind.SidewaysLr => BlockStartSide.Left,
+            _ => BlockStartSide.Right,
+        };
+        double startWidth = start == BlockStartSide.Top ? v.BorderTopWidth : start == BlockStartSide.Left ? v.BorderLeftWidth : v.BorderRightWidth;
+        if (v.Control == ControlKind.Fieldset && FindLegend(f, start, startWidth, out Rect legend, out double shift, out double legendEnd))
+        {
+            // The background and inset shadows are drawn in the box that border bounds, so every edge of it moves in with the border.
+            g.Border = WithoutStart(in g.Border, start, C(shift));
+            g.Padding = WithoutStart(in g.Padding, start, C(shift));
+            g.Content = WithoutStart(in g.Content, start, C(shift));
             // Held inside the clip's outer rectangle (2px around the border box): outside it the even-odd rule would add area.
-            float left0 = Math.Clamp(C(Snap(legend.X)), g.Border.X - 2, g.Border.X + g.Border.Width + 2);
-            float right0 = Math.Clamp(C(Snap(legend.Right)), left0, g.Border.X + g.Border.Width + 2);
-            float bottom0 = Math.Min(Math.Max(g.Border.Y + C(v.BorderTopWidth), C(Snap(legendEnd))), g.Border.Y + g.Border.Height + 2);
-            gap = new RectF(left0, g.Border.Y - 1, right0 - left0, Math.Max(0, bottom0 - (g.Border.Y - 1)));
+            float minX = g.Border.X - 2, maxX = g.Border.X + g.Border.Width + 2, minY = g.Border.Y - 2, maxY = g.Border.Y + g.Border.Height + 2;
+            float left0, right0, top0, bottom0;
+            if (start == BlockStartSide.Top)
+            {
+                left0 = Math.Clamp(C(Snap(legend.X)), minX, maxX);
+                right0 = Math.Clamp(C(Snap(legend.Right)), left0, maxX);
+                top0 = g.Border.Y - 1;
+                bottom0 = Math.Min(Math.Max(g.Border.Y + C(startWidth), C(Snap(legendEnd))), maxY);
+            }
+            else
+            {
+                top0 = Math.Clamp(C(Snap(legend.Y)), minY, maxY);
+                bottom0 = Math.Clamp(C(Snap(legend.Bottom)), top0, maxY);
+                left0 = start == BlockStartSide.Left ? g.Border.X - 1 : Math.Max(Math.Min(g.Border.X + g.Border.Width - C(startWidth), C(Snap(legendEnd))), minX);
+                right0 = start == BlockStartSide.Left ? Math.Min(Math.Max(g.Border.X + C(startWidth), C(Snap(legendEnd))), maxX) : g.Border.X + g.Border.Width + 1;
+            }
+
+            gap = new RectF(left0, top0, Math.Max(0, right0 - left0), Math.Max(0, bottom0 - top0));
             legendGap = true;
         }
 
@@ -1516,7 +1552,9 @@ public sealed partial class Painter
         bool natural = false;
         if (image.Kind == ImageSourceKind.Url)
         {
-            if (!TryImage(image.Url!, out info, v.ImageOrientationNone, v.Zoom))
+            // A drawing of no area has nothing to size a tile by: only two stated lengths show it.
+            if (!TryImage(image.Url!, out info, v.ImageOrientationNone, v.Zoom)
+                || (HasNoArea(image.Url!) && (size.Kind != BackgroundSizeKind.Explicit || size.Width.IsAuto || size.Height.IsAuto)))
             {
                 return;
             }
@@ -2024,6 +2062,10 @@ public sealed partial class Painter
     }
 
     // Images 3 §5.3 default sizing with a specified size (Backgrounds 3 §3.9), then `round` (§3.4).
+    // An SVG image that states a width and a height of zero.
+    private bool HasNoArea(string address) =>
+        _images is IResourceResolver images && images.TryGetZeroNaturalDimensions(ReplacedKind.Image, address, out bool width, out bool height) && width && height;
+
     internal static void ComputeTileSize(in BackgroundSizeSpec s, bool natural, double nw, double nh, double aw, double ah, BackgroundRepeatKind rx, BackgroundRepeatKind ry, out double w, out double h)
     {
         // CSS Images 3 §5.3 (default sizing algorithm): an image can have a width, a height, both (and so a ratio) or neither. A missing

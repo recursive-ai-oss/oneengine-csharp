@@ -66,6 +66,7 @@ internal static partial class CanonicalValueText
         switch (property)
         {
             case "text-decoration-line": return Ordered(items, s_decorationLines);
+            case "justify-items": return items.Count == 2 && items[1].Word == "legacy" ? "legacy " + items[0].Text : null;
             // Pointer Events 3: both axes and pinch-zoom together say what manipulation says.
             case "touch-action":
                 string? pans = Ordered(items, s_touchAction);

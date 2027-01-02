@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using OneRender.Style;
 
 namespace OneRender.Tree;
@@ -198,7 +199,12 @@ public readonly struct Box : IEquatable<Box>
     public StyleId Style => Tree!.StyleOf(Index);
 
     /// <summary>The computed values of the box. For anonymous boxes the inherited values of the parent and initial values elsewhere.</summary>
-    public ref readonly ComputedValues Values => ref Tree!.Styled.Styles[Tree.StyleOf(Index)];
+    public ref readonly ComputedValues Values
+    {
+        // Read for every cluster and box by layout and paint, across assemblies in a precompiled build.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => ref Tree!.Styled.Styles[Tree.StyleOf(Index)];
+    }
 
     /// <summary>The styled node the box was made from; the null handle for anonymous boxes.</summary>
     public StyledNode Node => Tree!.NodeOf(Index);

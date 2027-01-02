@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using RecursiveAI.OneHtml.Dom;
@@ -146,6 +147,48 @@ public class PageVersionTests
         }
 
         Assert.True(followed.SparseVersions > 0);
+    }
+
+    [Fact]
+    public void A_tree_written_over_an_earlier_one_alone_leaves_the_rest_blank()
+    {
+        MutableDocument d = MutableDocument.Parse("<body><ul id=a></ul><p>stays</p>");
+        MutableNode list = d.GetElementById("a");
+        SlotColumns? spare = null;
+        WorkingSnapshot? previous = null;
+        for (int round = 0; round < 8; round++)
+        {
+            // Each round drops more nodes than it keeps, so the tree is written alone, and grows the slots past what patching takes.
+            list.SetInnerHtml(string.Concat(Enumerable.Repeat("<li class=c data-id=1><b>text</b></li>", 300)));
+            list.SetInnerHtml("<li title=t>" + round + "</li>");
+            d.Commit();
+            WorkingSnapshot version = d.PageVersion(spare, previous, default);
+            Arena got = version.Document.Arena, whole = d.WholeColumns().Document.Arena;
+            int n = got.Count;
+            Assert.Equal(whole.Count, n);
+            Assert.True(got.Kind.AsSpan(0, n).SequenceEqual(whole.Kind.AsSpan(0, n)));
+            Assert.True(got.Flags.AsSpan(0, n).SequenceEqual(whole.Flags.AsSpan(0, n)));
+            Assert.True(got.Name.AsSpan(0, n).SequenceEqual(whole.Name.AsSpan(0, n)));
+            Assert.True(got.Parent.AsSpan(0, n).SequenceEqual(whole.Parent.AsSpan(0, n)));
+            Assert.True(got.First.AsSpan(0, n).SequenceEqual(whole.First.AsSpan(0, n)));
+            Assert.True(got.Last.AsSpan(0, n).SequenceEqual(whole.Last.AsSpan(0, n)));
+            Assert.True(got.Next.AsSpan(0, n).SequenceEqual(whole.Next.AsSpan(0, n)));
+            Assert.True(got.Prev.AsSpan(0, n).SequenceEqual(whole.Prev.AsSpan(0, n)));
+            Assert.True(got.Aux.AsSpan(0, n).SequenceEqual(whole.Aux.AsSpan(0, n)));
+            Assert.True(got.AttrStart.AsSpan(0, n).SequenceEqual(whole.AttrStart.AsSpan(0, n)));
+            Assert.True(got.AttrCount.AsSpan(0, n).SequenceEqual(whole.AttrCount.AsSpan(0, n)));
+            Assert.True(got.DataOff.AsSpan(0, n).SequenceEqual(whole.DataOff.AsSpan(0, n)));
+            Assert.True(got.DataLen.AsSpan(0, n).SequenceEqual(whole.DataLen.AsSpan(0, n)));
+            for (int i = 0; i < n; i++)
+            {
+                Assert.Equal(got.Parent[i] >= 0 || i == 0, version.KeyAt(i) != 0);
+            }
+
+            spare = previous?.Retire();
+            previous = version;
+        }
+
+        Assert.True(d.SparseReuses > 0);
     }
 
     [Theory]

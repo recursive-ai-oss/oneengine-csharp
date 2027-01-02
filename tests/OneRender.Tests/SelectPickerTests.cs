@@ -115,6 +115,23 @@ public class SelectPickerTests
         Assert.True(s.Matches(":open"));
     }
 
+    // The cascade gives options their look by what the select computes to, which a class can change after the first layout.
+    [Theory]
+    [InlineData(".c,.c::picker(select){appearance:base-select}")]
+    [InlineData("select{appearance:base-select}.c::picker(select){appearance:base-select}")]
+    public void OptionsTakeTheRowsOfBaseAppearanceWhenItStartsToApply(string css)
+    {
+        var doc = MutableDocument.Parse("<!DOCTYPE html><style>body{font:16px/20px sans-serif}" + css + "</style><select id=s><option id=a>One</option></select>");
+        InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
+        MutableNode s = doc.GetElementById("s");
+        doc.SetFormState(s, FormStateKind.Open, true);
+        p.Flush();
+        s.SetAttribute("class", "c");
+        doc.SetFormState(s, FormStateKind.Open, true);
+        p.Flush();
+        Assert.Equal(24, Box(p, "a").Height);
+    }
+
     [Fact]
     public void TheButtonOfASelectIsInert()
     {

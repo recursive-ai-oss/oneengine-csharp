@@ -323,7 +323,7 @@ public class CustomPropertyOverrideTests
     [Theory]
     [InlineData("zoom:2", "2")]
     [InlineData("zoom:150%", "1.5")]
-    [InlineData("zoom:0", "0")]
+    [InlineData("zoom:0", "1")]
     [InlineData("zoom:calc(1 + 1)", "2")]
     [InlineData("zoom:0.5;zoom:-1", "0.5")]
     [InlineData("zoom:1;zoom:wide", "1")]

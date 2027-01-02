@@ -33,6 +33,8 @@ internal readonly struct StyleSource
 
     public Style.ColorSchemes PageSchemes => _live is not null ? _live.PageSchemes : _snapshot!.PageSchemes;
 
+    public bool HasScopedCounterStyles => _live is not null ? _live.HasScopedCounterStyles : _snapshot!.HasScopedCounterStyles;
+
     public Document Document => _live is not null ? _live.Document : _snapshot!.Document;
 
     public bool HasInteractivePseudoElementRules => _live is not null ? _live.HasInteractivePseudoElementRules : _snapshot!.HasInteractivePseudoElementRules;

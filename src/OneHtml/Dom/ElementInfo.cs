@@ -16,6 +16,7 @@ internal static class ElementInfo
     private static readonly byte[] s_cat = Build();
     private static readonly int[] s_svgTagFix = BuildFix(N.SvgTagFixes);
     private static readonly int[] s_svgAttrFix = BuildFix(N.SvgAttributeFixes);
+    private static readonly System.Collections.Generic.HashSet<int> s_camelSvgTags = [.. System.Linq.Enumerable.Where(s_svgTagFix, static name => name >= 0)];
 
     /// <summary>The category bits of an HTML element name.</summary>
     public static byte Cat(int name) => (uint)name < (uint)s_cat.Length ? s_cat[name] : (byte)0;
@@ -32,6 +33,9 @@ internal static class ElementInfo
 
     /// <summary>The repaired spelling of an SVG element name given the lowercase id, or the id itself.</summary>
     public static int FixSvgTag(int lower) => (uint)lower < (uint)s_svgTagFix.Length && s_svgTagFix[lower] >= 0 ? s_svgTagFix[lower] : lower;
+
+    /// <summary>Whether the id is one of the SVG element names with capitals, such as <c>feImage</c>.</summary>
+    public static bool IsCamelSvgTag(int name) => s_camelSvgTags.Contains(name);
 
     /// <summary>The repaired spelling of an SVG attribute name given the lowercase id, or the id itself.</summary>
     public static int FixSvgAttribute(int lower) => (uint)lower < (uint)s_svgAttrFix.Length && s_svgAttrFix[lower] >= 0 ? s_svgAttrFix[lower] : lower;

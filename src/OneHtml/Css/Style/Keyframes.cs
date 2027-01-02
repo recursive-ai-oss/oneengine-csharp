@@ -68,6 +68,9 @@ public sealed class KeyframesRule
 
     internal KeyframeBlockData[] Data => _data ??= KeyframeParser.Parse(_db, _entry);
 
+    // The tree whose rules the names written in the blocks refer to (CSS Scoping 1, tree-scoped names).
+    internal int ScopeRoot => _entry.ScopeRoot;
+
     // Two rules with the same text and name are the same rule for change reporting.
     internal string Signature => _entry.Name + "\u0001" + _entry.Node.Raw.ToString();
 
@@ -591,6 +594,8 @@ internal static class KeyframeResolver
         KeyframeBlockData[] data = rule!.Data;
         var expansions = new Dictionary<ParsedDeclaration, ShorthandExpansion?>();
         var blocks = new List<Block>(data.Length);
+        int scope = rule.ScopeRoot;
+
         foreach (KeyframeBlockData d in data)
         {
             var b = new Block
@@ -600,7 +605,7 @@ internal static class KeyframeResolver
                 Tf = d.TimingFunction is null ? null : FirstItem(d.TimingFunction),
                 Comp = d.Composition is null ? null : FirstItem(d.Composition).AsciiLower(),
             };
-            ApplyCustom(d.Custom, style, b.Custom);
+            ApplyCustom(db, d.Custom, style, b.Custom, scope);
 
             // CSS Variables 1 section 2: the animated custom properties are in the element's cascade, so the keyframe's own var() sees them.
             IReadOnlyDictionary<string, string> custom = style.Custom.Values;
@@ -612,7 +617,7 @@ internal static class KeyframeResolver
             foreach (StyleValue v in d.Values)
             {
                 // A shorthand expanded under another block's custom properties is not this block's.
-                Apply(v, style, custom, mode, b.Values, b.Custom.Count > 0 ? new() : expansions);
+                Apply(db, v, style, custom, scope, mode, b.Values, b.Custom.Count > 0 ? new() : expansions);
             }
 
             blocks.Add(b);
@@ -808,7 +813,7 @@ internal static class KeyframeResolver
     // substituted from the element's computed custom properties and the block's own, a registered property's value is typed by its syntax, and a value
     // that fails either is invalid at computed-value time. That gives a registered property its initial value and an unregistered one the
     // guaranteed-invalid value, written as the CSS-wide keyword `initial` so it can be fed to CustomPropertyOverrides.
-    private static void ApplyCustom(List<StyleValue> declared, ComputedStyle style, Dictionary<string, KeyframeValue> into)
+    private static void ApplyCustom(RuleDatabase db, List<StyleValue> declared, ComputedStyle style, Dictionary<string, KeyframeValue> into, int scope)
     {
         if (declared.Count == 0)
         {
@@ -836,7 +841,7 @@ internal static class KeyframeResolver
         }
 
         PropertyRegistry? registry = style.Basis.Registry;
-        Dictionary<string, string> resolved = style.Basis.ResolveKeyframeCustomProperties(style, specified);
+        Dictionary<string, string> resolved = style.Basis.ResolveKeyframeCustomProperties(style, specified, name => Calling(db, specified[name], name, scope));
         foreach (string name in specified.Keys)
         {
             if (resolved.TryGetValue(name, out string? value))
@@ -862,11 +867,12 @@ internal static class KeyframeResolver
         return phys >= 0 ? phys : id;
     }
 
-    // Keyframes are resolved for a style, which elements share, so a random() in one is drawn once for all of them.
-    private static AttrScope? Drawing(ComponentValueList value, string property) =>
-        RandomFunction.Contains(value) ? new AttrScope(static _ => null) { Property = property } : null;
+    // Keyframes are resolved for a style, which elements share, so a random() in one is drawn once for all of them. A custom function is
+    // looked up from the tree of the @keyframes rule.
+    private static AttrScope? Calling(RuleDatabase db, ComponentValueList value, string property, int scope) =>
+        RandomFunction.Contains(value) || DashedFunction.Contains(value) ? new AttrScope(static _ => null) { Property = property, TreeScope = scope, Rules = db } : null;
 
-    private static void Apply(StyleValue v, ComputedStyle style, IReadOnlyDictionary<string, string> custom, int mode, Dictionary<int, KeyframeValue> into, Dictionary<ParsedDeclaration, ShorthandExpansion?> expansions)
+    private static void Apply(RuleDatabase db, StyleValue v, ComputedStyle style, IReadOnlyDictionary<string, string> custom, int scope, int mode, Dictionary<int, KeyframeValue> into, Dictionary<ParsedDeclaration, ShorthandExpansion?> expansions)
     {
         ParsedDeclaration d = v.Declaration!;
         string name = PropertyIds.Info[v.PropertyId].Name;
@@ -884,7 +890,7 @@ internal static class KeyframeResolver
         {
             if (!expansions.TryGetValue(d, out ShorthandExpansion? ex))
             {
-                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, custom, null, Drawing(d.FullValue, shorthand));
+                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, custom, null, Calling(db, d.FullValue, shorthand, scope));
                 ComponentValueList whole = sub.Value;
                 if (d.Rule.Quirks && sub.IsValid)
                 {
@@ -919,7 +925,7 @@ internal static class KeyframeResolver
             return;
         }
 
-        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom, null, Drawing(v.Tokens, name));
+        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom, null, Calling(db, v.Tokens, name, scope));
         if (!r.IsValid)
         {
             into[slot] = unset;

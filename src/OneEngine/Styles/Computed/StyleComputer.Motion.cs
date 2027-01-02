@@ -484,8 +484,10 @@ internal sealed partial class StyleComputer
         if (p.Kind == ComponentValueKind.Function)
         {
             // calc() and the other math functions (CSS Values 4 §10): folded to seconds when they need no layout context.
-            if (MathOf(p, QuantityKinds.Time | (duration ? QuantityKinds.NonNegative : QuantityKinds.None), out seconds))
+            // A result that is not finite is a time too, clamped below; the value stays zero when the text is not a time.
+            if (MathOf(p, QuantityKinds.Time | (duration ? QuantityKinds.NonNegative : QuantityKinds.None), out seconds) || !double.IsFinite(seconds))
             {
+                seconds = double.IsNaN(seconds) ? 0 : Math.Clamp(seconds, duration ? 0 : -33554428, 33554428);
                 return !duration || seconds >= 0;
             }
 
@@ -498,11 +500,8 @@ internal sealed partial class StyleComputer
         }
 
         string unit = p.Token.Value;
-        double n = p.Token.NumberValue;
-        if (!double.IsFinite(n))
-        {
-            return false;
-        }
+        // CSS Values 4 section 10.9: a calculation that comes to infinity is clamped to the largest value there is, and NaN to zero.
+        double n = double.IsNaN(p.Token.NumberValue) ? 0 : Math.Clamp(p.Token.NumberValue, -33554428, 33554428);
 
         if (unit.Equals("s", StringComparison.OrdinalIgnoreCase))
         {

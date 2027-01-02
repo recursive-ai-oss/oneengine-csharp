@@ -736,12 +736,16 @@ internal sealed partial class InlineWorker
                 // Chrome 156, also below a margin).
                 double room = !textRow || (_lineFirst && HoldsNothing(baseRow)) ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
                 // Under rows hang from the content area's bottom edge, also when an atomic inline in the base makes the base row taller.
-                // An atomic inline in the base that reaches below the text's content area is what they hang from
-                // instead, and then they stay clear of the line that follows (as measured in Chrome 156).
-                double atomic = BaseAtomicBottom(colFrag);
-                el.RubyUnderHeld = atomic > 0 && atomic > FirstLineIn(baseRow) + ob.D + 0.001;
+                // An atomic inline in the base that reaches below the text's content area, or that stands there with no text beside it,
+                // is what they hang from instead, and then they stay clear of the line that follows (as measured in Chrome 156).
+                double atomic = BaseAtomicBottom(colFrag, out double textEnd);
+                el.RubyUnderHeld = atomic > 0 && (textEnd <= 0 || atomic > FirstLineIn(baseRow) + ob.D + 0.001);
                 double under = el.RubyUnderHeld ? rowH - atomic : atomic > 0 ? rowH - (ob.HL + ob.A + ob.D) : ob.HB;
                 RubyOverlap(_out.Make(el.Frag), ob.HL, under, inset, room, ref el);
+                // An under annotation of boxes only ends where its lowest box does: the room its own text would take below is not counted.
+                double slack = Math.Min(el.RubyUnder, UnderAnnotationSlack(_out.Make(el.Frag)));
+                el.RubyUnder -= slack;
+                el.H -= slack;
                 FitUnderAnnotationBoxes(_out.Make(el.Frag));
             }
 

@@ -530,7 +530,19 @@ public sealed partial class HtmlFrontEnd
         // Tables, row groups, rows and column groups take children like any other parent: the boxes of the whole table are generated again from the styled
         // nodes (anonymous rows and cells included, CSS 2 section 17.2.1), and what the table's attributes give its cells (cellpadding, border) is read from
         // the nearest table when a cell is made, so a row made later gets it too.
-        return element.LocalName is "fieldset" or "legend" or "details" ? -1 : 1;
+        return element.LocalName is "fieldset" or "legend" or "details" || IsContentsInFieldset(styledIdx) ? -1 : 1;
+    }
+
+    // A legend added under display: contents elements of a fieldset may be the rendered one, which leaves the content box (HTML §15.3.13).
+    private bool IsContentsInFieldset(int styledIdx)
+    {
+        int at = styledIdx;
+        while (at >= 0 && _tree.Styles[_tree.StyleOf(at)].Display.IsContents)
+        {
+            at = _tree.ParentOf(at);
+        }
+
+        return at != styledIdx && at >= 0 && _tree.Styles[_tree.StyleOf(at)].IsFieldsetContent;
     }
 
     // Which descendants a build makes follows the cascaded display: an animation or transition writes its own into the row after the build.
@@ -1142,6 +1154,7 @@ public sealed partial class HtmlFrontEnd
             int uses = CounterUses;
             ulong outer = BeginCounting();
             _listOrdinal = NextListOrdinal(element, parentIdx);
+            TakeItemCounterStyles(idx, element);
             if (!_counting && (_use & SheetUse.ListItemText) != 0 && ShowsNumber(in table[_tree.StyleOf(idx)]) && !IsInList(element, parentIdx))
             {
                 NeedsCounters = true;
@@ -1422,7 +1435,7 @@ public sealed partial class HtmlFrontEnd
                 return false;
             }
 
-            CounterStyles.UserSet? user = _gcConfigured ? _gc!.User : null;
+            CounterStyles.UserSet? user = _gcConfigured ? _gc!.UserFor(el.Dom) : null;
             int mode = (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0);
             if (user is not null)
             {
@@ -1430,7 +1443,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             sb.Clear();
-            sb.Append(CounterStyles.Prefix(type.ToLowerInvariant(), user)).Append(OrdinalText(ordinal, type.ToLowerInvariant(), mode)).Append(CounterStyles.Suffix(type.ToLowerInvariant(), user));
+            sb.Append(CounterStyles.Prefix(type.ToLowerInvariant(), user)).Append(OrdinalText(ordinal, type.ToLowerInvariant(), mode, user)).Append(CounterStyles.Suffix(type.ToLowerInvariant(), user));
             if (!_tree.TextOf(m).SequenceEqual(sb.ToString()))
             {
                 _tree.SetMarkerText(_tree.Make(m), sb.ToString());
@@ -1456,10 +1469,16 @@ public sealed partial class HtmlFrontEnd
             && _tree.SourceIndexOf(parentIdx) == parent.Index && !_tree.Styles[_tree.StyleOf(parentIdx)].Display.IsContents;
     }
 
-    private string OrdinalText(int ordinal, string type, int mode)
+    // Keeps the counter styles of a list item in a shadow tree for the painter and inline layout, which have no DOM.
+    private void TakeItemCounterStyles(int idx, LayoutNode element)
+    {
+        CounterStyles.UserSet? set = !_styles.IsNull && _styles.HasScopedCounterStyles ? Generated().UserFor(element.Dom) : null;
+        _tree.SetItemCounterStyles(idx, set);
+    }
+
+    private static string OrdinalText(int ordinal, string type, int mode, CounterStyles.UserSet? user)
     {
         var sb = new System.Text.StringBuilder(16);
-        CounterStyles.UserSet? user = _gcConfigured ? _gc!.User : null;
         if (user is null && mode != 0 && type.StartsWith("disclosure-", StringComparison.OrdinalIgnoreCase))
         {
             // The disclosure styles point by direction and writing mode (CSS Counter Styles 3 section 7.3) even when the document defines no style of its own.
@@ -1653,7 +1672,8 @@ public sealed partial class HtmlFrontEnd
                 return MarkerKind.None;
             }
 
-            if (_gcConfigured && _gc!.User is { } modes)
+            CounterStyles.UserSet? own = _gcConfigured ? _gc!.UserFor(element.Dom) : null;
+            if (own is { } modes)
             {
                 modes.Mode = (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0);
             }
@@ -1666,7 +1686,7 @@ public sealed partial class HtmlFrontEnd
                 "disc" => "• ",
                 "circle" => "◦ ",
                 "square" => "▪ ",
-                _ => CounterStyles.Prefix(type, _gcConfigured ? _gc!.User : null) + (counted ? Generated().Evaluate("counter(list-item, " + type + ")", element, false, "auto") : OrdinalText(_listOrdinal, type, (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0))) + CounterStyles.Suffix(type, _gcConfigured ? _gc!.User : null),
+                _ => CounterStyles.Prefix(type, own) + (counted ? Generated().Evaluate("counter(list-item, " + type + ")", element, false, "auto") : OrdinalText(_listOrdinal, type, (li.Direction == DirectionKind.Rtl ? 1 : 0) | (li.WritingMode != WritingModeKind.HorizontalTb ? 2 : 0) | (li.WritingMode == WritingModeKind.VerticalRl ? 4 : 0), own)) + CounterStyles.Suffix(type, own),
             };
         }
 
@@ -1743,6 +1763,7 @@ public sealed partial class HtmlFrontEnd
                 // CSS Lists 3 section 3: a pseudo-element with display: list-item is a list item, so it has a marker of its own, first in its box;
                 // its text then comes after the marker, as a child of its own.
                 // ::before::marker and ::after::marker style it (CSS Pseudo 4 section 4.1: the marker of a pseudo-element that is a list item).
+                TakeItemCounterStyles(idx, owner);
                 ComputedStyle? mk = styles.IsNull ? null : styles.GetPseudoStyle(owner, pseudo == PseudoElementKind.Before ? PseudoElementKind.BeforeMarker : PseudoElementKind.AfterMarker);
                 if (!TryCreateRichMarker(mk, idx, owner, depth + 1))
                 {

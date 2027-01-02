@@ -539,6 +539,20 @@ public sealed partial class BlockLayoutEngine
         return false;
     }
 
+    private static bool InsideCellFlexOrGrid(Box table)
+    {
+        int depth = 0;
+        for (Box p = table.Parent; !p.IsNull && depth < 64; p = p.Parent, depth++)
+        {
+            if (p.Context is FormattingContext.TableCell or FormattingContext.Flex or FormattingContext.Grid)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The max-content width of a table's columns, percentages included (content box); 0 when tables nest too deeply.</summary>
     private double TableOwnMaxContent(Box table)
     {
@@ -609,7 +623,8 @@ public sealed partial class BlockLayoutEngine
                 max = Math.Max(max, FixedPercentTableMaxContent);
             }
 
-            if (L.FillsRoom && table.Values.Width.IsAuto && !InsideTableCell(table) && !table.Parent.IsNull && table.Parent.Context is not (FormattingContext.Flex or FormattingContext.Grid))
+            // Nowhere inside a cell, a flex container or a grid do percentage columns ask for all the room (observed in Chrome).
+            if (L.FillsRoom && table.Values.Width.IsAuto && !InsideCellFlexOrGrid(table) && !table.Parent.IsNull)
             {
                 max = Math.Max(max, FixedPercentTableMaxContent);
             }

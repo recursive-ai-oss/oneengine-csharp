@@ -195,4 +195,49 @@ public class MulticolBreakEdgeTests
         OneRender.Layout.Rect a = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
         Assert.Equal(0, a.Y, 2);
     }
+
+    [Fact]
+    public void ARelativeOffsetInVerticalColumnsMovesThePiecesAfterTheyAreCut()
+    {
+        // Break 3 section 5.3: the offset moves each fragment and does not change where the box breaks, in a vertical writing mode too.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='width:50px'></div><div id=r style='position:relative;left:-60px;width:100px'></div></div>",
+            "#m{writing-mode:vertical-lr;height:100px;width:100px;columns:4;column-fill:auto;column-gap:0}");
+        Assert.Equal(2, l.Pieces("r").Length);
+        Assert.Equal(-10, l.Pieces("r")[0].X, 2);
+        Assert.Equal(-60, l.Pieces("r")[1].X, 2);
+    }
+
+    [Fact]
+    public void ARelativeBoxInsideAPositionedBoxIsCutWhereTheFlowPutIt()
+    {
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='position:relative;height:100px'><div style='position:absolute;top:0;width:10px'>"
+            + "<div id=r style='position:relative;top:40px;height:100px'></div></div></div></div>",
+            "#m{columns:2;column-gap:0;column-fill:auto;height:100px;width:200px}");
+        Assert.Single(l.Pieces("r"));
+        Assert.Equal(40, l["r"].Y, 2);
+        Assert.Equal(100, l["r"].Height, 2);
+    }
+
+    [Fact]
+    public void ABreakCanFallBetweenAFloatAndTheFormattingContextRootBelowIt()
+    {
+        // Break 3 section 4.1 class C: the root does not fit beside the float, so the room above it is a place to break.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:90px'></div><div id=c><div id=f style='float:left;width:100%;height:5px'></div>"
+            + "<div id=r style='display:flow-root;break-inside:avoid;width:50px;height:100px'></div></div></div>", "#m{columns:2;column-gap:0;column-fill:auto;height:100px;width:200px}");
+        Assert.Equal(0, l["f"].X, 2);
+        Assert.Equal(100, l["r"].X, 2);
+        Assert.Equal(2, l.Pieces("c").Length);
+    }
+
+    [Fact]
+    public void ABreakBeforeAClearingBoxDoesNotCutOffTheFloatsPushedToTheNextColumn()
+    {
+        // Break 3 section 5.2: what is cut at a break is empty room, and the floats moved to the next column are content.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:100px'></div><div id=a style='float:right;width:10px;height:100px;contain:size'></div>"
+            + "<div id=b style='float:left;width:40px;height:60px;contain:size'></div><div id=c style='clear:left;height:40px'></div></div>",
+            "#m{columns:3;column-gap:0;column-fill:auto;height:120px;width:150px}");
+        Assert.Equal(0, l["a"].Y, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+        Assert.Equal(60, l["c"].Y, 2);
+    }
 }

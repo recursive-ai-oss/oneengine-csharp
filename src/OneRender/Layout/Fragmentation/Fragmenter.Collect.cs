@@ -176,6 +176,9 @@ internal sealed partial class Fragmenter
     // The lowest bottom edge of in-flow boxes that overflow their parent block, in strip coordinates: balanced columns hold it too.
     private double _overflowReach;
 
+    // The lowest bottom edge of a box among that overflow that asks not to be broken inside.
+    private double _overflowKeptReach;
+
     // The highest place from which the flow's last content, overflowing its box, offers breaks between its own boxes.
     private double _trailingFrom = double.PositiveInfinity;
     private Walk[] _walk = new Walk[32];
@@ -317,6 +320,7 @@ internal sealed partial class Fragmenter
         _flN = 0;
         _floatReach.Clear();
         _overflowReach = 0;
+        _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
         _spanTmpN = 0;
         _repeats.Clear();
@@ -1040,6 +1044,11 @@ internal sealed partial class Fragmenter
             {
                 return;
             }
+
+            if (AvoidInside(box.Values.BreakInside))
+            {
+                _overflowKeptReach = Math.Max(_overflowKeptReach, bottom);
+            }
         }
         else if (kind != FragmentKind.Line)
         {
@@ -1405,9 +1414,10 @@ internal sealed partial class Fragmenter
         }
 
         else if (!_walk[wi].IsRoot && !_walk[wi].Overlapping && _walk[wi].FloatBottom > double.NegativeInfinity && _walk[wi].FloatBottom <= cTop + Eps && cTop - _walk[wi].FloatBottom <= Eps
-            && v.Clear != ClearKind.None && cBot - cTop > Eps)
+            && (v.Clear != ClearKind.None || box.Context == FormattingContext.FlowRoot) && cBot - cTop > Eps)
         {
-            // Break 3 section 4.1 class C: a box that clears the floats before it (with nothing in flow between) starts below them; the
+            // Break 3 section 4.1 class C: a box that clears the floats before it (with nothing in flow between) starts below them, and so
+            // does a formatting context root that does not fit beside them (CSS2 section 9.5); the
             // room the floats occupy can be cut off here, leaving them in the fragmentainer that ends and the box in the next one.
             Add(_walk[wi].FloatBottom, cTop, in _walk[wi], AvoidLevel(in _walk[wi]), false, false, BreakBits.None);
         }
@@ -2006,6 +2016,16 @@ internal sealed partial class Fragmenter
             AddCandidate(ye, ye, in w, level, false, isLine, bits);
             AddCandidate(floatBottom, ys, in w, level, false, isLine, BreakBits.None);
             return;
+        }
+
+        // What a break cuts out is empty room. A float that starts in it, below the box the break follows, starts the next fragmentainer,
+        // and what comes after keeps its place below the float's top.
+        for (int i = _flN - 1; !forced && _kind == FragmentationKind.Column && i >= 0 && i >= _flN - 16; i--)
+        {
+            if (_floats[i].Top > ye - Eps && _floats[i].Top < ys - Eps)
+            {
+                ys = _floats[i].Top;
+            }
         }
 
         AddCandidate(ye, ys, in w, level, forced, isLine, bits);
