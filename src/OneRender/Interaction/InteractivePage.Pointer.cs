@@ -1005,6 +1005,13 @@ public sealed partial class InteractivePage
         // A press on a draggable element or on the selection waits to see whether the pointer travels; it is decided before focus moves.
         // A scroll marker is not text: a press on one selects nothing and clears what was selected.
         bool onMarker = TryPressedMarker(in p, out Node markerOwner, out Node markerContainer, out long markerKey);
+        if (!onMarker && PressedSelectButton(target, in p) is { IsNull: false } pressed)
+        {
+            _navigationStart = _scrollStart = pressed;
+            _includeNavigationStart = false;
+            return PressSelect(pressed, in p);
+        }
+
         bool mayDrag = !onMarker && BeginDragCandidate(target, in p, out _);
         target = Renode(target);
         bool markerFocus = onMarker && IsTabsMode(markerContainer);
@@ -1094,6 +1101,11 @@ public sealed partial class InteractivePage
         }
 
         InputOutcome outcome = released | (button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None);
+        if (button == 0 && !touch)
+        {
+            outcome |= ReleaseOnOption(Renode(target), in p, ReleaseDefaultPrevented);
+        }
+
         Node down = _downTarget[button];
         _downTarget[button] = default;
 

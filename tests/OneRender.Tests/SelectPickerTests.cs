@@ -368,4 +368,114 @@ public class SelectPickerTests
         p.ShowPopover(Ix.Id(p, "o"));
         Assert.Equal(closes, !p.IsDropdownOpen(Ix.Id(p, "s")));
     }
+
+    private const string Three = "<select id=s><option id=a>One</option><option id=b>Two</option></select><p id=away>away</p>";
+
+    private static (double X, double Y) Middle(InteractivePage p, string id)
+    {
+        Layout.Rect r = Box(p, id);
+        return (r.X + (r.Width / 2), r.Y + (r.Height / 2));
+    }
+
+    private static void Press(InteractivePage p, string id)
+    {
+        (double x, double y) = Middle(p, id);
+        p.HandlePointer(Ix.Down(x, y));
+    }
+
+    private static void Release(InteractivePage p, string id)
+    {
+        (double x, double y) = Middle(p, id);
+        p.HandlePointer(Ix.Move(x, y, 1, MouseButtons.Primary));
+        p.HandlePointer(Ix.Up(x, y, 2));
+    }
+
+    [Fact]
+    public void APressOpensThePickerAndAReleaseOnAnotherOptionPicksIt()
+    {
+        InteractivePage p = Page(Three);
+        Press(p, "s");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.Equal("a", p.FocusedElement.GetAttribute("id"));
+        Release(p, "s");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Press(p, "s");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Release(p, "s");
+        Press(p, "s");
+        Release(p, "b");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.Equal(1, p.GetSelectedIndex(Ix.Id(p, "s")));
+    }
+
+    [Fact]
+    public void ACanceledPressLeavesThePickerClosed()
+    {
+        InteractivePage p = Page(Three);
+        p.Events.AddEventListener(Ix.Id(p, "s"), "mousedown", e => e.PreventDefault());
+        Press(p, "s");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
+
+    [Fact]
+    public void AOneRowMultipleSelectTogglesItsOptionsAndStaysOpen()
+    {
+        InteractivePage p = Page("<select id=s multiple size=1><option id=a>One</option><option id=b>Two</option></select>");
+        Press(p, "s");
+        Release(p, "s");
+        Press(p, "a");
+        Release(p, "a");
+        Press(p, "b");
+        Release(p, "b");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        p.HandleKey(Ix.Key("Enter"));
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.True(p.IsOptionSelected(Ix.Id(p, "a")));
+        Assert.False(p.IsOptionSelected(Ix.Id(p, "b")));
+    }
+
+    [Fact]
+    public void APickerWithInteractiveContentIsTabbedThroughLikeADialog()
+    {
+        InteractivePage p = Page("<select id=s><a id=l href=x>Link</a><option id=a>One</option><button id=c>C</button><option id=b>Two</option></select>");
+        p.Focus(Ix.Id(p, "s"));
+        void Key(string key) => p.HandleKey(Ix.Key(key));
+        string Focused() => p.FocusedElement.GetAttribute("id") ?? string.Empty;
+        Key(" ");
+        Assert.Equal("l", Focused());
+        Key("Tab");
+        Assert.Equal("a", Focused());
+        Key("Tab");
+        Assert.Equal("c", Focused());
+        Key("ArrowDown");
+        Assert.Equal("b", Focused());
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
+
+    [Fact]
+    public void PointingAtAnOptionOfAnOpenPickerDoesNotPointAtTheSelect()
+    {
+        InteractivePage p = Page("<div id=d><select id=s><option id=a>One</option></select></div>", "#d:hover,#s:hover,#a:hover{text-indent:1px}");
+        Press(p, "s");
+        Release(p, "s");
+        (double x, double y) = Middle(p, "a");
+        p.HandlePointer(Ix.Move(x, y, 3));
+        Assert.Equal("1px", p.GetResolvedValue(Ix.Id(p, "a"), "text-indent"));
+        Assert.Equal("0px", p.GetResolvedValue(Ix.Id(p, "d"), "text-indent"));
+    }
+
+    [Fact]
+    public void APickerWithADiscreteDisplayTransitionLeavesByIt()
+    {
+        InteractivePage p = Page("<select id=s><option id=a>One</option></select>", "::picker(select){transition:display 10s allow-discrete}");
+        Press(p, "s");
+        Release(p, "s");
+        Press(p, "s");
+        Release(p, "s");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.True(Box(p, "a").Height > 0);
+        p.Advance(16);
+        p.Advance(20000);
+        Assert.Equal(0, Box(p, "a").Height);
+    }
 }

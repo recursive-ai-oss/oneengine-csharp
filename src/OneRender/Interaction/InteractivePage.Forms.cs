@@ -1595,6 +1595,12 @@ public sealed partial class InteractivePage
         }
 
         InputOutcome o = InputOutcome.None;
+        // With base appearance the press opens and closes the picker, not the click, and only a click on an option picks.
+        if (IsBaseDropDown(select))
+        {
+            return _page.Form.IsOpen(select) && !option.IsNull ? PickInPicker(select, option, ct) : InputOutcome.None;
+        }
+
         if (!IsMultipleOrList(select))
         {
             if (!_page.Form.IsOpen(select))
@@ -1606,12 +1612,6 @@ public sealed partial class InteractivePage
             {
                 o |= ChooseInPicker(select, IndexOfOption(select, option), ct);
             }
-            else if (IsBaseDropDown(select) && ClickedInPicker(select, target, click))
-            {
-                // A picker with base appearance holds any content: only its options pick and close it.
-                return InputOutcome.None;
-            }
-
             return o | CloseDropdown(ct);
         }
 
