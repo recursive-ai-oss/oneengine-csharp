@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (hover during boundary events)
+
+- The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.
+
 ### Fixed (positioned boxes under an opacity group)
 
 - An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
