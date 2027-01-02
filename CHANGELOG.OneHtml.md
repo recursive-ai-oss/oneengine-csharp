@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (@supports)
+
+- `@supports named-feature(single-axis-scroll-container)` is true.
+
 ### Fixed (form owners, labels)
 
 - A control and the form the parser gave it, removed from the tree together, keep their tie.

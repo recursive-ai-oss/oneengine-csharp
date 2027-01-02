@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (sticky boxes in single-axis scrollers)
+
+- The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+
 ### Fixed (grid heights)
 
 - A grid track holding a table with percentage columns is sized to the table's min-content width, not to an unbounded width.
