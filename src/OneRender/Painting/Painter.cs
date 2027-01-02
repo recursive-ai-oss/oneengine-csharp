@@ -3682,7 +3682,8 @@ public sealed partial class Painter : IBoxMatrixSource
             }
         }
 
-        CornerRadii outer = ResolveRadii(in v, bb.Width, bb.Height, 0);
+        // Break 3 section 5.4: under box-decoration-break: slice the clip is not rounded where a column or page break cut the box.
+        CornerRadii outer = ResolveRadii(in v, bb.Width, bb.Height, BrokenSides(in v, (FragmentTraits)_tree.TraitsOf(f)));
         if (marginApplies && !outer.IsZero && clipX && clipY)
         {
             // Overflow 4 §3.2: the clip edge is the chosen box's edge moved out by the margin; its corners are the box's radii grown by

@@ -126,7 +126,7 @@ public sealed partial class Painter
         FrameStamp stamp = _stamps[slot];
         stamp.Element = element;
         stamp.Images.Clear();
-        stamp.Holds = live is not null && g.Shape == 0 && child._painted.Count == 0 && !child._askedOverflow;
+        stamp.Holds = live is not null && g.Shape == 0 && child._painted.Count == 0 && !child._askedOverflow && child._pending.Count == 0;
         stamp.Page.SetTarget(stamp.Holds ? live : null);
         if (!stamp.Holds)
         {
