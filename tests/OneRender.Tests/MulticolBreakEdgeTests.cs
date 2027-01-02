@@ -233,8 +233,8 @@ public class MulticolBreakEdgeTests
     public void ABreakBeforeAClearingBoxDoesNotCutOffTheFloatsPushedToTheNextColumn()
     {
         // Break 3 section 5.2: what is cut at a break is empty room, and the floats moved to the next column are content.
-        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:100px'></div><div id=a style='float:right;width:10px;line-height:100px'><br></div>"
-            + "<div id=b style='float:left;width:40px;line-height:60px'><br></div><div id=c style='clear:left;height:40px'></div></div>",
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:100px'></div><div id=a style='float:right;width:10px;height:100px;contain:size'></div>"
+            + "<div id=b style='float:left;width:40px;height:60px;contain:size'></div><div id=c style='clear:left;height:40px'></div></div>",
             "#m{columns:3;column-gap:0;column-fill:auto;height:120px;width:150px}");
         Assert.Equal(0, l["a"].Y, 2);
         Assert.Equal(0, l["b"].Y, 2);

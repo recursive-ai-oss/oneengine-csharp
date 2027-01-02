@@ -2013,7 +2013,7 @@ internal sealed partial class Fragmenter
         // and what comes after keeps its place below the float's top.
         for (int i = _flN - 1; !forced && _kind == FragmentationKind.Column && i >= 0 && i >= _flN - 16; i--)
         {
-            if (_floats[i].Top > ye + Eps && _floats[i].Top < ys - Eps)
+            if (_floats[i].Top > ye - Eps && _floats[i].Top < ys - Eps)
             {
                 ys = _floats[i].Top;
             }
