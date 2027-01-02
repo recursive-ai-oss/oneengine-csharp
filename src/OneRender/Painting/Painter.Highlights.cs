@@ -149,9 +149,10 @@ public sealed partial class Painter
         }
     }
 
-    // Where the uncovered glyphs that go under the highlight backgrounds end. A background covers the glyphs outside it that reach into it,
-    // and shadows alone fall behind them. Stroked glyphs after a highlight stay on top of it, as the text after an element does.
-    private int UnderHighlights(ComputedValues values)
+    // Where the uncovered glyphs that go under the highlight backgrounds end. The selection's background covers all the unselected glyphs
+    // that reach into it. A custom highlight's covers those before it, and those after it stay on top, as the text after an element does.
+    // Shadows alone fall behind every glyph outside them.
+    private int UnderHighlights()
     {
         if (!HasHighlightBackground())
         {
@@ -159,12 +160,14 @@ public sealed partial class Painter
         }
 
         int first = int.MaxValue;
-        if (values.Ext.StrokeWidth > 0)
+        foreach (var span in _hlSpans)
         {
-            foreach (var span in _hlSpans)
+            if (ReferenceEquals(span.Paint, _hlSelection))
             {
-                first = Math.Min(first, span.From);
+                return int.MaxValue;
             }
+
+            first = Math.Min(first, span.From);
         }
 
         return first;

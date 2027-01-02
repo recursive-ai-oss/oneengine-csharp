@@ -368,7 +368,7 @@ public sealed partial class Painter
         {
             ColorHighlightPieces(f, ToColor(v.Ext.FillColor, color));
             PaintHighlightDecorations(f, in run, decorators, color, true, false);
-            int under = UnderHighlights(v);
+            int under = UnderHighlights();
             PaintHighlightedGlyphs(f, in run, ox, oy, gridOrigin, first, kept, start, length, v, false, 0, under);
             PaintHighlightBackgrounds(f, in run, ox, oy, gridOrigin, first, kept, start, length);
             PaintHighlightedGlyphs(f, in run, ox, oy, gridOrigin, first, kept, start, length, v, false, under);

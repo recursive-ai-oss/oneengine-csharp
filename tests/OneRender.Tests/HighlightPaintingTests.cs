@@ -99,4 +99,17 @@ public class HighlightPaintingTests
         const string style = "<style>div { text-decoration: underline wavy green 3px; text-underline-offset: 6px }</style><body>";
         Assert.Equal(Draw(style + "<div style='margin-left: 57px'>aaaaaaaa</div>"), Draw(style + "<div style='padding-left: 57px'>aaaaaaaa</div>"));
     }
+
+    [Fact]
+    public void TheCaretTakesACaretColorSetAfterTheFieldIsFocused()
+    {
+        const string html = "<body><input id=t value=abc style='font-size: 40px'>";
+        (MutableDocument late, InteractivePage changed) = Open(html);
+        changed.Focus(late.Root.QuerySelector("#t"));
+        Draw(changed);
+        late.Root.QuerySelector("#t").SetAttribute("style", "font-size: 40px; caret-color: red");
+        (MutableDocument early, InteractivePage fresh) = Open(html.Replace("40px", "40px; caret-color: red", StringComparison.Ordinal));
+        fresh.Focus(early.Root.QuerySelector("#t"));
+        Assert.Equal(Draw(fresh), Draw(changed));
+    }
 }
