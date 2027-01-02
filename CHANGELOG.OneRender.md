@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (relative offsets in vertical and positioned content across columns)
+
+- In a vertical writing mode, and inside an absolutely positioned box, a relative offset moves each fragment after the columns are cut and no longer changes where the box breaks (CSS Fragmentation 3 section 5.3).
+
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.

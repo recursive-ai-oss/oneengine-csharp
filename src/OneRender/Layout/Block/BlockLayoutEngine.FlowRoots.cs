@@ -319,6 +319,11 @@ public sealed partial class BlockLayoutEngine
                 _frag.Apply(_out, i, _token);
             }
 
+            if (v.OwnFrame != FlowFrame.HorizontalTb)
+            {
+                _frag.ApplyRelativeFrom(_out, fragsBefore);
+            }
+
             _fragMade?.DropPlansFrom(fragsBefore);
         }
 

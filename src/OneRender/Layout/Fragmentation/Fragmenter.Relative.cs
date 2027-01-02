@@ -88,12 +88,14 @@ internal sealed partial class Fragmenter
     {
         _t = tree;
         UseBoxes(tree.Boxes);
-        // Vertical writing modes cut the strip along the other axis, and inline-level boxes carry their offset in their line: both keep the baked offset.
-        if (tree.BoxOf(root) < 0 || _boxes.Make(tree.BoxOf(root)).Values.WritingMode != WritingModeKind.HorizontalTb)
+        // A vertical root cuts the strip along x, and the physical offsets apply to it the same way. Inline-level boxes carry their offset
+        // in their line and keep the baked one, as do boxes in a flow of another writing mode than the root's.
+        if (tree.BoxOf(root) < 0)
         {
             return;
         }
 
+        WritingModeKind flow = _boxes.Make(tree.BoxOf(root)).Values.WritingMode;
         int node = tree.FirstChildOf(root);
         int steps = 0;
         while (node >= 0)
@@ -106,7 +108,7 @@ internal sealed partial class Fragmenter
             if ((FragmentKind)tree.KindOf(node) == FragmentKind.Box)
             {
                 Box b = _boxes.Make(tree.BoxOf(node));
-                if (!b.IsNull && (b.Values.Position == PositionKind.Relative || _boxes.SplitOriginOf(b.Index) >= 0) && b.Level == BoxLevel.Block && b.Values.WritingMode == WritingModeKind.HorizontalTb && b.Values.Floating == FloatKind.None && (b.Flags & BoxTraits.OutOfFlow) == 0
+                if (!b.IsNull && (b.Values.Position == PositionKind.Relative || _boxes.SplitOriginOf(b.Index) >= 0) && b.Level == BoxLevel.Block && b.Values.WritingMode == flow && b.Values.Floating == FloatKind.None && (b.Flags & BoxTraits.OutOfFlow) == 0
                     && (node >= _relAt.Length || _relAt[node] == 0) && _relN < MaxRelative)
                 {
                     int parent = tree.ParentOf(node);
@@ -129,7 +131,6 @@ internal sealed partial class Fragmenter
                         dx += idx;
                         dy += idy;
                     }
-
                     if (dx != 0 || dy != 0)
                     {
                         NoteRelative(node, dx, dy);
@@ -194,6 +195,12 @@ internal sealed partial class Fragmenter
                 if (!b.IsNull && IsAbsolute(b) && b.Values.Position == PositionKind.Absolute)
                 {
                     UnshiftInInline(tree, node, in b);
+                }
+
+                // A positioned box is laid out after the strips are planned, so the relative boxes in it still carry their offsets.
+                if (!b.IsNull && IsAbsolute(b) && tree.FirstChildOf(node) >= 0)
+                {
+                    UnshiftRelative(tree, node, tree.BorderBoxOf(node).Width);
                 }
             }
 
@@ -351,10 +358,35 @@ internal sealed partial class Fragmenter
     /// <summary>Moves every piece of every relatively positioned box in the strips that were fragmented by the offset it was given.</summary>
     internal void ApplyRelative(FragmentTree tree)
     {
+        MoveRelativePieces(tree, 0);
+        if (_relN > 0)
+        {
+            MovePositioned(tree, -1);
+            Array.Clear(_relAt);
+        }
+
+        ClearRelative();
+    }
+
+    /// <summary>The same for the boxes at fragment <paramref name="first"/> and later alone: a flow root with another writing mode than its
+    /// parent's has its columns cut, and their offsets applied, before it is turned into the page's axes.</summary>
+    internal void ApplyRelativeFrom(FragmentTree tree, int first)
+    {
+        MoveRelativePieces(tree, first);
+        DropRelativeFrom(first);
+    }
+
+    private void MoveRelativePieces(FragmentTree tree, int first)
+    {
         _t = tree;
         for (int i = 0; i < _relN; i++)
         {
             RelRecord rec = _rel[i];
+            if (rec.Frag < first)
+            {
+                continue;
+            }
+
             int pieces = 0;
             for (Fragment f = new Fragment(tree, rec.Frag); !f.IsNull && pieces < MaxFragmentainers; f = f.NextOfBox, pieces++)
             {
@@ -403,14 +435,6 @@ internal sealed partial class Fragmenter
                 }
             }
         }
-
-        if (_relN > 0)
-        {
-            MovePositioned(tree, -1);
-            Array.Clear(_relAt);
-        }
-
-        ClearRelative();
     }
 
     // Before the cut (sign 1) the fixed boxes at their static position are given the offsets; afterwards (sign -1) every fixed box

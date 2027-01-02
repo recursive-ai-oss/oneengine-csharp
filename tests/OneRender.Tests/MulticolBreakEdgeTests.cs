@@ -195,4 +195,26 @@ public class MulticolBreakEdgeTests
         OneRender.Layout.Rect a = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
         Assert.Equal(0, a.Y, 2);
     }
+
+    [Fact]
+    public void ARelativeOffsetInVerticalColumnsMovesThePiecesAfterTheyAreCut()
+    {
+        // Break 3 section 5.3: the offset moves each fragment and does not change where the box breaks, in a vertical writing mode too.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='width:50px'></div><div id=r style='position:relative;left:-60px;width:100px'></div></div>",
+            "#m{writing-mode:vertical-lr;height:100px;width:100px;columns:4;column-fill:auto;column-gap:0}");
+        Assert.Equal(2, l.Pieces("r").Length);
+        Assert.Equal(-10, l.Pieces("r")[0].X, 2);
+        Assert.Equal(-60, l.Pieces("r")[1].X, 2);
+    }
+
+    [Fact]
+    public void ARelativeBoxInsideAPositionedBoxIsCutWhereTheFlowPutIt()
+    {
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='position:relative;height:100px'><div style='position:absolute;top:0;width:10px'>"
+            + "<div id=r style='position:relative;top:40px;height:100px'></div></div></div></div>",
+            "#m{columns:2;column-gap:0;column-fill:auto;height:100px;width:200px}");
+        Assert.Single(l.Pieces("r"));
+        Assert.Equal(40, l["r"].Y, 2);
+        Assert.Equal(100, l["r"].Height, 2);
+    }
 }
