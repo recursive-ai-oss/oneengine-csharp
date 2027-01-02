@@ -64,7 +64,7 @@ public sealed partial class HtmlFrontEnd
         int node = tree.Root.IsNull ? -1 : 0;
         while (node >= 0)
         {
-            if (tree.ReplacedOf(node) == ReplacedKind.Svg && tree.ReplacedSourceOf(node)?.Contains("<use", StringComparison.Ordinal) == true)
+            if (tree.ReplacedOf(node) == ReplacedKind.Svg && tree.WrittenSourceOf(node)?.Contains("<use", StringComparison.Ordinal) == true)
             {
                 tree.MarkSvgDirty(node);
             }

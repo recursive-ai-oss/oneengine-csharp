@@ -437,6 +437,7 @@ public sealed partial class StyledTree
         _tsrc[n] = -1;
         _decl[n] = null;
         _src[n] = null;
+        ForgetDrawing(n);
         if (_focusDecl is not null)
         {
             _focusDecl[n] = null;

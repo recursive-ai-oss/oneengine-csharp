@@ -4,6 +4,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in boxes cut into columns)
+
+- A positioned box inside an absolutely positioned box that columns cut paints after all the pieces of that box, not between them (CSS 2 Appendix E).
+### Fixed (empty generated grids)
+
+- A `::before` or `::after` grid container with `content: ''` holds a grid item, so its tracks take room and count as overflow.
+
+### Fixed (baseline of an empty unstyled drop-down)
+
+- A drop-down with `appearance: none`, a `line-height` and no option lines up with one that has a label.
+
+### Fixed (minimum length of vertical boxes in horizontal flow)
+
+- `min-height: min-content` or `max-content` on a vertical box among horizontal ones is the length of its lines, so a vertical fieldset holds its content.
+
+### Fixed (`xml:lang`)
+
+- `xml:lang` declares the language of text in XML documents, so casing, hyphenation and font choice follow it.
+
+### Fixed (`scroll-state(scrolled)` on two axes)
+
+- A relative scroll along one axis no longer forgets the last direction of the other.
+
+### Fixed (positioned boxes inside inline blocks of vertical-lr text)
+
+- A fixed or absolute box inside an inline-level box in `vertical-lr` lines is placed and sized in the page's axes, not with them swapped.
 ### Added (mask requests)
 
 - Lookups for files `mask-image` names now say so with `ImageRequestKind.Mask`, through new `IImageSource` and `IResourceResolver` overloads that ignore the kind by default, so that a host can request those files with CORS as CSS Masking requires. `ImageStore.Add(address, kind, bytes)` hands it what such a request brought, kept apart from other bytes of the same address. A class that wraps another source or resolver has to pass the new overloads on.

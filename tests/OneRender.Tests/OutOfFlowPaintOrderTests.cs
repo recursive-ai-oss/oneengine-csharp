@@ -25,6 +25,20 @@ public class OutOfFlowPaintOrderTests
         Assert.NotEqual("a", hit.Parent.GetAttribute("class"));
     }
 
+    // The tall box is cut into two columns, and the fixed box inside it stands in the first: it still paints over both pieces.
+    [Fact]
+    public void APositionedBoxPaintsOverEveryColumnOfTheBoxThatHoldsIt()
+    {
+        var page = Ix.Page(Style + "<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='position:relative'>"
+            + "<div style='position:absolute;top:0;width:100%;height:200px;background:red'><div style='position:fixed;top:0;left:0;width:100px;height:100px;background:blue'></div>"
+            + "</div></div></div>", 100, 100);
+        var list = new DisplayList();
+        page.Page.Paint(list);
+        byte[] pixels = DisplayListRasterizer.Render(list, 100, 100).Pixels;
+        int at = ((50 * 100) + 75) * 4;
+        Assert.Equal((0, 0, 255), (pixels[at], pixels[at + 1], pixels[at + 2]));
+    }
+
     [Fact]
     public void AnAbsoluteBoxAfterAPositionedOneStillPaintsOverIt()
     {

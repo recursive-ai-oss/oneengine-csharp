@@ -127,6 +127,9 @@ public class SvgWriteReuseTests
         {
             rect.SetAttribute("width", i.ToString(System.Globalization.CultureInfo.InvariantCulture));
             p.Flush();
+
+            // A drawing is written when it is read.
+            Drawing(p);
         }
 
         SvgWriteCache cache = Drawing(p).Cache!;

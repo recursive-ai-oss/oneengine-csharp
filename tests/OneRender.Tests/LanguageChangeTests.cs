@@ -34,6 +34,25 @@ public class LanguageChangeTests
         Assert.Equal(Pixels(fresh), Pixels(list.Current));
     }
 
+    // HTML section 3.2.6.1: in an XML document xml:lang declares the language, over lang.
+    [Fact]
+    public void XmlLangCasesTheTextOfAnXmlDocument()
+    {
+        const string Xhtml = "<html xmlns='http://www.w3.org/1999/xhtml'><head><style>.t{text-transform:uppercase;font-size:40px}</style></head><body><div class='t' LANG>i i</div></body></html>";
+        Assert.Equal(Xml("xml:lang='tr'"), Xml("lang='tr'"));
+        Assert.Equal(Xml("xml:lang='tr' lang='en'"), Xml("lang='tr'"));
+        Assert.NotEqual(Xml("xml:lang='tr'"), Xml(""));
+
+        byte[] Xml(string lang)
+        {
+            InteractivePage page = InteractivePage.Create(MutableDocument.ParseXml(Xhtml.Replace("LANG", lang), "application/xhtml+xml"), Options());
+            var list = new RetainedDisplayList();
+            var paint = new PaintOptions(200, 80);
+            page.Repaint(new Painter(), list, in paint);
+            return Pixels(list.Current);
+        }
+    }
+
     private static HtmlPageOptions Options() => new(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 80 };
 
     private static byte[] Pixels(DisplayList list) => DisplayListRasterizer.Render(list, 200, 80, new RasterOptions { Background = PaintColor.White }).Pixels;
