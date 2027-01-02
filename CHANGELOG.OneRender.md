@@ -23,6 +23,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (container conditions on resize)
 
 - Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
+### Fixed (page backgrounds and page-margin boxes)
+
+- A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
+- An image in a margin box's `content` is drawn.
+- A centre margin box with no neighbours takes the whole side.
+
+### Fixed (multi-column breaking and balancing)
+
+- An auto-height multi-column container inside one that balances its columns balances its own, also with `column-fill: auto`.
+- A float with a percentage width takes that width from its line, so one that does not fit beside the content goes below it.
+- A size-contained float after lines only can move to the next column whole, margins included.
+- Inside an absolutely positioned box, content that overflows a box of a set height keeps its unbreakable boxes whole in columns.
+
+### Fixed (repeated table headers and footers in columns)
+
+- Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
+- A first row taller than the column stays below the repeated header and overflows.
+- A table in a multi-column container that is itself in columns repeats its header and footer; the first row of inner columns decides whether they are small enough.
 ### Fixed (flex and grid items in nested columns and across breaks)
 
 - In a column container nested in columns, a flex line that has to stay with the next one, and an unbreakable item, leave a short first column empty and go to a taller one (CSS Fragmentation 3 section 4.4).

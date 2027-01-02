@@ -321,6 +321,9 @@ internal sealed class ContentList
                 return new GeneratedItem(GeneratedItemKind.Leader, pattern.Length == 0 ? " " : pattern);
             }
 
+            case "url":
+                // Not drawn as generated text; B keeps the address for a caller that places images (page-margin boxes).
+                return new GeneratedItem(GeneratedItemKind.Unsupported, n, Unquote(Arg(0)));
             case "content":
                 return new GeneratedItem(GeneratedItemKind.ElementContent, string.Empty, Arg(0).Length == 0 ? "text" : Arg(0).ToLowerInvariantAscii());
             default:
