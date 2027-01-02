@@ -524,6 +524,20 @@ public sealed partial class InteractivePage
         }
     }
 
+    // Seeking a transition makes no style change event: what script changes around it takes part in one change with the time it set
+    // (CSS Transitions 2 section 3).
+    internal void PrepareSeek(TimedAnimation core)
+    {
+        if (core is TransitionInstance)
+        {
+            MotionOf(core)?.AdvanceClock(_motionNow);
+        }
+        else
+        {
+            PrepareAnimationOperation(core);
+        }
+    }
+
     // A script animation's play state and times follow from the clock alone; CSS decides whether a CSS animation or transition still runs.
     internal void PrepareTimingRead(TimedAnimation core)
     {
@@ -578,6 +592,12 @@ public sealed partial class InteractivePage
                 _changedPending.Add(script);
             }
 
+            return;
+        }
+
+        if (core is TransitionInstance && HasPendingChanges && !_flushing)
+        {
+            motion.Reconcile(core);
             return;
         }
 

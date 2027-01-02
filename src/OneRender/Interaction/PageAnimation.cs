@@ -152,7 +152,7 @@ public sealed class PageAnimation
 
         set
         {
-            _page.PrepareAnimationOperation(_core);
+            _page.PrepareSeek(_core);
             _core.SetCurrentTime(value);
             _page.AnimationChanged(_core);
         }
