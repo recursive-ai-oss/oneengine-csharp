@@ -127,7 +127,7 @@ public sealed partial class MutableDocument
                 else if (kind == HtmlTokenKind.EndTag)
                 {
                     // Only the current node's own end tag: every other one has rules of its own.
-                    if (depth == 0 || _names.Find(tokenizer.Name) != _name[open[depth - 1]])
+                    if (depth == 0 || !tokenizer.Name.SequenceEqual(_names.NameOf(_name[open[depth - 1]])))
                     {
                         break;
                     }
@@ -235,6 +235,7 @@ public sealed partial class MutableDocument
 
     private bool DirectAttributes(int element, AttributeViewList list, int count)
     {
+        ReserveAttrs(element, count);
         for (int i = 0; i < count; i++)
         {
             AttributeView attribute = list[i];

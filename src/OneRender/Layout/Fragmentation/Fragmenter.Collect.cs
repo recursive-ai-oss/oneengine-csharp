@@ -170,6 +170,9 @@ internal sealed partial class Fragmenter
     private Span2[] _floats = new Span2[16];
     private int _flN;
 
+    /// <summary>Forgets the floats noted for columns; a layout calls this before it plans its first container.</summary>
+    internal void ForgetFloats() => _floatReach.Clear();
+
     // Floats reaching below the in-flow block that contains them (strip coordinates by fragment): the block's fragmentainer range grows to hold them.
     private readonly Dictionary<int, double> _floatReach = new();
 
@@ -318,7 +321,12 @@ internal sealed partial class Fragmenter
         _cn = 0;
         _fn = 0;
         _flN = 0;
-        _floatReach.Clear();
+        // Columns are all planned before any is cut, so one container's entries stay while the next is collected.
+        if (kind == FragmentationKind.Page)
+        {
+            _floatReach.Clear();
+        }
+
         _overflowReach = 0;
         _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
@@ -372,8 +380,17 @@ internal sealed partial class Fragmenter
                     {
                         _floatReach[_walk[top].Frag] = reach;
                     }
+                    else
+                    {
+                        _floatReach.Remove(_walk[top].Frag);
+                    }
 
                     _walk[top - 1].FloatReach = Math.Max(_walk[top - 1].FloatReach, reach);
+                }
+
+                else if (_floatReach.Count > 0)
+                {
+                    _floatReach.Remove(_walk[top].Frag);
                 }
 
                 EndGap(top);
@@ -1414,9 +1431,10 @@ internal sealed partial class Fragmenter
         }
 
         else if (!_walk[wi].IsRoot && !_walk[wi].Overlapping && _walk[wi].FloatBottom > double.NegativeInfinity && _walk[wi].FloatBottom <= cTop + Eps && cTop - _walk[wi].FloatBottom <= Eps
-            && v.Clear != ClearKind.None && cBot - cTop > Eps)
+            && (v.Clear != ClearKind.None || box.Context == FormattingContext.FlowRoot) && cBot - cTop > Eps)
         {
-            // Break 3 section 4.1 class C: a box that clears the floats before it (with nothing in flow between) starts below them; the
+            // Break 3 section 4.1 class C: a box that clears the floats before it (with nothing in flow between) starts below them, and so
+            // does a formatting context root that does not fit beside them (CSS2 section 9.5); the
             // room the floats occupy can be cut off here, leaving them in the fragmentainer that ends and the box in the next one.
             Add(_walk[wi].FloatBottom, cTop, in _walk[wi], AvoidLevel(in _walk[wi]), false, false, BreakBits.None);
         }
@@ -2015,6 +2033,16 @@ internal sealed partial class Fragmenter
             AddCandidate(ye, ye, in w, level, false, isLine, bits);
             AddCandidate(floatBottom, ys, in w, level, false, isLine, BreakBits.None);
             return;
+        }
+
+        // What a break cuts out is empty room. A float that starts in it, below the box the break follows, starts the next fragmentainer,
+        // and what comes after keeps its place below the float's top.
+        for (int i = _flN - 1; !forced && _kind == FragmentationKind.Column && i >= 0 && i >= _flN - 16; i--)
+        {
+            if (_floats[i].Top > ye - Eps && _floats[i].Top < ys - Eps)
+            {
+                ys = _floats[i].Top;
+            }
         }
 
         AddCandidate(ye, ys, in w, level, forced, isLine, bits);

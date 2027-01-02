@@ -53,6 +53,8 @@ internal sealed class ClipEscapes
     }
 
     /// <summary>The context the box is drawn beside, or -1 for one drawn in its own context. Valid after <see cref="Apply"/>.</summary>
+    public int Count => _count;
+
     public int TargetOf(int fragment) => _count > 0 && (uint)fragment < (uint)_stamp.Length && _stamp[fragment] == _generation ? _target[fragment] : -1;
 
     /// <summary>

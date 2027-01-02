@@ -585,7 +585,8 @@ public sealed partial class MutableDocument
         for (int i = start; i < end; i++)
         {
             int d = _post[i];
-            if ((_flags[d] & FLive) == 0 || !IsConnectedSlot(d))
+            // Whether the node is connected is a walk up the tree: only for a node somebody has a step for.
+            if ((_flags[d] & FLive) == 0 || (!_scEver && !Hears(HooksFor(d, MutationSteps.PostConnection), d, MutationSteps.PostConnection)) || !IsConnectedSlot(d))
             {
                 continue;
             }
@@ -594,7 +595,7 @@ public sealed partial class MutableDocument
             HookReg[]? regs = HooksFor(d, MutationSteps.PostConnection);
             if (regs is null)
             {
-                return;
+                continue;
             }
 
             foreach (HookReg r in regs)
@@ -605,6 +606,22 @@ public sealed partial class MutableDocument
                 }
             }
         }
+    }
+
+    private bool Hears(HookReg[]? regs, int slot, MutationSteps step)
+    {
+        if (regs is not null)
+        {
+            foreach (HookReg r in regs)
+            {
+                if (HookMatches(r, slot, step))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void FireRemoving(int node, int oldParent)

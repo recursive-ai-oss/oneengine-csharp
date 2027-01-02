@@ -72,6 +72,12 @@ public sealed partial class MutableDocument
             throw new DomException(DomExceptionKind.InvalidCharacterError, "The data must not contain ]]>.");
         }
 
+        return ParserCData(data);
+    }
+
+    // Also for the XML parser once a script has adopted its elements into an HTML document.
+    internal MutableNode ParserCData(string data)
+    {
         MutableNode t = CreateData(NodeKind.Text, data);
         _flags[t.Slot] |= FCData;
         return t;

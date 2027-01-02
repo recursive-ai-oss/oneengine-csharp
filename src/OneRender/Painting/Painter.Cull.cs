@@ -45,10 +45,23 @@ public sealed partial class Painter
     private int _cullVersion;
     private PaintOptions _cullOptions;
 
-    // A scroll scope has just been entered: the band of content (in the scroller's own coordinates) that has to be painted.
-    private void BeginCull(int top, int f)
+    // A positioned box paints after the scope of the box that scrolls it, under the same clip and scroll put around it again. What it holds
+    // is culled against that band too, unless entering the box opened a scope that moves or groups the content once more.
+    private void BeginHeldCull(int top)
     {
-        int k = _patchCount - 1;
+        ref Frame fr = ref _stack[top];
+        if (fr.HeldEntry == 0 || fr.Scroll || fr.Group || fr.Outer || fr.FxOuter != 0 || fr.FxInner != 0 || fr.ClipProp || fr.ClampClip || fr.Plane
+            || fr.Host || fr.PreUndo)
+        {
+            return;
+        }
+
+        BeginCull(top, fr.HeldScroller, fr.HeldEntry - 1);
+    }
+
+    // A scroll scope has just been entered: the band of content (in the scroller's own coordinates) that has to be painted.
+    private void BeginCull(int top, int f, int k)
+    {
         Rect bb = _tree.BorderBoxOf(f);
         Insets border = _tree.BorderOf(f);
         double clipTop = _absY[f] + border.Top;
@@ -139,7 +152,7 @@ public sealed partial class Painter
         }
 
         Box box = _boxes.Make(_tree.BoxOf(entry));
-        if (!ShadowsStayNear(box.Values.TextShadow))
+        if (!ShadowsStayNear(box.Values.TextShadow) || (_hostEdit is not null && (entry == _hostCaretFragment || _tree.BoxOf(entry) == _hostCompBox)))
         {
             return false;
         }
@@ -176,7 +189,8 @@ public sealed partial class Painter
         ref readonly ComputedValues v = ref box.Values;
         if (box.Kind is not (BoxKind.Container or BoxKind.Inline) || !ShadowsStayNear(v.BoxShadow) || v.HasOutline || v.Control != ControlKind.None
             || v.TextDecorationLine != TextDecorationLines.None || v.Position == PositionKind.Sticky || v.CreatesEffectContext || v.IsMulticol
-            || box.Context is FormattingContext.Table or FormattingContext.TableCell || _tree.BoxOf(entry) == _editControlBox)
+            || box.Context is FormattingContext.Table or FormattingContext.TableCell || _tree.BoxOf(entry) == _editControlBox
+            || (_hostEdit is not null && _tree.BoxOf(entry) == _hostEmptyBox))
         {
             return false;
         }
@@ -189,7 +203,8 @@ public sealed partial class Painter
     private bool TryCullAtomic(int entry, int top)
     {
         int k = CullFrame(top);
-        if (k < 0 || (_flags[entry] & (FlagStackingContext | FlagAtomic)) != FlagAtomic || !OutsideWithContent(entry, ref _stack[k]))
+        // An atomic box may hold the caret of the host being edited.
+        if (k < 0 || _hostEdit is not null || (_flags[entry] & (FlagStackingContext | FlagAtomic)) != FlagAtomic || !OutsideWithContent(entry, ref _stack[k]))
         {
             return false;
         }
@@ -275,7 +290,8 @@ public sealed partial class Painter
 
     // Whether every box left out of the last whole paint is still out of sight in a tree as it is now. A patch repaints what changed and
     // moves what has items, so it cannot bring back a box that has none: one that moved, grew, lost its clip or gained a long shadow.
-    private bool CulledStayAway(FragmentTree fragments, LayoutDelta? delta, bool layoutRan)
+    // For two paired trees it runs once the records, the left-out boxes among them, stand at the new numbers.
+    private bool CulledStayAway(FragmentTree fragments, LayoutDelta? delta, bool layoutRan, bool paired = false)
     {
         if (_culledClipped.Count == 0)
         {
@@ -283,7 +299,7 @@ public sealed partial class Painter
         }
 
         // Only a layout that keeps the fragments' numbers leaves the culled boxes known by them.
-        if (!ReferenceEquals(_journalTree, fragments) || fragments.Count != _journalCount || (layoutRan && delta is not { Aligned: true }))
+        if (!paired && (!ReferenceEquals(_journalTree, fragments) || fragments.Count != _journalCount || (layoutRan && delta is not { Aligned: true })))
         {
             return false;
         }
@@ -336,6 +352,12 @@ public sealed partial class Painter
         k = -1;
         m = 0;
         ty = 0;
+        // A containing block is a tree ancestor, so with no clip up the tree there is none up the chain of them either.
+        if (!_underClip[entry])
+        {
+            return false;
+        }
+
         int target = entry, cb = ContainingBlockOf(entry);
         for (int steps = 0; cb > 0 && steps < MaxClipSteps; steps++, cb = ContainingBlockOf(cb))
         {

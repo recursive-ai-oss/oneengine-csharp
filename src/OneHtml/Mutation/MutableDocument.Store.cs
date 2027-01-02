@@ -439,24 +439,26 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         }
 
         int s = _store.AllocateSlot();
-        _born[s] = _txn;
-        _kind[s] = (byte)kind;
-        _ns[s] = (byte)ns;
-        _flags[s] = (ushort)(FLive | (kind is NodeKind.Text or NodeKind.Comment or NodeKind.ProcessingInstruction ? F.DataSide : 0));
-        _name[s] = name;
-        _parent[s] = -1;
-        _first[s] = -1;
-        _last[s] = -1;
-        _next[s] = -1;
-        _prev[s] = -1;
-        _attrStart[s] = 0;
-        _attrCount[s] = 0;
-        _attrCap[s] = 0;
-        _dataOff[s] = 0;
-        _dataLen[s] = 0;
-        _aux[s] = -1;
-        _owner[s] = -1;
-        _height[s] = 0;
+        // A new node's columns are written to the arrays themselves: AllocateSlot has marked the slot for the next page version.
+        OneEngine.NodeStore store = _store;
+        store.Borns[s] = _txn;
+        store.Kinds[s] = (byte)kind;
+        store.Namespaces[s] = (byte)ns;
+        store.Flags[s] = (ushort)(FLive | (kind is NodeKind.Text or NodeKind.Comment or NodeKind.ProcessingInstruction ? F.DataSide : 0));
+        store.Names[s] = name;
+        store.Parents[s] = -1;
+        store.Firsts[s] = -1;
+        store.Lasts[s] = -1;
+        store.Nexts[s] = -1;
+        store.Prevs[s] = -1;
+        store.AttrStarts[s] = 0;
+        store.AttrCounts[s] = 0;
+        store.AttrCaps[s] = 0;
+        store.DataOffs[s] = 0;
+        store.DataLens[s] = 0;
+        store.Auxes[s] = -1;
+        store.Owners[s] = -1;
+        store.Heights[s] = 0;
         if (ns == ElementNamespace.Other && _uriOf is null)
         {
             // "Some other namespace" with no URI given is no namespace (URI index 0), which needs the column.
@@ -870,16 +872,18 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     // slots that have since been reused.
     private void ClearDeadSlot(int s)
     {
-        _kind[s] = (byte)NodeKind.Comment;
-        _parent[s] = -1;
-        _first[s] = -1;
-        _last[s] = -1;
-        _next[s] = -1;
-        _prev[s] = -1;
-        _attrCount[s] = 0;
-        _dataLen[s] = 0;
-        _aux[s] = -1;
-        _owner[s] = -1;
+        OneEngine.NodeStore store = _store;
+        store.MarkSlot(s);
+        store.Kinds[s] = (byte)NodeKind.Comment;
+        store.Parents[s] = -1;
+        store.Firsts[s] = -1;
+        store.Lasts[s] = -1;
+        store.Nexts[s] = -1;
+        store.Prevs[s] = -1;
+        store.AttrCounts[s] = 0;
+        store.DataLens[s] = 0;
+        store.Auxes[s] = -1;
+        store.Owners[s] = -1;
         _idIndexes?.Remove(s);
         _scriptPositions?.Remove(s);
         _liveEpoch++;
@@ -1103,6 +1107,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
                 }
 
                 bool nullMarker = false;
+                ReserveAttrs(s, n.Attributes.Count);
                 foreach (Attr a in n.Attributes)
                 {
                     if (a.Namespace == AttributeNamespace.Other)
@@ -1277,6 +1282,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
                     _pfxOf![d] = _pfxOf[s];
                 }
 
+                ReserveAttrs(d, _attrCount[s]);
                 for (int k = 0; k < _attrCount[s]; k++)
                 {
                     AttrRec r = AttrRecAt(_attrStart[s] + k);

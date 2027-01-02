@@ -898,10 +898,10 @@ internal static class SvgMarkup
         string? w = Attribute(tag, "width"), h = Attribute(tag, "height"), vb = Attribute(tag, "viewBox");
         bool hasW = TryNumber(w, out double iw) && iw > 0 && !(w!.Contains('%')), hasH = TryNumber(h, out double ih) && ih > 0 && !(h!.Contains('%'));
 
-        // A drawing that says it is 0 by 0 has that natural size, and an image of no size shows nothing (CSS Images 3 §5.3).
+        // A drawing that says it is 0 by 0 is an image with that natural size. Given a size by the page, it shows what it holds.
         if (TryNumber(w, out double zw) && zw == 0 && TryNumber(h, out double zh) && zh == 0)
         {
-            return false;
+            return true;
         }
 
         double vw = 0, vh = 0;
@@ -961,7 +961,7 @@ internal static class SvgMarkup
         return true;
     }
 
-    // Whether the root states a width or a height of zero (not both: that image is not loaded at all).
+    // Whether the root states a width or a height of zero.
     public static (bool Width, bool Height) StatedZero(string markup)
     {
         if (RootTag(markup) is not { } tag)

@@ -4,6 +4,50 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (unbreakable boxes and fixed boxes in columns)
+
+- Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).
+- When the widows rule cannot be met, a column or page breaks after the fewest lines that keep the orphans rule, so the most lines follow (CSS Fragmentation 3 section 4.4).
+- A float that reaches past its block is no longer left in one column when another multi-column container follows.
+- The blocks around an unbreakable box that starts a column and is taller than it reach to its end (CSS Fragmentation 3 section 4.1).
+- A fixed box inside a positioned box that the columns cut is no longer cut with it (CSS Positioned Layout 3 section 2.1).
+### Fixed (breaks below floats and before flex lines)
+
+- A column or page can end between a float and the formatting context root the float pushed down (CSS Fragmentation 3 section 4.1).
+- A box that clears floats pushed to the next column keeps its place below them, and the floats are not cut off (section 5.2).
+- A wrapped flex line that moves whole to the next column or page loses its items' top margins there (section 5.2).
+
+### Fixed (relative offsets in vertical and positioned content across columns)
+
+- In a vertical writing mode, and inside an absolutely positioned box, a relative offset moves each fragment after the columns are cut and no longer changes where the box breaks (CSS Fragmentation 3 section 5.3).
+
+### Fixed (infinite times and scale factors)
+
+- An infinite time or `scale` factor from a math function is clamped to a very large value instead of reading as zero or `infinity`.
+
+### Fixed (animations on ::marker)
+
+- Animations of a property that does not apply to `::marker`, such as `opacity`, have no effect there.
+
+### Fixed (counter styles in shadow trees)
+
+- `@counter-style` rules in a shadow tree apply to the lists and counters of that tree. Names are tree-scoped: a tree sees its own rules, then those around it, and a rule's `fallback` and `extends` are looked up in the tree it is in.
+
+### Fixed (custom functions in keyframes)
+
+- A custom function called in `@keyframes`, in a property or a custom property, is looked up from the tree of the keyframes rule; before, the declaration was dropped.
+
+### Fixed (flow-relative floats)
+
+- `float` and `clear` with `inline-start` or `inline-end` follow the direction of the containing block.
+
+### Fixed (flex factors in math functions)
+
+- A negative math function as `flex-grow` or `flex-shrink` is clamped to zero instead of dropping the declaration.
+
+### Fixed (tables in flex containers and grids)
+
+- A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
@@ -91,6 +135,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A table caption aligns its content with `align-content`.
 - A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
+### Fixed (SVG images of no size)
+
+- An SVG image whose root states a width and a height of zero loads, with that natural size; a size given by the page shows what it holds.
 
 ### Fixed (container conditions on resize)
 

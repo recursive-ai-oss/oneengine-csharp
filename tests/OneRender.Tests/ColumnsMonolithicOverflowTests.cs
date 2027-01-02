@@ -70,4 +70,58 @@ public class ColumnsMonolithicOverflowTests
         Assert.Equal(s.Bottom + 30, b[0].Bottom, 2);
         Assert.Equal(s.Bottom, b[1].Y, 2);
     }
+
+    [Fact]
+    public void TheBlockAroundAnUnbreakableBoxThatStartsAColumnReachesItsEnd()
+    {
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:60px;width:100px'><div id=b style='height:150px'>"
+            + "<div style='contain:size;height:100px'></div><div style='height:60px'></div></div></div>");
+        Rect[] b = l.Pieces("b");
+        Assert.Equal(2, b.Length);
+        Assert.Equal(100, b[0].Height, 2);
+        Assert.Equal(50, b[1].Height, 2);
+    }
+
+    [Fact]
+    public void AFixedBoxInsideAColumnedPositionedBoxIsNotCut()
+    {
+        // CSS Position 3 section 2.1: the viewport holds the fixed box, so the columns are no fragmentation context of it.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:100px;width:100px'><div style='position:relative'>"
+            + "<div style='position:absolute;height:150px;width:10px'><div id=f style='position:fixed;height:150px;width:30px'></div></div></div></div>");
+        Assert.Equal(150, Assert.Single(l.Pieces("f")).Height, 2);
+    }
+
+    [Theory]
+    [InlineData("", 100)]
+    [InlineData("<div style='height:10px'></div>", 80)]
+    public void BalancingDoesNotSliceASliverOffABoxThatAsksForNoBreakBeforeIt(string tail, double height)
+    {
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div id=m style='columns:2;column-gap:0;width:100px'><div style='height:25px'></div><div style='height:50px'></div>"
+            + "<div style='height:25px;break-before:avoid'></div><div style='height:50px'></div>" + tail + "</div>");
+        Assert.Equal(height, Assert.Single(l.Pieces("m")).Height, 2);
+    }
+
+    [Fact]
+    public void WhenWidowsCannotBeMetTheBreakKeepsTheOrphansAndLeavesTheMostLines()
+    {
+        // Nine lines in columns of four, three orphans and widows: the second column takes three, not all four of its lines.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:4;column-gap:0;column-fill:auto;height:80px;width:400px;font:16px/20px monospace;orphans:3;widows:3'>"
+            + "<div id=b>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</div></div>");
+        Rect[] b = l.Pieces("b");
+        Assert.Equal(3, b.Length);
+        Assert.Equal(40, b[2].Height, 2);
+    }
+
+    [Fact]
+    public void AFloatPastItsBlockStillReachesTheNextColumnWhenAnotherContainerFollows()
+    {
+        const string Columns = "<div style='columns:2;column-gap:0;column-fill:auto;height:50px;width:100px'>";
+        MulticolTests.Lay l = MulticolTests.Run(
+            Columns + "<div><div id=f style='float:left;width:30px'><div style='height:100px'></div></div></div></div>" + Columns + "<div style='height:100px'></div></div>");
+        Assert.Equal(2, l.Pieces("f").Length);
+    }
 }

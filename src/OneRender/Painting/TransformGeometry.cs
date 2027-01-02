@@ -53,7 +53,22 @@ internal static class TransformGeometry
             acc = acc * offset;
         }
 
-        acc = acc * v.Scale.ToMatrix(w, h) * v.Rotate.ToMatrix(w, h) * v.Translate.ToMatrix(w, h);
+        // Most boxes have only one of the properties, and a product with the identity is not free.
+        if (!v.Scale.IsNone)
+        {
+            acc *= v.Scale.ToMatrix(w, h);
+        }
+
+        if (!v.Rotate.IsNone)
+        {
+            acc *= v.Rotate.ToMatrix(w, h);
+        }
+
+        if (!v.Translate.IsNone)
+        {
+            acc *= v.Translate.ToMatrix(w, h);
+        }
+
         m = Matrix4x4.CreateTranslation((float)-ox, (float)-oy, -oz) * acc * Matrix4x4.CreateTranslation((float)ox, (float)oy, oz);
         return true;
     }

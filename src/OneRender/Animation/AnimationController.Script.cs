@@ -787,10 +787,11 @@ internal sealed partial class AnimationController
             plan.Composites[b] = frames[b].Composite ?? inst.Composite;
         }
 
+        bool marker = tree.KindOf(node) == (byte)StyledNodeKind.Marker;
         for (int p = 0; p < pc; p++)
         {
             var id = (PropertyId)p;
-            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || (cascade is not null && IsImportantWinner(cascade, id));
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || (cascade is not null && IsImportantWinner(cascade, id)) || (marker && !MarkerTakes(id));
         }
 
         if (plan.Ranged)

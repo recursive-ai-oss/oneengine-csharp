@@ -602,7 +602,8 @@ public sealed class RegisteredProperty
             case "number":
                 return CssQuantity.TryParse(r, i, QuantityKinds.Number, null, out q, out _) ? CssUnits.FormatNumber(q.Resolve(in ctx, 1)) : null;
             case "integer":
-                return CssQuantity.TryParse(r, i, QuantityKinds.Number | QuantityKinds.IntegerOnly, null, out q, out _) ? CssUnits.FormatNumber(q.Resolve(in ctx, 1)) : null;
+                // CSS Values 4 section 10.12: a math function where an integer is wanted rounds to the nearest, halves upward.
+                return CssQuantity.TryParse(r, i, QuantityKinds.Number | QuantityKinds.IntegerOnly, null, out q, out _) ? CssUnits.FormatNumber(Math.Floor(q.Resolve(in ctx, 1) + 0.5)) : null;
             case "angle":
                 return CssQuantity.TryParse(r, i, QuantityKinds.Angle, null, out q, out _) ? CssUnits.FormatNumber(q.Resolve(in ctx)) + "deg" : null;
             case "time":

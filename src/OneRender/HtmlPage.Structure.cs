@@ -2594,6 +2594,57 @@ public sealed partial class HtmlPage
         return false;
     }
 
+    // A node that arrives inside an inline svg gets no box of its own: the restyle writes the drawing's markup again, as for an edit of an
+    // attribute or a removal inside it. False when the drawing would need more than that (content it lays out or a timeline it runs).
+    private bool TryPlaceInDrawing(StyledTree st, Node node, Node holder, int drawing, int existing)
+    {
+        if (existing >= 0 || st.ReplacedOf(drawing) != ReplacedKind.Svg || HoldsBuiltDrawingContent(node))
+        {
+            return false;
+        }
+
+        // What is inside a foreignObject is laid out by the page.
+        for (Node a = node.Parent; !a.IsNull && a.Index != st.SourceIndexOf(drawing); a = a.Parent)
+        {
+            if (a.IsElement && a.LocalName == "foreignObject")
+            {
+                return false;
+            }
+        }
+
+        st.MarkStyleDirty(drawing);
+        // Another drawing may show a copy of what the node went into.
+        if (_front!.IsCopiedIntoSvg(holder))
+        {
+            _front.MarkSvgBorrowers();
+        }
+
+        return true;
+    }
+
+    private static bool HoldsBuiltDrawingContent(Node node)
+    {
+        if (!node.IsElement)
+        {
+            return false;
+        }
+
+        if (node.LocalName is "foreignObject" or "animate" or "animateMotion" or "animateTransform" or "set" or "discard")
+        {
+            return true;
+        }
+
+        for (Node child = node.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            if (HoldsBuiltDrawingContent(child))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Puts the styled node of a document node where the document has it: builds an element or text that is new (existing < 0), or moves
     // the one it had. Returns false when the page has to be built again.
     private bool PlaceNode(StyledTree st, DocumentStyles view, Node node, int existing, CancellationToken ct)
@@ -2615,7 +2666,7 @@ public sealed partial class HtmlPage
                 {
                     if (_front!.ChildPlacement(s.Index, a) != 0 && a.IsElement && !_front.CascadedDisplayIsNone(s.Index))
                     {
-                        return Fail("content of " + a.LocalName);
+                        return TryPlaceInDrawing(st, node, a, s.Index, existing) || Fail("content of " + a.LocalName);
                     }
 
                     break;
@@ -2633,7 +2684,7 @@ public sealed partial class HtmlPage
         int placement = _front!.ChildPlacement(parentStyled.Index, parent);
         if (placement < 0)
         {
-            return Fail("content of " + parent.LocalName);
+            return TryPlaceInDrawing(st, node, parent, parentStyled.Index, existing) || Fail("content of " + parent.LocalName);
         }
 
         if (placement == 0)

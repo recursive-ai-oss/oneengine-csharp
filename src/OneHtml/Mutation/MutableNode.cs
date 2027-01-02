@@ -147,6 +147,19 @@ public readonly partial struct MutableNode : IEquatable<MutableNode>
     /// </summary>
     public CustomElementRegistry? CustomElementRegistry => D.GetCustomElementRegistry(this);
 
+    /// <summary>
+    /// Every element below this node whose id is exactly <paramref name="id"/>, in tree order, for what asks about all of them: a window's named
+    /// properties give a collection when several elements share an id. Never looks into a shadow root or template content. It reads the table
+    /// <see cref="GetElementById(string)"/> reads.
+    /// </summary>
+    /// <param name="id">An id; the empty string never matches.</param>
+    /// <returns>The elements as they are now; the list does not change with the document. Empty when none has the id.</returns>
+    public IReadOnlyList<MutableNode> GetElementsById(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return D.ElementsWithId(S, id);
+    }
+
     /// <summary><c>getElementById</c> of a tree scope: the first element in tree order below this node (a document, fragment, shadow root or element) whose id is exactly <paramref name="id"/>, or the null node. Never looks into a shadow root or template content. For a document, fragment or shadow root the answer comes from a table kept current as nodes are inserted, removed and re-identified (built on the first call for that tree), so it costs the same however large the tree is; for an element it walks the subtree.</summary>
     /// <param name="id">An id; the empty string never matches.</param>
     public MutableNode GetElementById(string id)

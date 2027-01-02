@@ -117,4 +117,15 @@ public class FlexFragmentationTests
         Assert.Equal(40, l.Pieces("a")[0].X, 2);
         Assert.Equal(50, l.Pieces("a")[0].Y, 2);
     }
+
+    [Fact]
+    public void ALinePushedWholeToTheNextColumnLosesItsItemsTopMargins()
+    {
+        // Break 3 section 5.2: margins at an unforced break are cut off.
+        string body = "<div id=m><div style='display:flex;flex-wrap:wrap;width:100px'>" + Box("a", 60, "width:100px")
+            + "<div id=b style='width:100px;margin-top:10px'><div style='height:80px;contain:size'></div></div></div></div>";
+        MulticolTests.Lay l = MulticolTests.Run(body, Columns);
+        Assert.Equal(100, l["b"].X, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+    }
 }

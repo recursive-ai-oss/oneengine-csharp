@@ -4,6 +4,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (unmatched brackets in custom properties)
+
+- A custom property value with a closing bracket that has no opener is invalid at any depth.
+
+### Fixed (math functions as integers)
+
+- A math function where an integer is wanted rounds to the nearest in a registered `<integer>` custom property and in the sink of `initial-letter`.
+
+### Fixed (zoom of zero)
+
+- The computed value of `zoom: 0` and `zoom: 0%` is `1`.
+
+### Fixed (flex with tree-counting functions)
+
+- The `flex` shorthand with `sibling-index()` or `sibling-count()` as a factor splits into its longhands as written.
+
+### Fixed (attribute names with capitals)
+
+- `Node.GetAttribute` and `HasAttribute` on an HTML element lowercase the name asked for and compare it as written, as DOM `getAttribute` does: an attribute set with capitals through a namespace setter is not found. CSS `attr()` follows.
+### Added (keyboard activation)
+
+- `MutableDocument.SetKeyActiveElement` marks an element held active by a key: it matches `:active` in queries on the live tree and its ancestors do not.
+
+### Fixed (justify-items legacy)
+
+- `justify-items: legacy` computes to the parent's value when that holds `legacy` beside `left`, `right` or `center`, and `left legacy` is written back as `legacy left`.
+
 ### Fixed (computed grid values)
 
 - A grid line number from a math function is rounded, and a span is at least 1.
@@ -28,6 +55,25 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (rollback cycles)
 
 - `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
+### Added (elements by id)
+
+- `MutableNode.GetElementsById` gives every element below a node that has an id, in tree order.
+
+### Fixed (SVG names in selectors)
+
+- In an HTML document a type selector finds an SVG element with capitals in its name (`feImage`, `foreignObject`) however the selector writes it, as browsers do.
+
+### Fixed (XML parser after adoption)
+
+- The step-wise XML parser goes on into elements that a script adopted into another document while they were open.
+
+### Fixed (custom elements from the XML parser)
+
+- The step-wise XML parser creates HTML custom elements and elements with `is` by "create an element for a token", so customized built-ins upgrade.
+
+### Fixed (options of a select with base appearance)
+
+- The cascade gives the options of a select whose contents have the base appearance their user-agent rules (flex rows, size, hover, active and disabled colours), so computed style reports them.
 
 ### Fixed (substitution syntax, container conditions)
 

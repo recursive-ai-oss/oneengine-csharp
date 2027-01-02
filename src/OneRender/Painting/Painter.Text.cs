@@ -1819,7 +1819,7 @@ public sealed partial class Painter
             return;
         }
 
-        CounterStyles.UserSet? authorStyles = _boxes.Styled.AuthorCounterStyles;
+        CounterStyles.UserSet? authorStyles = _boxes.Styled.CounterStylesOf(box.Node.Index);
         if (CounterStyles.IsDisclosure(type) && authorStyles?.Map.ContainsKey(type) != true)
         {
             PaintDisclosureTriangle(f, in v, r, lineBaseline, outside, type.Equals("disclosure-open", StringComparison.OrdinalIgnoreCase), color);
@@ -1833,7 +1833,7 @@ public sealed partial class Painter
         baseline = r.Y + ra;
         _ = rd;
 
-        CounterStyles.UserSet? author = _boxes.Styled.AuthorCounterStyles;
+        CounterStyles.UserSet? author = authorStyles;
         if (author is not null && author.Map.ContainsKey(type))
         {
             // A style the document defines (possibly under a predefined name): its own prefix, symbols and suffix (CSS Counter Styles 3 section 2).

@@ -21,7 +21,7 @@ public sealed partial class Painter
             if (!ReferenceEquals(_gatedFor, value))
             {
                 _gatedFor = value;
-                _gatedImages = value is null ? null : new DocumentHostLookups(null, value, null, nested: false);
+                _gatedImages = value is null ? null : new DocumentHostLookups(null, value, value as IResourceResolver, nested: false);
             }
         }
     }
@@ -1552,7 +1552,9 @@ public sealed partial class Painter
         bool natural = false;
         if (image.Kind == ImageSourceKind.Url)
         {
-            if (!TryImage(image.Url!, out info, v.ImageOrientationNone, v.Zoom))
+            // A drawing of no area has nothing to size a tile by: only two stated lengths show it.
+            if (!TryImage(image.Url!, out info, v.ImageOrientationNone, v.Zoom)
+                || (HasNoArea(image.Url!) && (size.Kind != BackgroundSizeKind.Explicit || size.Width.IsAuto || size.Height.IsAuto)))
             {
                 return;
             }
@@ -2060,6 +2062,10 @@ public sealed partial class Painter
     }
 
     // Images 3 §5.3 default sizing with a specified size (Backgrounds 3 §3.9), then `round` (§3.4).
+    // An SVG image that states a width and a height of zero.
+    private bool HasNoArea(string address) =>
+        _images is IResourceResolver images && images.TryGetZeroNaturalDimensions(ReplacedKind.Image, address, out bool width, out bool height) && width && height;
+
     internal static void ComputeTileSize(in BackgroundSizeSpec s, bool natural, double nw, double nh, double aw, double ah, BackgroundRepeatKind rx, BackgroundRepeatKind ry, out double w, out double h)
     {
         // CSS Images 3 §5.3 (default sizing algorithm): an image can have a width, a height, both (and so a ratio) or neither. A missing
