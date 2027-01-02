@@ -35,6 +35,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (negative margins beside a float)
 
 - A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
+### Fixed (kerning into ruby bases)
+
+- The text before a ruby column kerns with the start of its first base, as across any other inline box boundary (CSS Ruby Layout 1 section 3.4).
+### Fixed (unbreakable flex items in short nested columns)
+
+- A row flex item that avoids breaks and is too tall for a short nested column moves on to the first column tall enough for it.
+
+### Fixed (content after a float moved to the next column)
+
+- An unbreakable float below the top padding of its block moves to the next column when it does not fit below the padding.
+- A float that reaches past its block is cut into the following columns also when nothing else reaches that far.
+- Lines and blocks below a float that moves to the next column start after it, not in the float's column past its end (CSS Fragmentation 3 section 4.1).
+
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
 - Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).
