@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes inside inline blocks of vertical-lr text)
+
+- A fixed or absolute box inside an inline-level box in `vertical-lr` lines is placed and sized in the page's axes, not with them swapped.
+
 ### Fixed (content images not there yet)
 
 - An element replaced by a `content` image the host does not have has no size, not the 300 by 150 default.

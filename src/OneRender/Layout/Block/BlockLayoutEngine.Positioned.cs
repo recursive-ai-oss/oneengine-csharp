@@ -588,6 +588,25 @@ public sealed partial class BlockLayoutEngine
         PropagateAbsoluteOverflow();
     }
 
+    // Lines of vertical-lr text are turned like vertical-rl ones (FragmentTree.MapFlowRoot), so what a line holds sits mirrored across it:
+    // how far that moves a fragment of the unturned flow along its block axis.
+    private double LineTurn(int fragment, int stop)
+    {
+        double turn = 0, below = 0;
+        for (int f = fragment, p; f != stop && (p = _out.ParentOf(f)) >= 0; f = p)
+        {
+            Rect r = _out.BorderBoxOf(f);
+            below += _out.BorderBoxOf(p).Height - r.Height - (2 * r.Y);
+            if ((FragmentKind)_out.KindOf(p) == FragmentKind.Line)
+            {
+                turn += below;
+                below = 0;
+            }
+        }
+
+        return turn;
+    }
+
     /// <summary>
     /// CSS2 §10.1 item 4: the containing block of a box inside an inline box that was split over lines takes its top and left padding
     /// edges from the first fragment and its bottom and right ones from the last (top and right from the first, bottom and left from the
@@ -843,7 +862,8 @@ public sealed partial class BlockLayoutEngine
             if (rf >= 0 && rf != a.Cb)
             {
                 Rect rr = _out.BorderBoxOf(rf);
-                Rect rp = FragmentTree.MapRect(new Rect(_ox[rf] - cbx, _oy[rf] - cby, rr.Width, rr.Height), cbw, cbh, cbFrame);
+                double turned = cbFrame == FlowFrame.VerticalLr ? LineTurn(rf, a.Cb) : 0;
+                Rect rp = FragmentTree.MapRect(new Rect(_ox[rf] - cbx, _oy[rf] + turned - cby, rr.Width, rr.Height), cbw, cbh, cbFrame);
                 double physW = cbFrame == FlowFrame.HorizontalTb ? cbw : cbh, physH = cbFrame == FlowFrame.HorizontalTb ? cbh : cbw;
                 cbx = -rp.X - (px - _ox[rf]);
                 cby = -rp.Y - (py - _oy[rf]);
