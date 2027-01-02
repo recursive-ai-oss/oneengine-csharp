@@ -724,6 +724,7 @@ public sealed partial class MutableDocument
         var doc = new Document(a, NamesForSnapshot(), s_emptySource, _mode, before.IsFragment, before.DocumentElementIndex, before.DoctypeIndex, before.DoctypePublicId, before.DoctypeSystemId, [])
         {
             ScriptingEnabled = _scripting,
+            ContentLanguage = _contentLanguage,
             IsXmlContent = _xml,
             IsXmlTree = _xml,
             CustomFacts = facts,
@@ -1348,6 +1349,7 @@ public sealed partial class MutableDocument
         var doc = new Document(a, NamesForSnapshot(), s_emptySource, _mode, isFragment, documentElement, doctype, publicId, systemId, [])
         {
             ScriptingEnabled = _scripting,
+            ContentLanguage = _contentLanguage,
             ManualSlotAssignments = ManualAssignmentsFor(idx, dict),
             CustomFacts = CeBuildFacts(order),
             IsXmlContent = _xml,

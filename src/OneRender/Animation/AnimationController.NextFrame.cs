@@ -32,7 +32,7 @@ internal sealed partial class AnimationController
     /// </summary>
     internal double NextFrameTime(IEffectSight sight, double now)
     {
-        if (HasPendingWork || _opsLevel != MotionLevel.None || _eventCount > 0 || _noteSequence != _notesAtFrame || Smil.IsRunning())
+        if (TimelinesUnread || HasPendingWork || _opsLevel != MotionLevel.None || _eventCount > 0 || _noteSequence != _notesAtFrame || Smil.IsRunning())
         {
             return now;
         }

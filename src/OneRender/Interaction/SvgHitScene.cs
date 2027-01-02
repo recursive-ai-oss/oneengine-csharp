@@ -1180,7 +1180,21 @@ internal sealed partial class SvgHitScene
     }
 
     /// <summary>Where a <c>foreignObject</c> sits: the transform from its user space (before its x and y) to the content box, and its viewport in that space.</summary>
-    internal readonly record struct ForeignPlacement(M Ctm, double X, double Y, double Width, double Height, double ViewportWidth, double ViewportHeight);
+    internal readonly record struct ForeignPlacement(M Ctm, double X, double Y, double Width, double Height, double ViewportWidth, double ViewportHeight)
+    {
+        /// <summary>The bounds of the viewport rectangle in the content box.</summary>
+        public void Bounds(out double x, out double y, out double width, out double height)
+        {
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            for (int k = 0; k < 4; k++)
+            {
+                Ctm.Apply((k & 1) == 0 ? X : X + Width, (k & 2) == 0 ? Y : Y + Height, out double px, out double py);
+                (minX, minY, maxX, maxY) = (Math.Min(minX, px), Math.Min(minY, py), Math.Max(maxX, px), Math.Max(maxY, py));
+            }
+
+            (x, y, width, height) = (minX, minY, maxX - minX, maxY - minY);
+        }
+    }
 
     private Dictionary<int, ForeignPlacement>? _foreign;
 

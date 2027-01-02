@@ -20,7 +20,7 @@ internal static partial class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null, Func<Node, ComputedStyle>? cascade = null, Func<Node, string?>? retarget = null, string? shadowColor = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null, Func<Node, ComputedStyle>? cascade = null, Func<Node, string?>? retarget = null, string? shadowColor = null, SvgWriteCache? cache = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -32,6 +32,13 @@ internal static partial class SvgSerializer
         TransformReference(root, styles.IsNull ? null : styles.GetStyle(root), out double refW, out double refH);
         // An outermost svg without a view box whose size only layout knows: percentages are filled in when it is painted.
         bool unsized = !referenced && root.LocalName == "svg" && (refW == 0 || refH == 0) && root.GetAttribute("viewBox") is null;
+        // Colours of visited links are a second writing of the same elements, which is not kept.
+        if (visitedStyle is not null || shadowColor is not null || referenced || idOverride is not null || styles.IsNull)
+        {
+            cache = null;
+        }
+
+        cache?.Begin(rootColor, dark, refW, refH, unsized, root.Document!.Mode == QuirksMode.Quirks);
         Node n = root;
         while (true)
         {
@@ -60,6 +67,17 @@ internal static partial class SvgSerializer
                 ComputedStyle? cascaded = !styles.IsNull && n.Namespace == ElementNamespace.Svg ? cascade?.Invoke(n) ?? styles.GetStyle(n) : null;
                 Dictionary<string, string>? overrides = WithTimed(moving?.Animated, timed?.Properties, cascaded);
 
+                // A tag that depends on nothing around the element is taken over from the last writing while the element stands as it was.
+                bool keep = cache is { Resting: false } && cascaded is not null && n.Index != rootIndex && moving is null && timed is null;
+                if (keep && cache!.TryAppend(sb, n, cascaded!, out bool clipped))
+                {
+                    clips += clipped ? 1 : 0;
+                    visit?.Invoke(n, cascaded!);
+                    goto content;
+                }
+
+                bool clip = false;
+
                 // A CSS shape in clip-path on an SVG element becomes a <clipPath> written ahead of it.
                 string? shapeClip = null;
                 if (n.Namespace == ElementNamespace.Svg && n.Index != rootIndex)
@@ -84,6 +102,9 @@ internal static partial class SvgSerializer
 
                     if (written is not null)
                     {
+                        // A reference or none takes a serial and nothing else; a shape is worked out from the element's surroundings.
+                        clip = true;
+                        keep &= IsReference(written);
                         var defs = new StringBuilder();
                         if (SvgShapeClips.TryLower(n, written, ++clips, defs, out string clipId, styles))
                         {
@@ -137,6 +158,8 @@ internal static partial class SvgSerializer
                     }
                 }
 
+                int tagStart = sb.Length;
+                int lowered0 = lengths?.Lowerings ?? 0;
                 sb.Append('<').Append(n.LocalName);
                 // Motion Path 1 §2.7: an svg element with an offset path gets its offset transform as a transform attribute, in front of
                 // the element's own transform (Transforms 2 §6: offset comes before transform).
@@ -471,6 +494,13 @@ internal static partial class SvgSerializer
                     sb.Append(" data-or-zoom=\"").Append(lengths.Zoom.ToString("R", CultureInfo.InvariantCulture)).Append('"');
                 }
 
+                // Lengths resolved against the page, and a transform worked out from the finished drawing, are made afresh each time.
+                if (keep && IsSelfContained(n, cascaded!) && marker is null && offsetTransform is null && !ofViewport && (lengths?.Lowerings ?? 0) == lowered0)
+                {
+                    cache!.Keep(sb, tagStart, n, cascaded!, clip);
+                }
+
+            content:
                 Node first = n.FirstChild;
                 if (first.IsNull)
                 {
@@ -514,6 +544,7 @@ internal static partial class SvgSerializer
             {
                 if (n.Index == root.Index)
                 {
+                    cache?.End(nodes);
                     return Finish(sb, percent, percentFrom);
                 }
 
@@ -528,10 +559,23 @@ internal static partial class SvgSerializer
                 sb.Append("</").Append(n.Index != rootIndex && IsContents(n, styles) ? HoistedName(n) : n.LocalName).Append('>');
                 if (n.Index == root.Index)
                 {
+                    cache?.End(nodes);
                     return Finish(sb, percent, percentFrom);
                 }
             }
         }
+    }
+
+    // False for the elements whose tag is made from more than their attributes and computed style: what they name, show or sit beside.
+    private static bool IsSelfContained(Node n, ComputedStyle style) =>
+        n.LocalName is not ("use" or "image" or "feDisplacementMap")
+        && !style.IsDeclared(OffsetPathId) && !style.IsDeclared(OffsetId) && !MayHaveCssMask(style)
+        && (n.LocalName != "text" || style.GetValue(TextShadowId) is not { IsInitial: false });
+
+    private static bool IsReference(string clip)
+    {
+        ReadOnlySpan<char> value = clip.AsSpan().Trim();
+        return value.StartsWith("url(", StringComparison.OrdinalIgnoreCase) || value.Equals("none", StringComparison.OrdinalIgnoreCase);
     }
 
     // CSS Display 4 §2.5 (unbox-svg): an SVG container, text content child or use element with display: contents is stripped from the

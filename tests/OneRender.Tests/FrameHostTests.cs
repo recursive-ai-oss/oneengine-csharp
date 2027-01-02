@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Style;
@@ -65,6 +65,18 @@ public class FrameHostTests
 
     private static Node Id(InteractivePage p, string id) => p.Page.Document.GetElementById(id);
 
+    // An object whose data the host runs as a document (typed SVG, say) shows that document, though its address also names a picture.
+    [Fact]
+    public void AnObjectWithAHostedDocumentShowsItNotThePicture()
+    {
+        var host = new Host();
+        host.Frames["o"] = Make("<body style='margin:0;background:red'>");
+        InteractivePage p = Make("<object id=o type=image/svg+xml data=a.svg style='display:block;width:200px;height:50px'></object>", host);
+        Paint(p);
+        Assert.True(p.TryGetFramePage(Id(p, "o"), out InteractivePage? frame));
+        Assert.Same(host.Frames["o"], frame);
+    }
+
     // CSS Color Adjust 1 section 2.2: a frame's document prefers the scheme its element uses, the root's when the element's is normal.
     [Theory]
     [InlineData("", "", false)]
@@ -77,6 +89,55 @@ public class FrameHostTests
     {
         InteractivePage p = Make("<style>:root{" + root + "}</style><iframe id=f style='" + element + "'></iframe>");
         Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
+    }
+
+    // A preference of the embedding page goes on to the frame where neither the element, the root nor a meta element names a scheme.
+    [Theory]
+    [InlineData("", "", "", true)]
+    [InlineData("color-scheme:light", "", "", false)]
+    [InlineData("", "color-scheme:light", "", false)]
+    [InlineData("", "", "<meta name=color-scheme content=light>", false)]
+    [InlineData("", "", "<meta name=color-scheme content='light dark'>", true)]
+    public void ADarkPreferenceGoesOnToTheFrame(string root, string element, string meta, bool dark)
+    {
+        InteractivePage p = InteractivePage.Create("<!DOCTYPE html>" + meta + "<style>:root{" + root + "}</style><iframe id=f style='" + element + "'></iframe>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, PrefersDarkColorScheme = true });
+        Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
+    }
+
+    // CSS Color Adjust 1 section 2.2: the canvas backplate goes by the used schemes, not by the preference handed on.
+    [Fact]
+    public void AHandedOnPreferenceDoesNotMakeTheFrameOpaque()
+    {
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100, PrefersDarkColorScheme = true, Scrollbars = Layout.ScrollbarMode.Hidden };
+        using InteractivePage p = InteractivePage.Create("<!DOCTYPE html><body style='margin:0;background:rgb(0,128,0)'><iframe style='border:0' srcdoc='<p></p>'></iframe>", options);
+        var list = new DisplayList();
+        p.Page.Paint(list);
+        byte[] pixels = DisplayListRasterizer.Render(list, 200, 100, new RasterOptions()).Pixels;
+        Assert.Equal(new byte[] { 0, 128, 0 }, pixels.AsSpan(((50 * 200) + 50) * 4, 3).ToArray());
+    }
+
+    // HTML's meta color-scheme can change, and the frame that is shown follows.
+    [Fact]
+    public void AChangedMetaColorSchemeReachesTheFrame()
+    {
+        var document = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse(
+            "<!DOCTYPE html><meta id=m name=color-scheme><iframe id=f srcdoc=\"<div id=d style='color-scheme:light dark;color:light-dark(lime,green)'>x</div>\"></iframe>");
+        using InteractivePage p = InteractivePage.Create(document, Options(null));
+        string Color()
+        {
+            Paint(p);
+            Assert.True(p.TryGetFramePage(Id(p, "f"), out InteractivePage? frame));
+            return ComputedStyleSerializer.Get(frame!.Page.Styled.FindBySource(Id(frame, "d").Index), "color")!;
+        }
+
+        Assert.Equal("rgb(0, 255, 0)", Color());
+        foreach ((string content, string color, bool dark) in new[] { ("dark", "rgb(0, 128, 0)", true), ("light", "rgb(0, 255, 0)", false) })
+        {
+            document.GetElementById("m")!.SetAttribute("content", content);
+            Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
+            Assert.Equal(color, Color());
+        }
     }
 
     [Theory]

@@ -19,6 +19,8 @@ public sealed partial class HtmlPage : ITimelineGeometry
 
     private TimelineWalk Walk => Scroll.TimelineWalk ??= new TimelineWalk();
 
+    bool ITimelineGeometry.SamplesAtFrames => Options.HostRunsScripts;
+
     void ITimelineGeometry.BeginPass() => Walk.Restart();
 
     // The key a display list commit gives the scroller of a styled node; null when the node does not scroll.
@@ -49,6 +51,13 @@ public sealed partial class HtmlPage : ITimelineGeometry
         Box box = TimelineBoxOf(node);
         Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
         return PhysicalAxisIn(f.IsNull ? -1 : Walk.Of(f, Fragments).Scroller, axis);
+    }
+
+    TimelineAxisKind ITimelineGeometry.OwnAxis(int scroller, TimelineAxisKind axis)
+    {
+        Box box = scroller < 0 ? default : TimelineBoxOf(scroller);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        return PhysicalAxisIn(f.IsNull ? -1 : ScrollingPartOf(f).Index, axis);
     }
 
     private TimelineAxisKind PhysicalAxisIn(int scroller, TimelineAxisKind axis)
@@ -219,13 +228,16 @@ public sealed partial class HtmlPage : ITimelineGeometry
         Box box = TimelineBoxOf(subject);
         Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
         double subjectX = 0, subjectY = 0, width, height;
-        if (!f.IsNull)
+        // A foreignObject has a box for its content, but stands where the svg draws it.
+        if (subject >= 0 && subject < Styled.Count && Styled.Make(subject).SourceIndex is >= 0 and var drawn && SvgSubjects is { } svg
+            && (f.IsNull || IsForeignObject(drawn)) && svg(drawn, out Fragment holder, out Rect within))
+        {
+            f = holder;
+            (subjectX, subjectY, width, height) = (within.X, within.Y, within.Width, within.Height);
+        }
+        else if (!f.IsNull)
         {
             (width, height) = (f.BorderBox.Width, f.BorderBox.Height);
-        }
-        else if (subject >= 0 && subject < Styled.Count && Styled.Make(subject).SourceIndex is >= 0 and var drawn && SvgSubjects is { } svg && svg(drawn, out f, out Rect within))
-        {
-            (subjectX, subjectY, width, height) = (within.X, within.Y, within.Width, within.Height);
         }
         else
         {
@@ -236,7 +248,8 @@ public sealed partial class HtmlPage : ITimelineGeometry
         int source = walk.ViewportSource(Fragments);
         TimelineWalk.Step step = ScrollerStep(f, axis, out TimelineAxisKind physical);
         Fragment scroller = step.Scroller < 0 ? default : Fragments.Make(step.Scroller);
-        if (!TryReadScroll(scroller, physical, out ScrollAlong along) || along.Length <= 0)
+        // A scroll container with nothing to scroll leaves a view timeline its ranges: only a scroll timeline has none then.
+        if (!TryReadScroll(scroller, physical, out ScrollAlong along))
         {
             return false;
         }
@@ -290,6 +303,12 @@ public sealed partial class HtmlPage : ITimelineGeometry
             startsAligned,
             along.Length);
         return true;
+    }
+
+    private bool IsForeignObject(int element)
+    {
+        RecursiveAI.OneHtml.Node node = Styled.SourceDocument!.GetNode(element);
+        return node.Namespace == RecursiveAI.OneHtml.ElementNamespace.Svg && node.LocalName.Equals("foreignObject", StringComparison.Ordinal);
     }
 
     private readonly record struct StickySubject(int Fragment, int InsetsOf, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);

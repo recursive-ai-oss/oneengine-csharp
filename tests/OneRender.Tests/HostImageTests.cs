@@ -230,6 +230,22 @@ public class HostImageTests
         Assert.Equal(2, Assert.Single(Images(Paint(p))).Image.Value);
     }
 
+    // The host resolves these addresses against the document (its encoding included), so it is asked as for an img.
+    [Theory]
+    [InlineData("<input type=image id=i src=raw.png>")]
+    [InlineData("<embed id=i src=raw.png>")]
+    [InlineData("<object id=i data=raw.png></object>")]
+    public void AnImageButtonAnEmbedAndAnObjectTakeTheHostsSource(string markup)
+    {
+        var host = new Host();
+        host.Images["raw.png"] = (1, 20, 10);
+        host.Images["resolved.png"] = (2, 80, 40);
+        host.Chosen["i"] = "resolved.png";
+        InteractivePage p = Page(markup, host);
+        Assert.Equal((80d, 40d), (Box(p, "i").Width, Box(p, "i").Height));
+        Assert.Equal(2, Assert.Single(Images(Paint(p))).Image.Value);
+    }
+
     [Fact]
     public void AnImageWithAnEmptyChosenSourceTakesNoRoomUntilOneIsChosen()
     {

@@ -92,8 +92,9 @@ LEGACY_ALIASES["-webkit-text-combine"] = "text-combine-upright"
 
 # Longhand lists the pinned extract leaves out. `text-box` is a shorthand of text-box-trim and text-box-edge in CSS Inline 3
 # (https://drafts.csswg.org/css-inline-3/#text-box-shorthand) but the extract's row has no longhands.
-# Longhands a shorthand resets that the extract does not list: CSS Multi-column 2, columns also resets column-wrap.
-LONGHAND_ADDITIONS = {"columns": ["column-wrap"]}
+# Longhands a shorthand resets that the extract does not list: CSS Multi-column 2, columns also resets column-wrap,
+# and Scroll-driven Animations 1 section 3.4.4 puts view-timeline-inset in view-timeline.
+LONGHAND_ADDITIONS = {"columns": ["column-wrap"], "view-timeline": ["view-timeline-inset"]}
 
 LONGHAND_PATCHES = {
     "text-box": ["text-box-trim", "text-box-edge"],
