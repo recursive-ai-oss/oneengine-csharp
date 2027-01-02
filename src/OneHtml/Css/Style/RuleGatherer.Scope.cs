@@ -69,7 +69,7 @@ internal sealed partial class RuleGatherer
             return;
         }
 
-        var block = new ScopeBlock { Outer = f.Scope, Owner = f.Sheet.Owner, OwnerParent = f.Sheet.Owner.Parent.Index, Depth = f.Scope is { } outer ? outer.Depth + 1 : 1, Text = text };
+        var block = new ScopeBlock { Outer = f.Scope, Owner = f.Sheet.Owner, OwnerParent = f.Sheet.Owner.IsNull ? -1 : f.Sheet.Owner.Parent.Index, Depth = f.Scope is { } outer ? outer.Depth + 1 : 1, Text = text };
         if (block.Depth > MaxScopeNesting)
         {
             Report(StyleDiagnosticKind.UnsupportedRule, "@scope rules nested too deeply are skipped.");

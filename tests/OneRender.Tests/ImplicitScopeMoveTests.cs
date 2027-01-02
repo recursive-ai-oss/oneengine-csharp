@@ -1,5 +1,6 @@
 using System.Text;
 using OneRender.Image;
+using OneRender.Interaction;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -55,5 +56,20 @@ public class ImplicitScopeMoveTests
         Check("gone");
         // fixture, left, left-target, right, right-target, outside: blue background, then solid outline.
         Assert.Equal("\nstart0: -- B- B- -O -O --\nstart1: -- B- B- -O -O --\nmove0: -- -- -- BO BO --\nmove1: -- -- -- BO BO --\nrm0: -- -- -- B- B- --\nrm1: -- -- -- B- B- --\nback0: -- B- B- -- -- --\nback1: -- B- B- -- -- --\nre0: -- B- B- -O -O --\nre1: -- B- B- -O -O --\ngone0: -- -- -- -- -- --\ngone1: -- -- -- -- -- --", s.ToString());
+    }
+}
+
+/// <summary>A constructed sheet has no owner node: its implicit <c>@scope</c> is rooted at the tree that adopts it.</summary>
+public class ImplicitScopeConstructedSheetTests
+{
+    [Fact]
+    public void AnAdoptedSheetWithAnImplicitScopeStyles()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><div id=a class=a></div>");
+        var page = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 300 });
+        MutableNode root = doc.Root;
+        root.AdoptedStyleSheets = [RecursiveAI.OneHtml.Css.ConstructedStyleSheet.Create("@scope { .a { outline-style: solid } }")];
+
+        Assert.Equal("solid", page.GetResolvedValue(doc.GetElementById("a"), "outline-style"));
     }
 }
