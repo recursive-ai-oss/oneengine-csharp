@@ -256,6 +256,9 @@ public sealed partial class BoxTree : IStyleHolder
     /// <summary>See <see cref="ViewportGutterLeft"/>.</summary>
     internal double ViewportGutterRight { get; set; }
 
+    /// <summary>The room <c>scrollbar-gutter: both-edges</c> keeps at the top of the viewport in a vertical writing mode, in px.</summary>
+    internal double ViewportGutterTop { get; set; }
+
     internal int NextPieceOf(int i) => _nextPiece[i];
 
     /// <summary>Creates a box and appends it to <paramref name="parent"/>'s children (no parent for -1). Returns -1 at the box limit.</summary>
