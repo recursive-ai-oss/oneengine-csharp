@@ -618,8 +618,9 @@ public sealed partial class StyledTree : IStyleHolder
         if ((_chg[i] & (byte)NodeChanges.Style) == 0)
         {
             _oldStyle[i] = _style[i];
-            _oldCustom[i] = _custom[i];
-            _oldCascade[i] = _custom[i];
+            // For the node being computed, the values before this restyle are the pending ones (see RestyleCustom).
+            _oldCustom[i] = _customDirty && _priorNode == i ? _customPrevious : _custom[i];
+            _oldCascade[i] = _priorNode == i ? _priorCascade : _custom[i];
         }
 
         _style[i] = style.Index;
