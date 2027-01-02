@@ -248,8 +248,55 @@ internal sealed partial class AnimationController
                 continue;
             }
 
+            // A transition runs from the value before the change, whose taint the new cascade no longer shows.
+            if (_anyTainted || _taintBefore?.MayReadTaint == true)
+            {
+                MarkTainted(e, name);
+            }
+
             ConsiderListed(e, name, ValueOf(beforeCustom, name), ValueOf(afterCustom, name), ti, in after, now);
         }
+    }
+
+    // The style the custom properties had before the change being applied.
+    private ComputedStyle? _taintBefore;
+
+    private bool _anyTainted;
+
+    private void MarkTainted(ElementEffects e, string name)
+    {
+        (e.CustomTainted ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+        _anyTainted = true;
+    }
+
+    // Whether any attr() text is about that a value could have picked up. The node's style is computed first, so that taint of the
+    // element or an ancestor it inherits from is known.
+    private bool MayBeTainted(RecursiveAI.OneHtml.Node node) => (!node.IsNull && _styles.GetStyle(node).MayReadTaint) || _anyTainted;
+
+    // Whether the running value of a custom property may hold attr() text: the element's own value does, or an effect on the element
+    // or on an ancestor it inherits from made it from such a value.
+    private bool IsCustomTainted(ElementEffects e, RecursiveAI.OneHtml.Node node, string name)
+    {
+        if (_styles.GetStyle(node).IsTainted(name))
+        {
+            MarkTainted(e, name);
+            return true;
+        }
+
+        if (!_anyTainted || _tree is not { } tree)
+        {
+            return false;
+        }
+
+        for (int n = e.NodeIndex; n >= 0 && n < tree.Count; n = tree.ParentOf(n))
+        {
+            if (_effects.TryGetValue(KeyOf(tree, n), out ElementEffects? own) && own.CustomTainted?.Contains(name) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Starts or replaces the transition of one value kept as text, with the timing of the list entry that names it.
@@ -822,6 +869,14 @@ internal sealed partial class AnimationController
         }
 
         string from = KeyframeText(e, track, i, node, own, a.IsScript), to = KeyframeText(e, track, i + 1, node, own, a.IsScript);
+
+        // A keyframe can bring attr() text along in ways its text does not show (an escaped var(), a CSS-wide keyword taking the
+        // parent's value, a custom function), so once there is any, every animated custom property counts as holding it. Asked
+        // after the keyframes are computed, which is where their own attr() is substituted.
+        if (track.Name[0] == '-' && MayBeTainted(node))
+        {
+            MarkTainted(e, track.Name);
+        }
         string result;
         CustomValue? fv = track.Syntax is null ? null : CustomPropertyValues.Parse(track.Syntax, from);
         CustomValue? tv = track.Syntax is null ? null : CustomPropertyValues.Parse(track.Syntax, to);

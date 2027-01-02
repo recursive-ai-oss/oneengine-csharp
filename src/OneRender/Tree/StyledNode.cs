@@ -143,6 +143,18 @@ public interface IResourceResolver
     }
 
     /// <summary>
+    /// Asks whether an SVG file that <see cref="TryGetSvg"/> did not supply, and that <c>clip-path</c> or <c>mask-image</c> names
+    /// (<c>url(shapes.svg#id)</c>), is still on its way. Until it arrives the clipping path is empty, so the element is clipped away, and an
+    /// element with such a mask layer is not painted. A file that failed is not pending: CSS Masking 1 §5.1 then applies no clipping for the
+    /// reference, and §7.1 makes the mask layer transparent black. Call <c>ImageAvailable</c> on the page when the file arrives or fails.
+    /// </summary>
+    /// <remarks>Asked while the page is painted and when arrivals are checked: answer from a table. A class that wraps another resolver must
+    /// forward this member.</remarks>
+    /// <param name="address">The address as given to <see cref="TryGetSvg"/>.</param>
+    /// <returns>False (the default) when the file is not coming.</returns>
+    bool IsSvgPending(string address) => false;
+
+    /// <summary>
     /// Looks up the aspect ratio of embedded content that has a ratio but no size of its own, such as an SVG document with a <c>viewBox</c> and no
     /// <c>width</c> or <c>height</c>. The host then answers <see cref="double.PositiveInfinity"/> from <see cref="TryGetNaturalSize"/> for that content.
     /// </summary>

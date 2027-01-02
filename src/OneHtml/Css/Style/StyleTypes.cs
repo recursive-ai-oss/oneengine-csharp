@@ -555,6 +555,9 @@ public sealed class StyleValue
     /// <summary>The <c>@container</c> rules of custom functions that hold for that element.</summary>
     internal System.Collections.Generic.HashSet<ContainerCondition>? ContainersHeld { get; init; }
 
+    /// <summary>True for a value a caller handed over as literal text that an <c>attr()</c> produced, such as an animated one (CSS Values 5 section 8.7.2).</summary>
+    internal bool Tainted { get; init; }
+
     /// <summary>True for the keyword an <c>attr()</c> substituted to.</summary>
     internal bool FromAttr { get; init; }
 

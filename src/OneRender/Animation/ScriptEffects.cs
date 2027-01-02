@@ -160,10 +160,21 @@ internal static class ScriptEffects
     /// A keyframe that names a property sets it, <c>unset</c> too (Web Animations 1 section 5.3.3): spelled as what it stands for, so that
     /// it is not taken for a property the keyframe leaves out.
     /// </summary>
-    public static string Declared(string property, string value) =>
-        value.AsSpan().Trim().Equals("unset", StringComparison.OrdinalIgnoreCase) && Properties.TryGet(property, out PropertyId id)
-            ? Properties.IsInherited(id) ? "inherit" : "initial"
-            : value;
+    public static string Declared(string property, string value)
+    {
+        if (!value.AsSpan().Trim().Equals("unset", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        if (Properties.TryGet(property, out PropertyId id))
+        {
+            return Properties.IsInherited(id) ? "inherit" : "initial";
+        }
+
+        // The position shorthands, whose longhands are not inherited.
+        return property is "background-position" or "mask-position" ? "initial" : value;
+    }
 
     private static List<KeyValuePair<string, string>> NotCustom(AnimationKeyframe k)
     {

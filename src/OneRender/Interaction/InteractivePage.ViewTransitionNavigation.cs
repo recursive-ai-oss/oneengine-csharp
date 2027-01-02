@@ -271,6 +271,8 @@ public sealed partial class InteractivePage
 
         public bool TryGetImageRatio(string address, out double ratio) => inner.TryGetImageRatio(address, out ratio);
 
+        public bool IsImagePending(string address) => inner.IsImagePending(address);
+
         public bool TryGetElementSource(Node element, out string address) => inner.TryGetElementSource(element, out address);
 
         public bool AllowsEmbeddedResource(Node element, string address) => inner.AllowsEmbeddedResource(element, address);

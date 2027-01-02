@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using OneRender.Style;
 using OneRender.Tree;
+using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Animation;
 
@@ -11,7 +12,7 @@ internal sealed partial class AnimationController
 {
     // The style an element had before the change being shown (no table where it had none: it is new), a copy of it where its row does not
     // outlast the pass (a row with animated values), and the order number the first transition of that change takes.
-    private readonly record struct BeforeChange(StyleTable? Table, StyleId Style, StrongBox<ComputedValues>? Shown, IReadOnlyDictionary<string, string>? Custom, long Order, int Node, bool Appeared);
+    private readonly record struct BeforeChange(StyleTable? Table, StyleId Style, StrongBox<ComputedValues>? Shown, IReadOnlyDictionary<string, string>? Custom, long Order, int Node, bool Appeared, ComputedStyle? Cascade = null);
 
     private readonly Dictionary<int, BeforeChange> _beforeContainers = [];
 
@@ -39,12 +40,12 @@ internal sealed partial class AnimationController
             int node = MapNode(tree, previous, i);
             if (node >= 0)
             {
-                was = was with { Table = previous.Styles, Style = previous.StyleOf(node), Custom = previous.CustomOf(node) };
+                was = was with { Table = previous.Styles, Style = previous.StyleOf(node), Custom = previous.CustomOf(node), Cascade = previous.CascadeOf(node) };
             }
         }
         else if (useOld)
         {
-            was = was with { Table = tree.Styles, Style = oldStyle, Custom = tree.OldCustomOf(i) };
+            was = was with { Table = tree.Styles, Style = oldStyle, Custom = tree.OldCustomOf(i), Cascade = tree.OldCascadeOf(i) };
             if (e is { HasRow: true })
             {
                 was = was with { Shown = new StrongBox<ComputedValues>(tree.Styles[oldStyle]) };
