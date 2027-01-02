@@ -14,20 +14,26 @@ public sealed partial class HtmlFrontEnd
     private bool TryDeferDrawing(StyledTree tree, int node, LayoutNode element, StyleSource styles)
     {
         if (tree.FirstChildOf(node) >= 0 || tree.HasSvgMotion || tree.WrittenSourceOf(node) is not { } written || HasSvgDefs(written)
-            || VisitedSvgStyles(element, styles) is not null || !OnlyDraws(element, styles))
+            || VisitedSvgStyles(element, styles) is not null)
+        {
+            return false;
+        }
+
+        bool text = false;
+        if (!OnlyDraws(element, styles, ref text))
         {
             return false;
         }
 
         SvgOffsetShapes.Refresh(element, tree.OffsetShapes, _svgText);
         tree.KeepSvgWrites(node);
-        tree.LeaveUnwritten(node, this);
+        tree.LeaveUnwritten(node, this, text);
         tree.NoteReplaced(node);
         return true;
     }
 
     // Whether the drawing holds nothing that other drawings refer to, that has boxes or pictures of its own, or that runs an animation.
-    private bool OnlyDraws(LayoutNode element, StyleSource styles)
+    private bool OnlyDraws(LayoutNode element, StyleSource styles, ref bool text)
     {
         if (element.Namespace == ElementNamespace.Svg
             && element.LocalName is "defs" or "filter" or "clipPath" or "mask" or "foreignObject" or "use" or "image" or "feImage"
@@ -36,6 +42,7 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
+        text |= element.LocalName == "text";
         ComputedStyle cascaded = styles.GetStyle(element);
         if (cascaded.IsDeclared(SvgAnimationNameId) || cascaded.IsDeclared(SvgTransitionDurationId) || cascaded.IsDeclared(SvgTransitionDelayId)
             || _svgScripted?.Contains(element.Index) == true)
@@ -45,7 +52,7 @@ public sealed partial class HtmlFrontEnd
 
         for (LayoutNode child = element.FirstChild; !child.IsNull; child = child.NextSibling)
         {
-            if (child.IsElement && !OnlyDraws(child, styles))
+            if (child.IsElement && !OnlyDraws(child, styles, ref text))
             {
                 return false;
             }

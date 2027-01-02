@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
@@ -16,8 +17,20 @@ public sealed partial class StyledTree
     /// <summary>For tests: how many drawings are waiting to be written.</summary>
     internal int UnwrittenDrawings => _unwritten?.Count ?? 0;
 
-    internal void LeaveUnwritten(int node, HtmlFrontEnd writer)
+    // The waiting drawings that hold text, which is drawn with the page's fonts.
+    private HashSet<int>? _unwrittenText;
+
+    internal void LeaveUnwritten(int node, HtmlFrontEnd writer, bool text)
     {
+        if (text)
+        {
+            (_unwrittenText ??= []).Add(node);
+        }
+        else
+        {
+            _unwrittenText?.Remove(node);
+        }
+
         (_unwritten ??= [])[node] = writer;
         (_drawingStamps ??= [])[node] = ++_stamps;
         ReplacedChanges++;
@@ -27,6 +40,9 @@ public sealed partial class StyledTree
     internal string? WrittenSourceOf(int i) => _src[i];
 
     internal bool IsUnwritten(int i) => _unwritten?.ContainsKey(i) == true;
+
+    /// <summary>Whether the drawing may hold text, told without writing it.</summary>
+    internal bool DrawsText(int i) => IsUnwritten(i) ? _unwrittenText?.Contains(i) == true : _src[i]?.Contains("<text", StringComparison.Ordinal) != false;
 
     /// <summary>A value that changes whenever what the node shows of its replaced content does, without writing a drawing.</summary>
     internal int ShownStamp(int i) =>

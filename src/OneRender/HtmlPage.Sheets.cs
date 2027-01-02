@@ -158,7 +158,7 @@ public sealed partial class HtmlPage
     {
         for (int i = 0; i < st.Capacity; i++)
         {
-            if (!st.IsFreeSlot(i) && st.ReplacedOf(i) == ReplacedKind.Svg && (st.IsUnwritten(i) || st.WrittenSourceOf(i)?.Contains("<text", StringComparison.Ordinal) != false))
+            if (!st.IsFreeSlot(i) && st.ReplacedOf(i) == ReplacedKind.Svg && st.DrawsText(i))
             {
                 return true;
             }
