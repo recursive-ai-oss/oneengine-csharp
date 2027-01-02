@@ -478,4 +478,17 @@ public class SelectPickerTests
         p.Advance(20000);
         Assert.Equal(0, Box(p, "a").Height);
     }
+
+    [Fact]
+    public void ACanceledReleaseOnAnOptionPicksNothing()
+    {
+        InteractivePage p = Page(Three);
+        Press(p, "s");
+        Release(p, "s");
+        p.Events.AddEventListener(Ix.Id(p, "s"), "mouseup", e => e.PreventDefault());
+        Press(p, "b");
+        Release(p, "b");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.Equal(0, p.GetSelectedIndex(Ix.Id(p, "s")));
+    }
 }

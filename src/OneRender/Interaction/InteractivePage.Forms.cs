@@ -1598,7 +1598,8 @@ public sealed partial class InteractivePage
         // With base appearance the press opens and closes the picker, not the click, and only a click on an option picks.
         if (IsBaseDropDown(select))
         {
-            return _page.Form.IsOpen(select) && !option.IsNull ? PickInPicker(select, option, ct) : InputOutcome.None;
+            // Canceling the release keeps the picker as it is.
+            return _page.Form.IsOpen(select) && !option.IsNull && !ReleaseDefaultPrevented ? PickInPicker(select, option, ct) : InputOutcome.None;
         }
 
         if (!IsMultipleOrList(select))
