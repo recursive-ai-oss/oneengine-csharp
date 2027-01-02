@@ -1307,11 +1307,11 @@ internal sealed partial class StyleEngine
     /// <summary>Whether any style attribute parsed in this process declared <c>scroll-target-group</c>. Never cleared: a hint that saves a walk.</summary>
     internal static bool StyleAttributesNameTargetGroup => s_styleAttributesNameTargetGroup;
 
-    private StyleRule? InlineRule(string text, DeclarationKind kind, bool strict = false)
+    private StyleRule? InlineRule(string text, DeclarationKind kind)
     {
         // DeclarationKind.Sheet is a block of user-agent declarations the caller supplies.
         bool userAgent = kind == DeclarationKind.Sheet;
-        string key = (userAgent ? "u" : kind == DeclarationKind.InlineStyle ? "s" : strict ? "v" : "h") + text;
+        string key = (userAgent ? "u" : kind == DeclarationKind.InlineStyle ? "s" : "h") + text;
         if (_inlineRules.TryGet(key, out StyleRule cached))
         {
             return cached;
@@ -1329,8 +1329,7 @@ internal sealed partial class StyleEngine
             var decls = new List<CssNode>();
             foreach (CssNode n in tree.Nodes)
             {
-                // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
-                if (n.Kind == CssNodeKind.Declaration && (!strict || DeclarationSupport.IsSupported(n.Name, n.Value)))
+                if (n.Kind == CssNodeKind.Declaration)
                 {
                     decls.Add(n);
                     if (kind == DeclarationKind.InlineStyle && n.Name.Equals("scroll-target-group", StringComparison.OrdinalIgnoreCase))
@@ -1437,7 +1436,7 @@ internal sealed partial class StyleEngine
 
     // The hints of an SVG element follow from its name and its presentation attributes alone. Every version of a document asks again, and
     // writing a long path's data out only to find the rule made from that text allocates far more than comparing the attributes does.
-    private const int MaxSvgHints = 512, MaxSvgHintLength = 8192;
+    private const int MaxSvgHints = 2048, MaxSvgHintLength = 8192;
 
     private readonly BoundedCache<int, SvgHint> _svgHints = new(MaxSvgHints);
 
@@ -1476,7 +1475,7 @@ internal sealed partial class StyleEngine
             return known.Rule;
         }
 
-        StyleRule? rule = PresentationalHints.For(el) is { } hints ? InlineRule(hints, DeclarationKind.PresentationalHint, strict: true) : null;
+        StyleRule? rule = NewSvgHintRule(el, tag, count);
         if (length <= MaxSvgHintLength)
         {
             var attributes = new (string, string)[count];
@@ -1493,6 +1492,136 @@ internal sealed partial class StyleEngine
         }
 
         return rule;
+    }
+
+    // Charts and drawings give each element its own coordinates and repeat the colours, widths and classes around them, so the
+    // declarations are read and checked one by one and kept: a rule is put together from those already made. A declaration is kept
+    // with its place among the element's, which orders it against the others of its rule.
+    private const int MaxSvgDeclarations = 4096, MaxSvgDeclarationLength = 64;
+
+    private readonly BoundedCache<(string Property, string Value, int Index), SvgDeclaration> _svgDeclarations = new(MaxSvgDeclarations);
+
+    // The rule the kept declarations name as theirs: as any rule of presentational hints, with no address and not in quirks mode.
+    private StyleRule? _svgDeclarationRule;
+
+    private sealed record SvgDeclaration(CssNode Node, bool Accepted, ParsedDeclaration? Parsed);
+
+    private StyleRule NewHintRuleShell() => new()
+    {
+        Id = -1,
+        Kind = DeclarationKind.PresentationalHint,
+        Origin = StyleOrigin.Author,
+        Layer = LayerTree.RootOf(StyleOrigin.Author),
+        Layers = null,
+        Validator = _validator,
+    };
+
+    private StyleRule? NewSvgHintRule(Node el, string tag, int count)
+    {
+        var declarations = new (string Property, string Value)[count];
+        int n = 0;
+        foreach (Attr a in el.Attributes)
+        {
+            if (a.Namespace == AttributeNamespace.None && SvgPresentationAttributes.TryMap(tag, a, out string property, out string value))
+            {
+                declarations[n++] = (property, value);
+            }
+        }
+
+        var made = new SvgDeclaration?[n];
+        StringBuilder? unread = null;
+        for (int i = 0; i < n; i++)
+        {
+            (string property, string value) = declarations[i];
+            if (value.Length > MaxSvgDeclarationLength || !_svgDeclarations.TryGet((property, value, i), out made[i]!))
+            {
+                (unread ??= new StringBuilder()).Append(property).Append(": ").Append(value).Append("; ");
+            }
+        }
+
+        if (unread is not null && !ReadSvgDeclarations(unread.ToString(), declarations.AsSpan(0, n), made))
+        {
+            return null;
+        }
+
+        var nodes = new List<CssNode>(n);
+        var parsed = new List<ParsedDeclaration>(n);
+        foreach (SvgDeclaration? d in made)
+        {
+            if (d is { Accepted: true })
+            {
+                nodes.Add(d.Node);
+                if (d.Parsed is not null)
+                {
+                    parsed.Add(d.Parsed);
+                }
+            }
+        }
+
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+
+        StyleRule rule = NewHintRuleShell();
+        rule.DeclNodes = nodes;
+        rule.DeclTree = nodes[0].Tree;
+        rule.SetParsed([.. parsed]);
+        return rule;
+    }
+
+    // Reads the declarations not found made, in one parse, and fills their places.
+    private bool ReadSvgDeclarations(string text, ReadOnlySpan<(string Property, string Value)> declarations, SvgDeclaration?[] made)
+    {
+        CssTree tree;
+        try
+        {
+            tree = CssTree.ParseDeclarationList(text, _parse);
+        }
+        catch (CssLimitExceededException)
+        {
+            return false;
+        }
+
+        StyleRule shell = _svgDeclarationRule ??= NewHintRuleShell();
+        int i = 0;
+        foreach (CssNode node in tree.Nodes)
+        {
+            if (node.Kind != CssNodeKind.Declaration)
+            {
+                continue;
+            }
+
+            while (i < made.Length && made[i] is not null)
+            {
+                i++;
+            }
+
+            if (i == made.Length)
+            {
+                break;
+            }
+
+            (string property, string value) = declarations[i];
+            SvgDeclaration d;
+            if (SvgPresentationAttributes.IsValidAsMade(property, value))
+            {
+                d = new(node, true, ParsedDeclaration.CreateValid(node, shell, i, PropertyIds.Get(property)));
+            }
+            else
+            {
+                // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
+                d = DeclarationSupport.IsSupported(node.Name, node.Value) ? new(node, true, ParsedDeclaration.Create(node, shell, i)) : new(node, false, null);
+            }
+
+            made[i] = d;
+            if (value.Length <= MaxSvgDeclarationLength)
+            {
+                _svgDeclarations.Add((property, value, i), d);
+            }
+        }
+
+        return true;
     }
 
     // The same presentation attributes in the same order: the order of the declarations is theirs.

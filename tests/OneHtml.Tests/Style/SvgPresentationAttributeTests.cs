@@ -54,6 +54,31 @@ public class SvgPresentationAttributeTests
         }
     }
 
+    private static readonly string[] Geometry = ["fill", "x", "y", "width", "height", "stroke-width"];
+
+    // Declarations are kept and shared between elements: one element's rule is made of some read before and some read for it.
+    [Fact]
+    public void Elements_sharing_some_attributes_each_get_their_own_values()
+    {
+        const string Html = "<svg>"
+            + "<rect id=a fill=red x=1 width=10 height=5 stroke-width=2 />"
+            + "<rect id=b fill=red x=2 width=10 height=-5 stroke-width=bogus />"
+            + "<rect id=c fill=blue x=1 width=-10 height=5 stroke-width=2 />"
+            + "<rect id=d fill=nonsense x=1e2 y=.5 width=10 />"
+            + "</svg>";
+        DocumentStyles styles = Of(Html);
+        string Read(string id) => string.Join(' ', Geometry
+            .Select(p => styles.GetStyle(styles.Document.GetElementById(id)).GetPropertyValue(p)));
+        string Css(string style) => Prop($"<svg><rect id=x style='{style}'/></svg>", "x", "fill") is var fill
+            ? string.Join(' ', Geometry.Select(p => Prop($"<svg><rect id=x style='{style}'/></svg>", "x", p)))
+            : fill;
+
+        Assert.Equal(Css("fill:red;x:1px;width:10px;height:5px;stroke-width:2px"), Read("a"));
+        Assert.Equal(Css("fill:red;x:2px;width:10px"), Read("b"));
+        Assert.Equal(Css("fill:blue;x:1px;height:5px;stroke-width:2px"), Read("c"));
+        Assert.Equal(Css("x:100px;y:0.5px;width:10px"), Read("d"));
+    }
+
     // Later versions of a document reuse the rule made for the same attributes; an element whose attributes differ never takes it.
     [Fact]
     public void Hints_follow_the_attributes_from_version_to_version()

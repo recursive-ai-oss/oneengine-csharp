@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
@@ -45,68 +46,86 @@ internal static class SvgPresentationAttributes
         string tag = element.LocalName;
         foreach (Attr a in element.Attributes)
         {
-            if (a.Namespace != AttributeNamespace.None)
+            if (a.Namespace == AttributeNamespace.None && TryMap(tag, a, out string property, out string value))
             {
-                continue;
+                sb ??= new StringBuilder();
+                sb.Append(property).Append(": ").Append(value).Append("; ");
             }
-
-            string name = a.LocalName;
-            string property;
-            if (Plain.Contains(name))
-            {
-                // SVG 2 §6.6: fill on the animation elements is the animation's fill mode, not a paint.
-                if (name == "fill" && tag is "animate" or "animateMotion" or "animateTransform" or "set")
-                {
-                    continue;
-                }
-
-                property = name;
-            }
-            else
-            {
-                string? mapped = Special(tag, name);
-                if (mapped is null)
-                {
-                    continue;
-                }
-
-                property = mapped;
-            }
-
-            string raw = a.Value.ToString().Trim(' ', '\t', '\n', '\r', '\f');
-            if (raw.Length == 0 || !IsSafe(raw))
-            {
-                continue;
-            }
-
-            string? value = property switch
-            {
-                "transform" => Transform(raw),
-                "d" => PathData(raw),
-                _ => raw,
-            };
-            if (value is null)
-            {
-                continue;
-            }
-
-            if (UnitlessLength.Contains(property))
-            {
-                value = IsNumber(value) ? Px(value) : value;
-            }
-            else if (UnitlessLengthList.Contains(property))
-            {
-                value = ListWithPx(value);
-            }
-
-            if (!Plausible(property, value))
-            {
-                continue;
-            }
-
-            sb ??= new StringBuilder();
-            sb.Append(property).Append(": ").Append(value).Append("; ");
         }
+    }
+
+    /// <summary>The declaration one attribute in no namespace stands for on an element of this name, if it stands for one.</summary>
+    public static bool TryMap(string tag, Attr a, out string property, out string value)
+    {
+        value = string.Empty;
+        string name = a.LocalName;
+        if (Plain.Contains(name))
+        {
+            property = name;
+
+            // SVG 2 §6.6: fill on the animation elements is the animation's fill mode, not a paint.
+            if (name == "fill" && tag is "animate" or "animateMotion" or "animateTransform" or "set")
+            {
+                return false;
+            }
+        }
+        else
+        {
+            string? mapped = Special(tag, name);
+            property = mapped ?? string.Empty;
+            if (mapped is null)
+            {
+                return false;
+            }
+        }
+
+        string raw = a.Value.ToString().Trim(' ', '\t', '\n', '\r', '\f');
+        if (raw.Length == 0 || !IsSafe(raw))
+        {
+            return false;
+        }
+
+        string? written = property switch
+        {
+            "transform" => Transform(raw),
+            "d" => PathData(raw),
+            _ => raw,
+        };
+        if (written is null)
+        {
+            return false;
+        }
+
+        if (UnitlessLength.Contains(property))
+        {
+            written = IsNumber(written) ? Px(written) : written;
+        }
+        else if (UnitlessLengthList.Contains(property))
+        {
+            written = ListWithPx(written);
+        }
+
+        value = written;
+        return Plausible(property, written);
+    }
+
+    private static readonly SearchValues<char> PlainNumber = SearchValues.Create("0123456789.-");
+
+    /// <summary>
+    /// Whether a value <see cref="TryMap"/> gave is known to be valid from how it was made, so that it need not be checked again: path
+    /// data that was read and written out, and a plain number of px for a geometry property.
+    /// </summary>
+    public static bool IsValidAsMade(string property, string value)
+    {
+        if (property == "d")
+        {
+            return value.StartsWith("path(\"", StringComparison.Ordinal);
+        }
+
+        // An exponent or a very long number is left to the ordinary check.
+        return property is "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" or "width" or "height" or "stroke-width"
+            && value.Length is > 2 and <= 24 && value.EndsWith("px", StringComparison.Ordinal)
+            && value.AsSpan(0, value.Length - 2).IndexOfAnyExcept(PlainNumber) < 0 && IsNumber(value[..^2]);
     }
 
     // Properties whose value cannot be negative (SVG 2 and CSS Fonts: a negative value is invalid, so the attribute is ignored).
