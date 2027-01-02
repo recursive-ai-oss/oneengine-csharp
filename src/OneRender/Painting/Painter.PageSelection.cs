@@ -182,7 +182,9 @@ public sealed partial class Painter
 
         // Where only part of the text is selected and no line decorates it, the background goes over the glyphs outside the selection and
         // under those inside (CSS Pseudo-Elements 4 section 3.5), so it is held until the former are drawn.
-        bool held = !h.Background.IsTransparent && (from > start || to < end) && CollectDecorators(f) == 0;
+        // A spelling or find mark's background is painted with the text and stays on top of the selection's.
+        bool marked = _spelling is not null && _spellByBox!.ContainsKey(_tree.BoxOf(f));
+        bool held = !h.Background.IsTransparent && (from > start || to < end) && !marked && CollectDecorators(f) == 0;
         if (!h.Background.IsTransparent)
         {
             _selHeld = SnapRect(left, top, right - left, height);
