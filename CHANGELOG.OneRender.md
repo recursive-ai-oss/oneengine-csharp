@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (unbreakable flex items in short nested columns)
+
+- A row flex item that avoids breaks and is too tall for a short nested column moves on to the first column tall enough for it.
+
 ### Fixed (content after a float moved to the next column)
 
 - Lines and blocks below a float that moves to the next column start after it, not in the float's column past its end (CSS Fragmentation 3 section 4.1).
