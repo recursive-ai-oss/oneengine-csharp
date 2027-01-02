@@ -198,6 +198,7 @@ internal static class UserAgentSheets
           max-block-size: stretch; position-area: self-end span-self-end; position-try-order: most-block-size;
           position-try-fallbacks: self-start span-self-end, self-end span-self-start, self-start span-self-start;
         }
+        ::picker(select)::backdrop { position: fixed; inset: 0; }
         select::picker-icon { content: counter(fake-counter-name, disclosure-open); display: block; margin-inline-start: auto; }
         select option::checkmark { content: "\2713" / ""; }
         select option:not(:checked)::checkmark { visibility: hidden; }

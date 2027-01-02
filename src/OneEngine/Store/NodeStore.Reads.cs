@@ -146,6 +146,21 @@ public enum PseudoKind : byte
 
     /// <summary><c>::details-content::first-line</c>.</summary>
     DetailsContentFirstLine = 49,
+
+    /// <summary><c>::picker(select)::before</c>.</summary>
+    PickerBefore = 50,
+
+    /// <summary><c>::picker(select)::after</c>.</summary>
+    PickerAfter = 51,
+
+    /// <summary><c>::picker(select)::first-letter</c>.</summary>
+    PickerFirstLetter = 52,
+
+    /// <summary><c>::picker(select)::first-line</c>.</summary>
+    PickerFirstLine = 53,
+
+    /// <summary><c>::picker(select)::backdrop</c>.</summary>
+    PickerBackdrop = 54,
 }
 
 /// <summary>One attribute. The value is good until the next mutation.</summary>
