@@ -619,6 +619,13 @@ public sealed partial class MutableDocument
         }
 
         int name = _name[e];
+        // HTML 6.6.4 (focus-visible): an element that takes keyboard text always shows focus, also once a script has made the focused one such.
+        if (!_focusVisible && atom == N.Type && name == N.Input && Focus.FocusedElement(this) is { IsNull: false } focused && focused.Equals(Make(e))
+            && ElementState.IsTextEntryOrEditingHost(LiveNode(focused)))
+        {
+            FocusVisible = true;
+        }
+
         if (name != N.Form && _parserForms is { Count: > 0 } && atom == N.Form)
         {
             _parserForms.Remove(e); // HTML 4.10.18.3: a change of the form attribute resets the form owner

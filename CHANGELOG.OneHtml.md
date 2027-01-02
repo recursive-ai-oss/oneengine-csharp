@@ -23,6 +23,30 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (attribute names with capitals)
 
 - `Node.GetAttribute` and `HasAttribute` on an HTML element lowercase the name asked for and compare it as written, as DOM `getAttribute` does: an attribute set with capitals through a namespace setter is not found. CSS `attr()` follows.
+### Fixed (computed grid values)
+
+- A grid line number from a math function is rounded, and a span is at least 1.
+- A negative track size from a math function computes to `0px` in `grid-auto-columns` and `grid-auto-rows`.
+- A subgrid line name list with two `repeat(auto-fill, …)` is invalid.
+
+### Fixed (@supports)
+
+- `@supports named-feature(single-axis-scroll-container)` is true.
+### Fixed (inherited system colors)
+
+- An explicit `inherit` of a system color takes the color it is in the parent's color scheme, not the keyword read again in the child's.
+
+### Fixed (focus-visible)
+
+- A focused `input` that a script makes a text field matches `:focus-visible` at once in queries on the live tree.
+
+### Fixed (implicit scopes)
+
+- Moving a `style` element with an `@scope` that has no scope-start to another parent moves the scope with it in the restyled styles.
+
+### Fixed (rollback cycles)
+
+- `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
 
 ### Fixed (substitution syntax, container conditions)
 

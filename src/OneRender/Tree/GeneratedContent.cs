@@ -583,7 +583,7 @@ internal sealed class GeneratedContent
     // so an item that also resets the counter counts itself.
     private void ImplicitListItemIncrement(ComputedStyle cs, Node owner, int depth, string? inc, string? set, bool pseudo)
     {
-        if (IsListItem(cs) && (pseudo || !HasValueAttribute(owner.LocalName, owner, out _)) && !NamesListItem(inc) && !NamesListItem(set))
+        if (IsListItem(cs) && (pseudo || (!HasValueAttribute(owner.LocalName, owner, out _) && !IsFieldset(owner))) && !NamesListItem(inc) && !NamesListItem(set))
         {
             ForEachCounter("list-item", 1, depth, 1, owner);
         }
@@ -873,7 +873,7 @@ internal sealed class GeneratedContent
                     inc = incValue;
                     incremented = true;
                 }
-                else if (name == "list-item" && IsListItem(cs))
+                else if (name == "list-item" && IsListItem(cs) && !IsFieldset(e))
                 {
                     inc = -1; // a list item of a reversed list counts down by one
                     incremented = true;
@@ -970,6 +970,10 @@ internal sealed class GeneratedContent
         StyleValue? v = DisplayProperty.ValueIn(cs);
         return v is not null && !v.IsInitial && v.Text.Equals("none", StringComparison.OrdinalIgnoreCase);
     }
+
+    // A fieldset is rendered as a block box whatever its display says (HTML Standard section 15.3.13), so it is no list item and counts
+    // nothing by itself, with counters on as without.
+    private static bool IsFieldset(Node element) => element.LocalName == "fieldset";
 
     private static bool IsListItem(ComputedStyle cs)
     {
