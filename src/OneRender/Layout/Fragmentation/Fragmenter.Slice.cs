@@ -349,7 +349,17 @@ internal sealed partial class Fragmenter
                         }
                         else if (_last1[e] > cut)
                         {
-                            cut = _last1[e];
+                            // Only widows can give: the first break that keeps the orphans leaves the most lines to follow.
+                            int kept = _last1[e];
+                            for (int j = cut + 1; j < kept; j++)
+                            {
+                                if (_c[j].IsLine && !_c[j].Forced && _c[j].Level == 1 && _c[j].Block == _c[cut].Block && !OrphansShort(j, lastCut))
+                                {
+                                    kept = j;
+                                }
+                            }
+
+                            cut = kept;
                         }
                     }
                 }

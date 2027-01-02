@@ -936,28 +936,31 @@ internal sealed partial class Fragmenter
             }
         }
 
-        // In columns the boxes are kept apart from the fillers (CSS Break 4 section 4.1).
-        lo = 0;
-        hi = _columnMonoCount;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) >> 1;
-            if (_columnMono[mid].Top < start - Eps)
-            {
-                lo = mid + 1;
-            }
-            else
-            {
-                hi = mid;
-            }
-        }
+        return false;
+    }
 
-        for (int i = lo; i < _columnMonoCount && i < lo + 16 && _columnMono[i].Top <= start + Eps; i++)
+    // Whether a monolithic box among the descendants starts at the offset, from the top of the box that holds first and its
+    // siblings, and is taller than the column there (CSS Break 4 section 4.1). Only the boxes around that offset are asked, 256 at most.
+    private bool HoldsMonolithicAt(int first, double at, double height)
+    {
+        int left = 256;
+        for (int c = first; c >= 0 && --left > 0;)
         {
-            if (_columnMono[i].Bottom - _columnMono[i].Top > height + Eps)
+            Rect r = _t.BorderBoxOf(c);
+            if (r.Y > at + Eps || r.Y + r.Height <= at + Eps || (FragmentKind)_t.KindOf(c) != FragmentKind.Box || _t.BoxOf(c) < 0)
+            {
+                c = _t.NextSiblingOf(c);
+                continue;
+            }
+
+            Box box = _boxes.Make(_t.BoxOf(c));
+            if (box.Values.Floating == FloatKind.None && r.Y >= at - Eps && r.Height > height + Eps && IsMono(c, box))
             {
                 return true;
             }
+
+            at -= r.Y;
+            c = _t.FirstChildOf(c);
         }
 
         return false;
@@ -1475,7 +1478,8 @@ internal sealed partial class Fragmenter
                 // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes
                 // around it with it, as far as they reach.
                 double cutAt = YeV(k, in p) - YsV(k, in p) + TV(k, in p);
-                if (cutAt > ColumnHeightOf(k) + Eps && MonolithicOverflowAt(YsV(k, in p), ColumnHeightOf(k)))
+                if (cutAt > ColumnHeightOf(k) + Eps
+                    && (MonolithicOverflowAt(YsV(k, in p), ColumnHeightOf(k)) || HoldsMonolithicAt(firstChild, YsV(k, in p) - cTop, ColumnHeightOf(k))))
                 {
                     botCol = Math.Max(botCol, Math.Min(cutAt, cBot - YsV(k, in p) + TV(k, in p)) - p.AccBottom);
                 }

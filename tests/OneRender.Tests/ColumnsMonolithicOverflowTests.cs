@@ -103,4 +103,25 @@ public class ColumnsMonolithicOverflowTests
             + "<div style='height:25px;break-before:avoid'></div><div style='height:50px'></div>" + tail + "</div>");
         Assert.Equal(height, Assert.Single(l.Pieces("m")).Height, 2);
     }
+
+    [Fact]
+    public void WhenWidowsCannotBeMetTheBreakKeepsTheOrphansAndLeavesTheMostLines()
+    {
+        // Nine lines in columns of four, three orphans and widows: the second column takes three, not all four of its lines.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:4;column-gap:0;column-fill:auto;height:80px;width:400px;font:16px/20px monospace;orphans:3;widows:3'>"
+            + "<div id=b>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</div></div>");
+        Rect[] b = l.Pieces("b");
+        Assert.Equal(3, b.Length);
+        Assert.Equal(40, b[2].Height, 2);
+    }
+
+    [Fact]
+    public void AFloatPastItsBlockStillReachesTheNextColumnWhenAnotherContainerFollows()
+    {
+        const string Columns = "<div style='columns:2;column-gap:0;column-fill:auto;height:50px;width:100px'>";
+        MulticolTests.Lay l = MulticolTests.Run(
+            Columns + "<div><div id=f style='float:left;width:30px'><div style='height:100px'></div></div></div></div>" + Columns + "<div style='height:100px'></div></div>");
+        Assert.Equal(2, l.Pieces("f").Length);
+    }
 }
