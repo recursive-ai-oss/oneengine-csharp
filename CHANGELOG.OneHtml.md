@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (unmatched brackets in custom properties)
+
+- A custom property value with a closing bracket that has no opener is invalid at any depth.
+
 ### Fixed (math functions as integers)
 
 - A math function where an integer is wanted rounds to the nearest in a registered `<integer>` custom property and in the sink of `initial-letter`.

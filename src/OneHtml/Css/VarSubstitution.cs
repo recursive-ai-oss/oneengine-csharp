@@ -358,16 +358,33 @@ public static class VarSubstitution
     }
 
     // A declaration's value may hold any tokens (CSS Variables 1 section 2) except the ones that would end a declaration: a bad string or bad url
-    // anywhere, and at the top level a semicolon, a "!" (CSS Syntax 3 §8.2; "!important" is not part of the value) or a closing bracket with no opener.
+    // or a closing bracket with no opener anywhere (CSS Syntax 3, <declaration-value>), and at the top level a semicolon, a "!" (CSS Syntax 3 §8.2; "!important" is not part of the value) or a closing bracket with no opener.
     internal static bool IsDeclarationValue(ComponentValueList value)
     {
         TokenRange r = TokenRange.Of(value);
+        // A closing bracket with no opener is out at any depth: every closer must be the one some opener of the value ends at.
+        int unmatched = 0;
         for (int i = r.From; i < r.To; i++)
         {
-            if (r.Kind(i) is CssTokenKind.BadString or CssTokenKind.BadUrl)
+            CssTokenKind k = r.Kind(i);
+            if (k is CssTokenKind.BadString or CssTokenKind.BadUrl)
             {
                 return false;
             }
+
+            if (k is CssTokenKind.RightBracket or CssTokenKind.RightParen or CssTokenKind.RightBrace)
+            {
+                unmatched++;
+            }
+            else if (k is CssTokenKind.Function or CssTokenKind.LeftParen or CssTokenKind.LeftBracket or CssTokenKind.LeftBrace && r.Close(i) < r.To)
+            {
+                unmatched--;
+            }
+        }
+
+        if (unmatched > 0)
+        {
+            return false;
         }
 
         for (int i = r.From; i < r.To; i = r.Next(i))
