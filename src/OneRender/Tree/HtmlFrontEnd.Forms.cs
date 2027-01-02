@@ -963,9 +963,10 @@ public sealed partial class HtmlFrontEnd
                 style = EditingHostStyle(style);
             }
 
+            // The cascade has given these the user-agent look of a select with base appearance.
             if ((IsHtmlTag(element, "option") || IsHtmlTag(element, "optgroup")) && BaseSelectContents(SelectAbove(element)))
             {
-                return AdjustBaseSelectPart(element, style, parentStyle);
+                return style;
             }
 
             if (IsHtmlTag(element, "legend") && IsHtmlTag(element.Parent, "optgroup") && BaseSelectContents(SelectAbove(element)))

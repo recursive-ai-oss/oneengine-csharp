@@ -47,6 +47,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (rollback cycles)
 
 - `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
+### Fixed (options of a select with base appearance)
+
+- The cascade gives the options of a select whose contents have the base appearance their user-agent rules (flex rows, size, hover, active and disabled colours), so computed style reports them.
 
 ### Fixed (substitution syntax, container conditions)
 

@@ -4560,6 +4560,18 @@ public sealed partial class DocumentStyles
                 (same, forced) = (false, true);
             }
 
+            if ((!same || affected.Contains(idx)) && StyleEngine.RestylesContents(new Node(_doc, idx), old, fresh))
+            {
+                foreach (int inner in DescendantElements(idx))
+                {
+                    affected.Add(inner);
+                    if (queued.Add(inner))
+                    {
+                        queue.Enqueue(inner, flat ? FlatDepth(inner) : Depth(a, inner));
+                    }
+                }
+            }
+
             if (same)
             {
                 continue;
@@ -4617,6 +4629,23 @@ public sealed partial class DocumentStyles
 
         NodeSetPool.Return(queued);
         return customOnly;
+    }
+
+    private IEnumerable<int> DescendantElements(int root)
+    {
+        var walk = new Stack<Node>();
+        walk.Push(new Node(_doc, root));
+        while (walk.Count > 0)
+        {
+            for (Node c = walk.Pop().FirstChild; !c.IsNull; c = c.NextSibling)
+            {
+                if (c.IsElement)
+                {
+                    walk.Push(c);
+                    yield return c.Index;
+                }
+            }
+        }
     }
 
     // Whether the element is a visited link or lies in one. The second cascade, with :visited matching, may then match other rules for it

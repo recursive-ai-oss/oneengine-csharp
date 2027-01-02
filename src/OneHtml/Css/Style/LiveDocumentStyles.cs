@@ -3204,6 +3204,11 @@ public sealed class LiveDocumentStyles
                 fresh = _engine.Compute(new Node(_doc, idx), parent, _cur, _staticMatches);
             }
 
+            if ((_affectedStamp[idx] == _epoch || !ReferenceEquals(fresh, _styles[idx])) && StyleEngine.RestylesContents(new Node(_doc, idx), old, fresh))
+            {
+                QueueSubtree(idx, depth);
+            }
+
             if (ReferenceEquals(fresh, _styles[idx]))
             {
                 // Listed even so: the renderer reads the second cascade again only for what is listed.

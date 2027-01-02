@@ -204,6 +204,8 @@ internal static class UserAgentSheets
         select > button:first-child { all: unset; display: contents; }
         select optgroup > legend { padding-inline: 0.5em; min-block-size: 1lh; }
         select selectedcontent > option:not(:checked) { display: none; }
+        /* The tints of a select with base appearance are added in code; these tell restyling that the pointer matters here. */
+        select:hover, select:active, select option:hover, select option:active { orphans: inherit; }
 
         meter::slider-track, meter::slider-fill { display: block; box-sizing: border-box; }
         meter::slider-track { block-size: 1em; inline-size: 100%; border: 1px solid currentColor; background-color: light-dark(transparent, rgb(255 255 255 / 4%)); }

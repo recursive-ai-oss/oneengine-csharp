@@ -1862,7 +1862,8 @@ internal sealed partial class StyleEngine
         }
 
         ComputedStyle style = CascadeRules(el, parent, options, staticMatches, overrides, knownMode, false);
-        return HasBaseSelectAppearance(el, style) ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, true) : style;
+        return HasBaseSelectAppearance(el, style) || IsBaseSelectOption(el, parent, options)
+            ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, true) : style;
     }
 
     private ComputedStyle CascadeRules(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode, bool baseSelect)
