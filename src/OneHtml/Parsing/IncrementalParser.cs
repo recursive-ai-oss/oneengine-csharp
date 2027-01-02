@@ -77,6 +77,9 @@ public sealed class IncrementalParserOptions
     /// <summary>The transport <c>Content-Type</c>, for <see cref="IncrementalParser.Feed(ReadOnlySpan{byte}, CancellationToken)"/>.</summary>
     public string? ContentType { get; init; }
 
+    /// <summary>The transport <c>Content-Language</c>, as <see cref="ParseOptions.ContentLanguage"/>. Default <see langword="null"/>.</summary>
+    public string? ContentLanguage { get; init; }
+
     /// <summary>The encoding when nothing else decides. Default windows-1252.</summary>
     public WhatwgEncoding? DefaultEncoding { get; init; }
 
@@ -148,6 +151,11 @@ public sealed class IncrementalParser
         _limits = _options.Limits ?? ParseLimits.Default;
         _scriptCreated = scriptCreated;
         _doc = document ?? MutableDocument.CreateForParser(_options.DocumentOptions ?? new MutableDocumentOptions { MaxValueLength = _limits.MaxInputLength, FragmentLimits = _limits }, _options.ScriptingEnabled);
+        if (_options.ContentLanguage is { } language)
+        {
+            _doc.SetTransportLanguage(language);
+        }
+
         _tz = new HtmlTokenizer(_limits) { HasPageSource = !scriptCreated };
         var parse = new ParseOptions { ScriptingEnabled = _options.ScriptingEnabled, DeclarativeShadowRoots = _options.DeclarativeShadowRoots, Limits = _limits };
         _tb = new TreeBuilder(_doc, _tz, parse, _limits)
