@@ -78,7 +78,7 @@ public class CssAnimationReadinessTests
 
     [Theory]
     [InlineData("scroll(nearest)")]
-    [InlineData("view()")]
+    [InlineData("scroll(self)")]
     public void AnAnimationOnAnInactiveTimelineStaysPendingAndAsksForNoFrames(string timeline)
     {
         InteractivePage p = Page("#a{animation:f linear;animation-timeline:" + timeline + "}");
