@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (container conditions on resize)
+
+- Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
 ### Fixed (flex and grid items in nested columns and across breaks)
 
 - In a column container nested in columns, a flex line that has to stay with the next one, and an unbreakable item, leave a short first column empty and go to a taller one (CSS Fragmentation 3 section 4.4).
