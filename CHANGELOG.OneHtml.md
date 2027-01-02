@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (math functions as integers)
+
+- A math function where an integer is wanted rounds to the nearest in a registered `<integer>` custom property and in the sink of `initial-letter`.
+
 ### Fixed (zoom of zero)
 
 - The computed value of `zoom: 0` and `zoom: 0%` is `1`.

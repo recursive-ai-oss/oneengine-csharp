@@ -711,6 +711,10 @@ public sealed partial class ComputedStyle
                 return Visibility switch { VisibilityValue.Visible => "visible", VisibilityValue.Hidden => "hidden", _ => "collapse" };
             case "opacity":
                 return CssUnits.FormatNumber(Opacity);
+            case "initial-letter" when Get(id).Text.Trim().Split(' ', 2) is [var size, var sink] && sink.Contains('(', StringComparison.Ordinal)
+                && CssQuantity.TryParse(CssTree.ParseComponentValueList(sink).Values, QuantityKinds.Number, out CssQuantity lines) && lines.Calc is null:
+                // The sink is an integer, so a math function there is rounded (CSS Values 4 section 10.12).
+                return size + " " + CssUnits.FormatNumber(Math.Max(1, Math.Floor(lines.Value + 0.5)));
             case "zoom":
                 return CssUnits.FormatNumber(Zoom);
             case "position":
