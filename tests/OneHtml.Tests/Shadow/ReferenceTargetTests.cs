@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using RecursiveAI.OneHtml.Events;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -108,6 +109,22 @@ public class ReferenceTargetTests
         Assert.Equal("<template shadowrootmode=\"open\" shadowrootdelegatesfocus=\"\" shadowrootserializable=\"\" shadowrootclonable=\"\" shadowrootreferencetarget=\"a&quot;&amp;b\"><span></span></template>", html);
         Document back = Parse("<div id=h>" + html + "</div>");
         Assert.Equal("a\"&b", ById(back, "h").ShadowRoot.ReferenceTarget);
+    }
+
+    [Fact]
+    public void Activation_follows_the_target_for_form_owners_and_labels()
+    {
+        MutableDocument m = MutableDocument.Parse("<body><button id=reset type=reset form=ff></button><x-form id=ff><template shadowrootmode=open shadowrootreferencetarget=f><form id=f><input id=in value=a></form></template></x-form>"
+            + "<label id=for for=xc>for</label><x-check id=xc><template shadowrootmode=open shadowrootreferencetarget=c><input type=checkbox id=c></template></x-check>"
+            + "<label id=wrap>wrap<x-check id=xw><template shadowrootmode=open shadowrootreferencetarget=c><input type=checkbox id=c></template></x-check></label></body>");
+        MutableNode input = m.Root.GetElementById("ff").ShadowRoot.GetElementById("in");
+        input.Value = "b";
+        m.Root.GetElementById("reset").Click();
+        Assert.Equal("a", input.Value);
+        m.Root.GetElementById("for").Click();
+        Assert.True(m.Root.GetElementById("xc").ShadowRoot.GetElementById("c").Checked);
+        m.Root.GetElementById("wrap").Click();
+        Assert.True(m.Root.GetElementById("xw").ShadowRoot.GetElementById("c").Checked);
     }
 
     [Fact]
