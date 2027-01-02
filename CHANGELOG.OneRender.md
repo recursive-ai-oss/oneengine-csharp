@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in boxes cut into columns)
+
+- A positioned box inside an absolutely positioned box that columns cut paints after all the pieces of that box, not between them (CSS 2 Appendix E).
+
 ### Fixed (scroll-driven animations)
 
 - A view timeline effect that ends where the scroll range starts, part of the way through the timeline, is over there.
