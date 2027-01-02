@@ -1182,11 +1182,23 @@ public sealed partial class LayoutQueries
             if (flowsLeft)
             {
                 double near = f.ScrollableOverflow.X < 0 ? f.ScrollableOverflow.X : ChildStart(f, 0, 0);
-                return client + Math.Max(0, Round((f.Border.Left - near) / zoom));
+                int leftwards = client + Math.Max(0, Round((f.Border.Left - near) / zoom));
+                if (TryColumnReach(f, horizontal: true, out double joined))
+                {
+                    // Measured from the block start, which is the right edge here.
+                    leftwards = Math.Max(leftwards, Round((joined - f.Border.Right) / zoom));
+                }
+
+                return leftwards;
             }
         }
 
         int width = Math.Max(client, Round((reach - f.Border.Left - leftGutter) / zoom));
+        if (!_hits.IsScrollContainer(f.Index) && TryColumnReach(f, horizontal: true, out double stitched))
+        {
+            width = Math.Max(width, Round((stitched - f.Border.Left) / zoom));
+        }
+
         return width;
     }
 
@@ -1260,6 +1272,11 @@ public sealed partial class LayoutQueries
 
         double zoom = Z(s);
         int height = Math.Max(client, Round((reach - f.Border.Top) / zoom));
+        if (!_hits.IsScrollContainer(f.Index) && TryColumnReach(f, horizontal: false, out double stitched))
+        {
+            height = Math.Max(height, Round((stitched - f.Border.Top) / zoom));
+        }
+
         return height;
     }
 

@@ -1,4 +1,3 @@
 # Known failures of the web-platform-tests CSS parsing replay (WptCssParsingTests). One line per file and call:
 # file regex (directory/file.html), call regex, input regex, reason. Every line must match at least one failure.
 # Value definitions for the properties in the parsing pages are written out in ValueGrammar.Definitions.cs (docs/cssom-support.md section 3); what remains is listed here.
-^css\-content/parsing/content\-invalid\.html$	^test_invalid_value$	.*	attr() with no valid arguments is an arbitrary substitution function (CSS Values 5), so a value containing it is not decided at parse time

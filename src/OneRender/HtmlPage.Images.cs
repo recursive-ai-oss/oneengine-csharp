@@ -227,8 +227,8 @@ public sealed partial class HtmlPage
     // The initial containing block as laid out: the viewport less its scrollbars' gutters.
     internal (double Width, double Height) InitialContainingBlock()
     {
-        ScrollbarBits.ViewportGutters(Boxes, Boxes.ViewportBars, out double left, out double right, out double bottom);
-        return (Math.Max(0, Options.ViewportWidth - left - right), Math.Max(0, Options.ViewportHeight - bottom));
+        ScrollbarBits.ViewportGutters(Boxes, Boxes.ViewportBars, out double left, out double top, out double right, out double bottom);
+        return (Math.Max(0, Options.ViewportWidth - left - right), Math.Max(0, Options.ViewportHeight - top - bottom));
     }
 
     internal (double Width, double Height) ContentExtent()

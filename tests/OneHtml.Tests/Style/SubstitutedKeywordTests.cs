@@ -27,6 +27,17 @@ public class SubstitutedKeywordTests
     public void Keyword_from_a_fallback_takes_part_in_the_cascade(string css, string property, string expected) =>
         Assert.Equal(expected, Read("<style>" + css + "</style><div id=p><div id=q></div><div id=t></div></div>", property));
 
+    // revert-layer falls back to the !important revert-rule of an earlier layer, which rolled back to it: a cycle, so unset.
+    [Theory]
+    [InlineData("--x", "green")]
+    [InlineData("margin-left", "0px")]
+    [InlineData("color", "rgb(0, 128, 0)")]
+    public void Revert_rule_and_revert_layer_that_meet_again_are_unset(string property, string expected) =>
+        Assert.Equal(expected, Read("<style>#p{color:green;margin-left:100px;--x:green} @layer base{#t{color:red;margin-left:50px;--x:red}}"
+            + "@layer a{#t{color:revert-rule !important;margin-left:revert-rule !important;--x:revert-rule !important}}"
+            + "@layer b{#t{color:revert-layer;margin-left:revert-layer;--x:revert-layer}}"
+            + "@layer c{#t{color:revert-layer;margin-left:revert-layer;--x:revert-layer}}</style><div id=p><div id=t></div></div>", property));
+
     [Theory]
     [InlineData("background-color: red; background-color: revert-layer")]
     [InlineData("background-color: red !important; background-color: revert-layer !important")]

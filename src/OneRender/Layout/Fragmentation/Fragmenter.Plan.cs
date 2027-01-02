@@ -280,7 +280,8 @@ internal sealed partial class Fragmenter
         double h = !double.IsNaN(inp.ColHeight) ? inp.ColHeight : !double.IsNaN(inp.Height) ? inp.Height : double.PositiveInfinity;
         if (inp.Nested)
         {
-            h = Math.Min(h, inp.NestH);
+            // The first row of inner columns decides for all of them: it may be shorter than the outer columns.
+            h = Math.Min(h, inp.NestFirstH > 0 ? inp.NestFirstH : inp.NestH);
         }
 
         return inp.Balance && inp.Columns > 0 ? Math.Min(h, inp.StripH / inp.Columns) : h;
@@ -317,6 +318,7 @@ internal sealed partial class Fragmenter
         var plan = new PlanRecord
         {
             Frag = inp.Frag,
+            Repeats = _repeats.Count > 0 ? [.. _repeats] : null,
             ContentLeft = inp.ContentLeft,
             ContentTop = inp.ContentTop,
             ColW = inp.ColW,
@@ -367,8 +369,8 @@ internal sealed partial class Fragmenter
                 _inEnd = double.IsNaN(overflowEnd) ? double.PositiveInfinity : RowLast(r);
 
                 // Multicol 1 section 7: balancing spreads all the content over the columns, what overflows a box of a set height included
-                // (it is fragmented too, CSS Break 3 section 5.1), so the flow to be cut ends where that overflow does. Columns with no
-                // height to fill up to are as tall as that flow too.
+                // (it is fragmented too, CSS Break 3 section 5.1), so the flow to be cut ends where that overflow does, whether the columns
+                // have a height to fill or are as tall as that flow.
                 if (last && !wrap && !inp.Nested && (inp.Balance || double.IsNaN(inp.Height) || double.IsInfinity(inp.Height)))
                 {
                     ce = Math.Max(ce, _overflowReach);
@@ -807,6 +809,7 @@ internal sealed partial class Fragmenter
         _monoH = 0;
         _nestMode = false;
         cost = res.Overflow ? 4 : res.MaxLevel;
+        _firstColumnCost = res.Overflow ? 4 : res.FirstColumnLevel;
         // Content that does not fit a whole outer column, cut or not.
         _nestedDidNotFit |= res.Overflow || res.MaxExtent > rest + Eps;
     }
@@ -926,6 +929,9 @@ internal sealed partial class Fragmenter
         return top;
     }
 
+    // The worst rule broken by the cut that ends the first column of the nested container last sliced.
+    private int _firstColumnCost;
+
     private bool FirstRowEmpty(int cols)
     {
         int empty = 0;
@@ -1005,7 +1011,8 @@ internal sealed partial class Fragmenter
 
         double lead = 0;
         bool pushed = false;
-        if (first < rest - Eps && cost > 0)
+        // Only a rule broken where the first column ends is a reason to start further on: a later column is cut as best it can be.
+        if (first < rest - Eps && cost > 0 && _firstColumnCost > 0)
         {
             // Fragmentation 3 section 4.4: breaking before the container is a break between siblings, so when the first row cannot be cut
             // without breaking a rule (or at all) and the whole of the next outer column can, the container starts there instead.
@@ -1129,6 +1136,7 @@ internal sealed partial class Fragmenter
         var plan = new PlanRecord
         {
             Frag = inp.Frag,
+            Repeats = _repeats.Count > 0 ? [.. _repeats] : null,
             ContentLeft = inp.ContentLeft,
             ContentTop = inp.ContentTop,
             ColW = inp.ColW,

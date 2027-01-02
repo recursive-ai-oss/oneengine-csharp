@@ -684,6 +684,10 @@ internal sealed partial class StyleComputer
                 {
                     count = (int)Math.Min(cv.Token.NumberValue, GridTrackList.MaxTracks + 1.0);
                 }
+                else if (cv.Kind != ComponentValueKind.Token && TryMathInteger(cv, out int math))
+                {
+                    count = Math.Clamp(math, 1, GridTrackList.MaxTracks + 1);
+                }
                 else
                 {
                     return false;
@@ -893,6 +897,20 @@ internal sealed partial class StyleComputer
 
     // ---- grid lines ----
 
+    // Grid 2 section 8.3 with CSS Values 4 section 10.9: a math function stands for an integer and is rounded to one.
+    private bool TryMathInteger(ComponentValue value, out int number)
+    {
+        number = 0;
+        if (!CssQuantity.TryParse(CssTree.ParseComponentValueList(value.ToString()).Values, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity q))
+        {
+            return false;
+        }
+
+        double math = q.Calc is not null ? q.Calc.Resolve(in _ctx, 0) : q.Value;
+        number = double.IsNaN(math) ? 0 : (int)Math.Clamp(Math.Floor(math + 0.5), -1_000_000, 1_000_000);
+        return true;
+    }
+
     private bool ParseGridLine(ComponentValueList v, out GridLine line)
     {
         line = GridLine.Auto;
@@ -902,7 +920,7 @@ internal sealed partial class StyleComputer
             return false;
         }
 
-        bool span = false;
+        bool span = false, mathNumber = false;
         int number = 0;
         bool haveNumber = false;
         string? name = null;
@@ -912,14 +930,12 @@ internal sealed partial class StyleComputer
             if (p.Kind != ComponentValueKind.Token)
             {
                 // Grid 2 section 8.3 with CSS Values 4 section 10.9: a math function stands for the integer and is rounded to one.
-                if (haveNumber || !CssQuantity.TryParse(CssTree.ParseComponentValueList(p.ToString()).Values, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity q))
+                if (haveNumber || !TryMathInteger(p, out number))
                 {
                     return false;
                 }
 
-                double math = q.Calc is not null ? q.Calc.Resolve(in _ctx, 0) : q.Value;
-                number = double.IsNaN(math) ? 0 : (int)Math.Clamp(Math.Floor(math + 0.5), -1_000_000, 1_000_000);
-                haveNumber = true;
+                haveNumber = mathNumber = true;
                 number = number == 0 ? 1 : number;
                 continue;
             }
@@ -973,6 +989,8 @@ internal sealed partial class StyleComputer
 
         if (span)
         {
+            // A calculation is clamped into the range <integer [1,∞]> (CSS Values 4 section 10.9); a literal outside it is invalid.
+            number = mathNumber && haveNumber ? Math.Max(1, number) : number;
             if (haveNumber && number < 1 || (!haveNumber && name is null))
             {
                 return false;

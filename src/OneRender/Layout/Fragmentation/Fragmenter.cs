@@ -73,6 +73,9 @@ internal struct SliceResult
 {
     public int Count;
     public int MaxLevel;
+
+    /// <summary>The worst rule broken by the cut that ends the first fragmentainer.</summary>
+    public int FirstColumnLevel;
     public bool Overflow;
     public bool Truncated;
     public double MaxExtent;
@@ -116,6 +119,9 @@ internal struct SpannerRecord
 
 internal struct PlanRecord
 {
+    /// <summary>The tables whose header or footer this plan's breaks repeat: a plan is applied after other containers have been planned.</summary>
+    public Fragmenter.RepeatRecord[]? Repeats;
+
     /// <summary>The container's block size, or its column height, is definite: only then do in-flow boxes that overflow a fixed-height parent continue in further columns.</summary>
     public bool DefiniteH;
 
