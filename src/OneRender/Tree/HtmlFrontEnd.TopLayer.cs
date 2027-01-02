@@ -54,7 +54,10 @@ public sealed partial class HtmlFrontEnd
 
         foreach (int owner in _owners)
         {
-            int source = _tree.IsFreeSlot(owner) ? -1 : _tree.SourceIndexOf(owner);
+            // The backdrop of a picker takes its rules from the select, which is the picker's parent.
+            bool ofPicker = _pickerOwners.TryGetValue(owner, out int select);
+            var pseudo = ofPicker ? RecursiveAI.OneHtml.Css.PseudoElementKind.PickerBackdrop : RecursiveAI.OneHtml.Css.PseudoElementKind.Backdrop;
+            int source = _tree.IsFreeSlot(owner) ? -1 : _tree.SourceIndexOf(ofPicker ? select : owner);
             int parent = source < 0 ? -1 : _tree.ParentOf(owner);
             if (parent < 0 || _tree.Styles[_tree.StyleOf(owner)].TopLayerOrder <= 0)
             {
@@ -70,7 +73,7 @@ public sealed partial class HtmlFrontEnd
                 _backdrops[owner] = box = -1;
             }
 
-            if (BackdropStyle(styles, styles.Document.GetNode(source), owner) is not { } style)
+            if (BackdropStyle(styles, styles.Document.GetNode(source), owner, pseudo) is not { } style)
             {
                 RemoveBackdropBox(box);
                 _backdrops[owner] = -1;
@@ -87,7 +90,7 @@ public sealed partial class HtmlFrontEnd
                 {
                     _backdropOwners[box] = owner;
                     _tree.SetBackdropOwner(box, owner);
-                    _tree.SetComputedSource(box, styles.GetPseudoStyle(styles.Document.GetNode(source), RecursiveAI.OneHtml.Css.PseudoElementKind.Backdrop));
+                    _tree.SetComputedSource(box, styles.GetPseudoStyle(styles.Document.GetNode(source), pseudo));
                 }
             }
         }

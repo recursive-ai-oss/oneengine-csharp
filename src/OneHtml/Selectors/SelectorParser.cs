@@ -1472,8 +1472,8 @@ internal static class SelectorParser
             // Chrome also takes a scrollbar pseudo-element after ::details-content.
             bool ofContent = lastPe == "details-content" && doubleColon && !isFn
                 && (Css.PseudoNames.IsScrollbarName(lower) || lower is "before" or "after" or "first-line" or "first-letter" or "marker" or "placeholder" or "file-selector-button");
-            // CSS Forms 1: a rule may name the usual pseudo-elements of the picker; they parse, and none has a box of its own yet.
-            bool ofPicker = lastPe == "picker" && doubleColon && lower is "before" or "after" or "marker" or "placeholder" or "picker";
+            // CSS Forms 1: a rule may name the usual pseudo-elements of the picker.
+            bool ofPicker = lastPe == "picker" && doubleColon && lower is "before" or "after" or "first-letter" or "first-line" or "backdrop" or "marker" or "placeholder" or "picker" or "highlight";
             if (!allowPe || lastPe == "slotted" && !s_afterSlotted.Contains(lower) || lastPe == "part" && lower is "part" or "slotted"
                 || lastPe is not null and not ("part" or "slotted") && !markerOfGenerated && !ofColumn && !ofContent && !ofPicker)
             {

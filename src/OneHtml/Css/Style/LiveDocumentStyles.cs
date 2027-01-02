@@ -1165,6 +1165,8 @@ public sealed class LiveDocumentStyles
                 ? GetPseudoStyle(element, PseudoElementKind.WebkitColorSwatchWrapper) ?? style
             : kind is >= PseudoElementKind.DetailsContentBefore and <= PseudoElementKind.DetailsContentFirstLine
                 ? GetPseudoStyle(element, PseudoElementKind.DetailsContent) ?? style
+            : kind is >= PseudoElementKind.PickerBefore and <= PseudoElementKind.PickerBackdrop
+                ? GetPseudoStyle(element, PseudoElementKind.Picker) ?? style
             : kind is PseudoElementKind.ColumnScrollMarker or PseudoElementKind.ColumnScrollMarkerGroup
                 ? GetPseudoStyle(element, PseudoElementKind.Column) ?? style
                 : style);

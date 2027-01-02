@@ -1336,6 +1336,26 @@ internal sealed partial class Fragmenter
                 bool atTop = refY - (Limit(refY) - SizeAt(refY)) <= Eps;
                 if (over == 0 || atTop)
                 {
+                    // An unbreakable item at the top of a short nested column goes on alone to the first one tall enough for it.
+                    for (int k = i0; over > 0 && k < i1; k++)
+                    {
+                        double yi = fs + _ui[k].Top + s, hgt = _ui[k].Bottom - _ui[k].Top, push = 0;
+                        while (_ui[k].Movable && yi + push + Eps < _uLead && SizeAt(yi + push) + Eps < hgt)
+                        {
+                            push = Limit(yi + push) - yi;
+                        }
+
+                        if (push > 0)
+                        {
+                            _ucN = mark;
+                            for (int m = i0; m < i1; m++)
+                            {
+                                _ui[m].Push = m == k ? push : _ui[m].Push;
+                                ItemCuts(ref _ui[m], fs + _ui[m].Top + s + _ui[m].Push);
+                            }
+                        }
+                    }
+
                     break;
                 }
 

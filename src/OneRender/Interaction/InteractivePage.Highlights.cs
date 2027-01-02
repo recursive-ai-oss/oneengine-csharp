@@ -301,13 +301,30 @@ public sealed partial class InteractivePage
     // What a highlight pseudo-element's rules give an element, or null when they change nothing.
     private HighlightPaint? HighlightPaintOf(StyledNode element, string name)
     {
-        Node node = InSnapshot(_page.Document.GetNode(element.SourceIndex));
+        // The box of a picker has no element of its own: its text takes the highlight rules of the select.
+        StyledNode owner = element;
+        while (!owner.IsNull && owner.SourceIndex < 0)
+        {
+            owner = owner.Parent;
+        }
+
+        if (owner.IsNull)
+        {
+            return null;
+        }
+
+        Node node = InSnapshot(_page.Document.GetNode(owner.SourceIndex));
         if (!node.IsElement)
         {
             return null;
         }
 
         ComputedStyle style = HighlightStyle(node, name);
+        if (owner.Index != element.Index && _page.Styled.PseudoOf(element.Index) == PseudoElementKind.Picker && !name.StartsWith("::", StringComparison.Ordinal))
+        {
+            ComputedStyle ofPicker = HighlightStyle(node, "picker::" + name);
+            style = ofPicker.IsDeclared("color") || ofPicker.IsDeclared("background-color") ? ofPicker : style;
+        }
         bool color = style.IsDeclared("color"), background = style.IsDeclared("background-color");
         bool decorated = style.IsDeclared("text-decoration-line"), shadowed = style.IsDeclared("text-shadow");
 
