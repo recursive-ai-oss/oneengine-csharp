@@ -1,6 +1,20 @@
-using RecursiveAI.OneHtml;
+﻿using RecursiveAI.OneHtml;
 
-namespace OneRender.Painting;
+namespace OneRender
+{
+    /// <summary>What a file a document names is asked for as. A host that fetches makes the request this kind calls for.</summary>
+    public enum ImageRequestKind
+    {
+        /// <summary>Anything but a mask: an <c>img</c>, a background, a list marker, a filter or clip path file.</summary>
+        Default,
+
+        /// <summary>A picture or SVG file <c>mask-image</c> names, which CSS Masking has requested with CORS, credentials mode <c>same-origin</c>.</summary>
+        Mask,
+    }
+}
+
+namespace OneRender.Painting
+{
 
 // An image source that chose among srcset candidates itself says which density it chose. A host that chooses for itself reports natural sizes
 // already corrected, so this is not part of IImageSource.
@@ -180,4 +194,29 @@ public interface IImageSource
     /// <param name="modifiers">What the modifiers ask of the request.</param>
     /// <returns>The host's key. Keep a fragment the address has at its end.</returns>
     string AddressWithModifiers(string address, in UrlRequestModifiers modifiers) => address;
+
+    /// <summary>
+    /// As <see cref="TryGetImage(string, bool, out ImageInfo)"/>, saying what the file is asked for as. The engine calls this for a file
+    /// asked for as something other than <see cref="ImageRequestKind.Default"/>; the default ignores the kind.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <param name="storedOrientation">Whether the pixels are wanted as the file stores them.</param>
+    /// <param name="kind">What the file is asked for as.</param>
+    /// <param name="image">The image.</param>
+    /// <returns>Whether the host has it.</returns>
+    bool TryGetImage(string address, bool storedOrientation, ImageRequestKind kind, out ImageInfo image) => TryGetImage(address, storedOrientation, out image);
+
+    /// <summary>As <see cref="IsImagePending(string)"/>, for a file asked for as <paramref name="kind"/>. The default ignores the kind.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="kind">What the file is asked for as.</param>
+    /// <returns>Whether the file is still on its way.</returns>
+    bool IsImagePending(string address, ImageRequestKind kind) => IsImagePending(address);
+
+    /// <summary>As <see cref="TryGetImageRatio(string, out double)"/>, for a file asked for as <paramref name="kind"/>. The default ignores the kind.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="kind">What the file is asked for as.</param>
+    /// <param name="ratio">Width over height.</param>
+    /// <returns>Whether the file has only a ratio.</returns>
+    bool TryGetImageRatio(string address, ImageRequestKind kind, out double ratio) => TryGetImageRatio(address, out ratio);
+}
 }

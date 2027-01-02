@@ -248,7 +248,8 @@ public sealed partial class BoxTree
             // content (this box included) is in the page's axes once that root is turned, so the box is placed in them.
             for (int a = p; a > 0 && a != cb; a = _parent[a])
             {
-                if (_parent[a] >= 0 && (BoxKind)_kind[a] == BoxKind.Container && styles[new StyleId(_phys[a])].OwnFrame != styles[new StyleId(_phys[_parent[a]])].OwnFrame)
+                if (_parent[a] >= 0 && (BoxKind)_kind[a] == BoxKind.Container
+                    && styles[new StyleId(_phys[a])].OwnFrame != FrameInParent(styles, a, styles[new StyleId(_phys[_parent[a]])].OwnFrame))
                 {
                     return FlowFrame.HorizontalTb;
                 }
@@ -265,15 +266,16 @@ public sealed partial class BoxTree
             return levelFrame;
         }
 
-        // A positioned box sits in no line, replaced or not.
-        if (outer == FlowFrame.VerticalLr && styles[new StyleId(_phys[box])].Position is not (PositionKind.Absolute or PositionKind.Fixed)
-            && ((BoxKind)_kind[box] != BoxKind.Container || (BoxLevel)_level[box] == BoxLevel.Inline))
-        {
-            return FlowFrame.VerticalRl;
-        }
-
-        return outer;
+        return FrameInParent(styles, box, outer);
     }
+
+    // The frame a parent whose content is in the given frame lays a box out in: what sits in a line of vertical-lr text is laid out as in
+    // vertical-rl lines. A positioned box sits in no line, replaced or not.
+    private FlowFrame FrameInParent(StyleTable styles, int box, FlowFrame parent) =>
+        parent == FlowFrame.VerticalLr && styles[new StyleId(_phys[box])].Position is not (PositionKind.Absolute or PositionKind.Fixed)
+            && ((BoxKind)_kind[box] != BoxKind.Container || (BoxLevel)_level[box] == BoxLevel.Inline)
+            ? FlowFrame.VerticalRl
+            : parent;
 
     private const int MaxSubgridChain = 32;
 

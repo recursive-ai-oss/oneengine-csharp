@@ -47,4 +47,22 @@ public class ScrollStateQueryTests
         page.Advance(64);
         Assert.Equal(("no", "bottom"), (Read("t", "--up"), Read("t", "--last")));
     }
+
+    [Fact]
+    public void EachAxisKeepsItsOwnLastDirection()
+    {
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><style>#s{container-type:scroll-state;width:100px;height:100px;overflow:auto}#f{width:400px;height:400px}"
+            + "#t{--h:no;--v:no}@container scroll-state(scrolled: right){#t{--h:right}}@container scroll-state(scrolled: bottom){#t{--v:bottom}}</style><div id=s><div id=f><div id=t></div></div></div>");
+        InteractivePage page = InteractivePage.Create(document, new HtmlPageOptions(Fonts) { ViewportWidth = 300, ViewportHeight = 300 });
+        page.Flush();
+        page.Advance(0);
+        page.ScrollBy(document.GetElementById("s"), new ScrollToOptions { Left = 50 });
+        page.Advance(16);
+        page.ScrollBy(document.GetElementById("s"), new ScrollToOptions { Top = 50 });
+        page.Advance(32);
+        page.Advance(48);
+        DocumentStyles styles = page.FlushStyles();
+        var target = styles.GetStyle(styles.Document.GetElementById("t"));
+        Assert.Equal(("right", "bottom"), (target.GetPropertyValue("--h"), target.GetPropertyValue("--v")));
+    }
 }

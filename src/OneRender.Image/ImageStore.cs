@@ -84,7 +84,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     /// the bytes behind an address have arrived or changed, then <c>ImageAvailable()</c> on the page.
     /// </summary>
     /// <param name="address">The address as written in the document, or its absolute form: every way of writing it that resolves to the
-    /// same address is dropped, with any fragment. Pixels registered with <see cref="Add"/> are dropped too. An address the store does not
+    /// same address is dropped, with any fragment. Pixels registered with <see cref="Add(string, RgbaImage)"/> are dropped too. An address the store does not
     /// hold changes nothing.</param>
     /// <remarks>Handles given out for the image are not used again and stop resolving, so a display list painted before draws nothing there
     /// until it is painted again.</remarks>
@@ -101,6 +101,8 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         _embedded.Clear();
         ForgetIn(_byAddress, address, absolute);
         ForgetIn(_storedByAddress, address, absolute);
+        ForgetIn(_maskByAddress, address, absolute);
+        ForgetIn(_maskStoredByAddress, address, absolute);
         Report();
     }
 
@@ -327,7 +329,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     /// <inheritdoc/>
     /// <remarks>
     /// Decodes on first use, and again after the pixels were dropped for <see cref="MaxDecodedBytes"/>. An image larger than one image may
-    /// be is returned smaller than the size layout uses (see <see cref="MaxDecodedBytes"/>). Pixels registered with <see cref="Add"/> are
+    /// be is returned smaller than the size layout uses (see <see cref="MaxDecodedBytes"/>). Pixels registered with <see cref="Add(string, RgbaImage)"/> are
     /// returned as they are.
     /// </remarks>
     public RgbaImage? Resolve(ImageHandle handle)
@@ -385,7 +387,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     public bool TryGetZeroNaturalDimensions(ReplacedKind kind, ReadOnlySpan<char> source, out bool width, out bool height)
     {
         width = height = false;
-        if (kind != ReplacedKind.Image || source.IsEmpty || !TryGetImage(source, out ImageInfo info) || GetSvg(info.Handle) is not { } svg)
+        return kind == ReplacedKind.Image && !source.IsEmpty && TryGetImage(source, out ImageInfo info) && HasZeroDimensions(info, out width, out height);
+    }
+
+    private bool HasZeroDimensions(in ImageInfo info, out bool width, out bool height)
+    {
+        width = height = false;
+        if (GetSvg(info.Handle) is not { } svg)
         {
             return false;
         }
@@ -500,7 +508,12 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     {
         svg = null;
         ArgumentNullException.ThrowIfNull(address);
-        byte[]? bytes = _resources(address);
+        return TryReadSvg(_resources(address), out svg);
+    }
+
+    private static bool TryReadSvg(byte[]? bytes, out string? svg)
+    {
+        svg = null;
         if (bytes is null || bytes.Length == 0 || !(SvgMarkup.LooksLikeSvg(bytes) || HoldsSvg(bytes)))
         {
             return false;
@@ -530,11 +543,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         return Array.IndexOf(b, (byte)0) < 0;
     }
 
-    private int Lookup(string address, bool storedOrientation = false)
+    private int Lookup(string address, bool storedOrientation = false, ImageRequestKind kind = ImageRequestKind.Default)
     {
+        // What the host handed over for this kind of request is all there is for it.
+        bool supplied = TryGetSupplied(address, kind, out byte[]? handed);
         // A second entry per address holds the pixels as stored in the file, for image-orientation: none. It is only made when asked for
         // and only differs from the upright one for a file with an EXIF orientation.
-        Dictionary<string, int> known = storedOrientation ? _storedByAddress : _byAddress;
+        Dictionary<string, int> known = supplied ? storedOrientation ? _maskStoredByAddress : _maskByAddress : storedOrientation ? _storedByAddress : _byAddress;
         if (known.TryGetValue(address, out int index))
         {
             return index;
@@ -551,12 +566,19 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         if (SvgFragment.TrySplit(source, out string bare, out string fragment))
         {
             fileAddress = ResourceAddress.Resolve(_baseUrl, bare);
-            lock (_gate)
+            if (!supplied)
             {
-                _files.TryGetValue(fileAddress, out file);
+                lock (_gate)
+                {
+                    _files.TryGetValue(fileAddress, out file);
+                }
             }
 
-            if (file is null)
+            if (supplied)
+            {
+                bytes = handed;
+            }
+            else if (file is null)
             {
                 // A data: address has no entry of its own with the fragment on: a host that decodes it would take the fragment for content.
                 bytes = (bare.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : _resources(ResourceAddress.Resolve(_baseUrl, source)))
@@ -565,10 +587,10 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         }
         else
         {
-            bytes = _resources(ResourceAddress.Resolve(_baseUrl, source)) ?? ResourceAddress.DecodeDataUrl(source);
+            bytes = supplied ? handed : _resources(ResourceAddress.Resolve(_baseUrl, source)) ?? ResourceAddress.DecodeDataUrl(source);
         }
 
-        if (bytes is null && file is null && storedOrientation && _byAddress.TryGetValue(address, out int upright))
+        if (bytes is null && file is null && storedOrientation && (supplied ? _maskByAddress : _byAddress).TryGetValue(address, out int upright))
         {
             return upright; // pixels the host registered itself have no orientation to ignore
         }
@@ -580,9 +602,12 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             if (fileAddress is not null)
             {
                 file = new SvgFile(markup);
-                lock (_gate)
+                if (!supplied)
                 {
-                    _files[fileAddress] = file;
+                    lock (_gate)
+                    {
+                        _files[fileAddress] = file;
+                    }
                 }
             }
             else

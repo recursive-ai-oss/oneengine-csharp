@@ -425,7 +425,7 @@ public sealed partial class Painter
         else if (!TryDataFilter(url, out def))
         {
             int hash = url.IndexOf('#', StringComparison.Ordinal);
-            if (hash < 0 || tree.ReferencedSvg?.Invoke(url) is not { } file || !file.FilterDefs.TryGetValue(url[(hash + 1)..], out def))
+            if (hash < 0 || tree.ReferencedSvg?.Invoke(url, ImageRequestKind.Default) is not { } file || !file.FilterDefs.TryGetValue(url[(hash + 1)..], out def))
             {
                 return false;
             }
@@ -955,7 +955,7 @@ public sealed partial class Painter
         Tree.StyledTree? tree = _boxes.Make(_tree.BoxOf(f)).Node.Tree;
         int hash = url?.IndexOf('#', StringComparison.Ordinal) ?? -1;
         string key = hash >= 0 ? url!.Substring(hash + 1) : string.Empty;
-        Dictionary<string, Tree.ClipPathDef>? clips = hash == 0 ? tree?.ClipPaths : hash > 0 ? tree?.ReferencedSvg?.Invoke(url!)?.ClipPaths : null;
+        Dictionary<string, Tree.ClipPathDef>? clips = hash == 0 ? tree?.ClipPaths : hash > 0 ? tree?.ReferencedSvg?.Invoke(url!, ImageRequestKind.Default)?.ClipPaths : null;
         if (FindSvgDef(f, url, 1) is { } svgDef && (svgDef.Complex || clips is null || !clips.ContainsKey(key)))
         {
             return PushClipViaSvg(f, svgDef, url!, in g, in _boxes.Make(_tree.BoxOf(f)).Values, id);
@@ -1063,11 +1063,14 @@ public sealed partial class Painter
         layerValues.Background = mask.AsBackground;
         _list.PushMask(Id2(f, PartMask, 0));
         _scopes++;
+        // CSS Masking has the pictures and files of the layers requested with CORS: every lookup made for them says so.
+        _requestKind = ImageRequestKind.Mask;
         if (MaskPending(f, mask, layers, v.ImageOrientationNone))
         {
             // An empty layer masks the whole element out.
             _list.PushMaskLayer(Id2(f, PartMaskLayer, 0), MaskLayerMode.Alpha, MaskCompositeOp.Add);
             _list.PopMaskLayer();
+            _requestKind = ImageRequestKind.Default;
             return true;
         }
 
@@ -1091,7 +1094,10 @@ public sealed partial class Painter
                     ClipBoxOf(originKind is BackgroundBoxKind.NoClip ? BackgroundBoxKind.BorderBox : originKind, f, in v, in g, out RectF originBox, out _);
                     _list.PushMaskLayer(Id2(f, PartMaskLayer, i), MaskLayerMode.Alpha, (MaskCompositeOp)(int)comp);
                     _scopes++;
+                    // What the mask element draws is the document's own content, not a file the mask names.
+                    _requestKind = ImageRequestKind.Default;
                     EmitSvgReference(f, in v, maskDef, u, originBox, mode == MaskModeKind.Alpha ? "alpha" : mode == MaskModeKind.Luminance ? "luminance" : null, Id2(f, PartSvg, 2 + i));
+                    _requestKind = ImageRequestKind.Mask;
                     _list.PopMaskLayer();
                     _scopes--;
                     continue;
@@ -1119,6 +1125,7 @@ public sealed partial class Painter
             _scopes--;
         }
 
+        _requestKind = ImageRequestKind.Default;
         return true;
     }
 
@@ -1141,7 +1148,7 @@ public sealed partial class Painter
                     continue;
                 }
 
-                if (NotePendingSvg(_boxes.Make(_tree.BoxOf(f)).Node.Tree, url))
+                if (NotePendingSvg(_boxes.Make(_tree.BoxOf(f)).Node.Tree, url, ImageRequestKind.Mask))
                 {
                     pending = true;
                     continue;
@@ -1150,7 +1157,7 @@ public sealed partial class Painter
 
             // Every layer is asked for, so that a host which loads what it is asked for gets them all.
             ImageInfo info = default;
-            bool supplied = _images is not null && _images.TryGetImage(url, storedOrientation, out info);
+            bool supplied = _images is not null && Lookup(_images, url, storedOrientation, _requestKind, out info);
             NoteAsked(url, storedOrientation, supplied ? info : default, ownPicture: false);
             pending |= !supplied && NotePendingImage(url);
         }
