@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`xml:lang`)
+
+- `xml:lang` declares the language of text in XML documents, so casing, hyphenation and font choice follow it.
+
 ### Fixed (`scroll-state(scrolled)` on two axes)
 
 - A relative scroll along one axis no longer forgets the last direction of the other.
