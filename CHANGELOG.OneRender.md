@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (scroll-driven animations)
 
-- An effect that ends where the scroll range starts is over there; the boundary counts as inside it only at the end the animation plays towards.
+- A view timeline effect that ends where the scroll range starts, part of the way through the timeline, is over there.
 - An infinite iteration duration on a progress timeline fills the timeline like an automatic one.
 - An animation that becomes ready at the end of a frame reads its progress timeline as the page is scrolled then, and shows from there.
 - Reversing at a playback rate of 0 on a progress timeline holds no time.

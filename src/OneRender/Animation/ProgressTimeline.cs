@@ -236,9 +236,10 @@ internal sealed class ProgressBinding
     public double Time => Timeline?.Time ?? double.NaN;
 
     /// <summary>
-    /// Whether the scroll position can take an animation of this playback rate no further, where the boundary it reaches there still counts
-    /// as inside the effect (Web Animations 2, "at progress timeline boundary"). The other end of the scroll range does not: an effect
-    /// that ends there is over.
+    /// Whether the boundary an animation of this playback rate stands on still counts as inside the effect (Web Animations 2, "at progress
+    /// timeline boundary"): the scroll position is at an end of its range, and either the animation plays towards that end or the timeline
+    /// reads 0% or 100% there. A view timeline's effect that ends at the other end, part of the way through the timeline, is over.
     /// </summary>
-    public bool AtLimit(double rate) => Timeline is { Active: true } t && (rate > 0 ? t.AtScrollEnd : rate < 0 && t.AtScrollStart);
+    public bool AtLimit(double rate) => Timeline is { Active: true } t && rate != 0 && (t.AtScrollStart || t.AtScrollEnd)
+        && ((rate > 0 ? t.AtScrollEnd : t.AtScrollStart) || Math.Abs(t.Current) < 1e-6 || Math.Abs(t.Current - 100) < 1e-6);
 }
