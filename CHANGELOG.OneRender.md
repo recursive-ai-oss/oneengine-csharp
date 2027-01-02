@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (dimension attributes and computed values)
+
+- `width`, `height`, `hspace` and `vspace` on `marquee`, `width` on `col` and `height` on `tr` are part of the computed values, and a dimension attribute computes to its number (`00523` is `523px`).
+- An absolutely positioned element with no box has a computed `float` of `none`.
+
 ### Fixed (table captions and fieldset legends)
 
 - A table's border and background start where a caption's margin box ends, so a negative caption margin puts them under the caption.

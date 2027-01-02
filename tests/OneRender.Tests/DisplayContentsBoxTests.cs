@@ -69,3 +69,24 @@ public class BoxlessComputedValueTests
         Assert.Equal("left", p.GetResolvedValue(Ix.Id(p, "b"), "float"));
     }
 }
+
+/// <summary>Dimension attributes as computed values (HTML §15.2).</summary>
+public class DimensionAttributeHintTests
+{
+    [Theory]
+    [InlineData("hr", "width", "width")]
+    [InlineData("marquee", "height", "height")]
+    [InlineData("marquee", "hspace", "margin-left")]
+    [InlineData("col", "width", "width")]
+    [InlineData("tr", "height", "height")]
+    public void ADimensionAttributeComputesToItsNumber(string tag, string attribute, string property)
+    {
+        var p = Ix.Page("<div style='display:none'><" + tag + " id=a " + attribute + "=' 00523 '></" + tag + "></div>");
+        if (tag is "col" or "tr")
+        {
+            p = Ix.Page("<table style='display:none'><" + tag + " id=a " + attribute + "=' 00523 '></table>");
+        }
+
+        Assert.Equal("523px", p.GetResolvedValue(Ix.Id(p, "a"), property));
+    }
+}
