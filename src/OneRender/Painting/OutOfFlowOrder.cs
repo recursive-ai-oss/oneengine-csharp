@@ -14,7 +14,11 @@ internal sealed class OutOfFlowOrder
     private long[] _rest = new long[64];
     private int[] _earliest = new int[128];
     private int[] _unitEndAt = new int[64];
+    private int[] _unitOwner = new int[64];
     private int[] _newPlace = new int[64];
+
+    // For each out-of-flow box that stands among the entries: the place of the last of its pieces.
+    private int[] _lastPiece = [];
     private FragmentTree _tree = null!;
     private BoxTree _boxes = null!;
 
@@ -47,12 +51,15 @@ internal sealed class OutOfFlowOrder
         if (_unitEndAt.Length < count)
         {
             _unitEndAt = new int[sortKeys.Length];
+            _unitOwner = new int[sortKeys.Length];
             _newPlace = new int[sortKeys.Length];
             _blocks = new long[sortKeys.Length];
             _starts = new int[sortKeys.Length];
             _rest = new long[sortKeys.Length];
             _earliest = new int[sortKeys.Length * 2];
         }
+
+        bool split = CountPieces(sortFrags, count);
 
         // A unit is an out-of-flow box with the entries of its subtree, which the walk put right after it; every other entry is on its own.
         int rest = 0;
@@ -90,18 +97,41 @@ internal sealed class OutOfFlowOrder
 
         // An out-of-flow box goes before the first entry that comes from a later sibling of its own, where the walk had that sibling first.
         // Only siblings are compared: elsewhere the walk's order stands, which carries the `order` of flex and grid items.
+        // A box cut into pieces (columns, pages) is one element of that order: the positioned boxes inside any of them come after the
+        // last one (CSS 2 Appendix E step 8).
         int blocks = 0;
         for (int k = 0; k < count; k = _unitEndAt[k])
         {
-            long at = ((long)k << 32) | 0x80000000L;
+            long at = split ? SplitKey(k, SpreadPlace, k) : ((long)k << 32) | 0x80000000L;
             if (IsOutOfFlowFragment(sortFrags[k]))
             {
                 int head = _tree.BoxOf(sortFrags[k]);
                 int parent = _boxes.ParentOf(head);
                 int before = parent < 0 ? k : Math.Min(k, EarliestOfRanks(rest, _boxRankEnd[head], _boxRankEnd[parent]));
                 at = ((long)before << 32) | (uint)_boxRank[head];
+                if (split)
+                {
+                    at = SplitKey(before, _boxRank[head], k);
+                    int last = _lastPiece[head];
+                    if (last != k && _unitEndAt[k] > k + 1)
+                    {
+                        int after = parent < 0 ? last : Math.Min(last, EarliestOfRanks(rest, _boxRankEnd[head], _boxRankEnd[parent]));
+                        _unitOwner[k] = k + 1;
+                        _starts[blocks] = k;
+                        _blocks[blocks++] = at;
+                        for (int m = k + 1; m < _unitEndAt[k]; m++)
+                        {
+                            _unitOwner[m] = m + 1;
+                            _starts[blocks] = m;
+                            _blocks[blocks++] = SplitKey(after, RankOf(sortFrags[m]), m);
+                        }
+
+                        continue;
+                    }
+                }
             }
 
+            _unitOwner[k] = _unitEndAt[k];
             _starts[blocks] = k;
             _blocks[blocks++] = at;
         }
@@ -110,7 +140,7 @@ internal sealed class OutOfFlowOrder
         bool moved = false;
         for (int i = 0, place = 0; i < blocks; i++)
         {
-            for (int k = _starts[i]; k < _unitEndAt[_starts[i]]; k++)
+            for (int k = _starts[i]; k < _unitOwner[_starts[i]]; k++)
             {
                 moved |= k != place;
                 _newPlace[k] = place++;
@@ -133,6 +163,35 @@ internal sealed class OutOfFlowOrder
                 sortKeys[k] = (key & ~0xFFFFFFFFL) | (order - old + (uint)_newPlace[old]);
             }
         }
+    }
+
+    // Keys for a walk that holds pieces: the place, then the rank of the box, then the place in the walk, which keeps pieces in order.
+    private const int KeyBits = 21;
+    private const int SpreadPlace = (1 << KeyBits) - 1;
+
+    private static long SplitKey(int before, int rank, int k) => ((long)before << (2 * KeyBits)) | ((long)rank << KeyBits) | (uint)k;
+
+    // Whether some out-of-flow box has more than one piece among the entries. Lists too long for the keys keep the walk's order of pieces.
+    private bool CountPieces(int[] sortFrags, int count)
+    {
+        if (_boxes.Count >= SpreadPlace || count >= SpreadPlace)
+        {
+            return false;
+        }
+
+        bool split = false;
+        Array.Fill(_lastPiece, -1, 0, _boxes.Count);
+        for (int k = 0; k < count; k++)
+        {
+            if (IsOutOfFlowFragment(sortFrags[k]))
+            {
+                int box = _tree.BoxOf(sortFrags[k]);
+                split |= _lastPiece[box] >= 0;
+                _lastPiece[box] = k;
+            }
+        }
+
+        return split;
     }
 
     // An absolutely positioned child of a flex or grid container is left alone: the walk already paints it as an item of order 0 among
@@ -191,6 +250,7 @@ internal sealed class OutOfFlowOrder
         {
             _boxRank = new int[Math.Max(count, _boxRank.Length * 2)];
             _boxRankEnd = new int[_boxRank.Length];
+            _lastPiece = new int[_boxRank.Length];
         }
 
         Array.Clear(_boxRank, 0, count);
