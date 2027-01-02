@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (ruby under a tall atomic inline)
+
+- An under annotation goes below an atomic inline in the base that reaches below the base text, and the line holds both (CSS Ruby 1 section 3.6).
+
 ### Fixed (unbreakable floats inside a formatting context root)
 
 - A float with `break-inside: avoid` that does not fit its column moves to the next one also when it sits inside a `display: flow-root` that ends with it; the root and the boxes around it continue there (CSS Fragmentation 3 section 5.1).
