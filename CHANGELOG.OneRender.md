@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (counter styles named by ::part() rules)
 
 - A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+### Fixed (Shift+End at the end of a line)
+
+- Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
 
 ### Added (style images still loading)
 
