@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Style;
@@ -91,6 +91,18 @@ public class FrameHostTests
         InteractivePage p = InteractivePage.Create("<!DOCTYPE html>" + meta + "<style>:root{" + root + "}</style><iframe id=f style='" + element + "'></iframe>",
             new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, PrefersDarkColorScheme = true });
         Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
+    }
+
+    // CSS Color Adjust 1 section 2.2: the canvas backplate goes by the used schemes, not by the preference handed on.
+    [Fact]
+    public void AHandedOnPreferenceDoesNotMakeTheFrameOpaque()
+    {
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100, PrefersDarkColorScheme = true, Scrollbars = Layout.ScrollbarMode.Hidden };
+        using InteractivePage p = InteractivePage.Create("<!DOCTYPE html><body style='margin:0;background:rgb(0,128,0)'><iframe style='border:0' srcdoc='<p></p>'></iframe>", options);
+        var list = new DisplayList();
+        p.Page.Paint(list);
+        byte[] pixels = DisplayListRasterizer.Render(list, 200, 100, new RasterOptions()).Pixels;
+        Assert.Equal(new byte[] { 0, 128, 0 }, pixels.AsSpan(((50 * 200) + 50) * 4, 3).ToArray());
     }
 
     // HTML's meta color-scheme can change, and the frame that is shown follows.

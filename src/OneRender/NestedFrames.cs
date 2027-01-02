@@ -58,6 +58,16 @@ internal sealed class NestedFrames
         return (of.ColorScheme & Named) != 0 || (tree.Styles.PageSchemes & Named) != 0 ? of.DarkScheme : preferred;
     }
 
+    internal static int RootOf(StyledTree tree, int node)
+    {
+        for (int p = tree.ParentOf(node); p >= 0; p = tree.ParentOf(p))
+        {
+            node = p;
+        }
+
+        return node;
+    }
+
     internal bool TryGetHostSize(int source, bool width, out double size)
     {
         size = double.NaN;
@@ -413,13 +423,7 @@ internal sealed class NestedFrames
         // An element whose color-scheme is normal has no preference of its own, so the embedding document's root decides.
         StyledTree tree = node.Tree!;
         ref readonly Style.ComputedValues cv = ref tree.Styles[tree.StyleOf(node.Index)];
-        int root = node.Index;
-        for (int p = tree.ParentOf(root); p >= 0; p = tree.ParentOf(p))
-        {
-            root = p;
-        }
-
-        bool dark = SchemeOfFrame(tree, in cv, root, _options().DarkScheme);
+        bool dark = SchemeOfFrame(tree, in cv, RootOf(tree, node.Index), _options().DarkScheme);
 
         if (_depth >= MaxDepth || (srcDoc is null && string.IsNullOrWhiteSpace(src)))
         {
