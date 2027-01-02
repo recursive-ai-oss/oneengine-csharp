@@ -712,7 +712,7 @@ internal static partial class PropertyAnimator
     private static bool ClipPathsAddable(ClipPathSpec a, ClipPathSpec b) =>
         ClipPathsInterpolable(a, b) && a.Shape is not (ShapeKind.Path or ShapeKind.ShapeFunction);
 
-    private static ClipPathSpec MixClipPaths(ClipPathSpec a, ClipPathSpec b, double t, bool add)
+    internal static ClipPathSpec MixClipPaths(ClipPathSpec a, ClipPathSpec b, double t, bool add)
     {
         a = AsInset(a);
         b = AsInset(b);
@@ -778,8 +778,10 @@ internal static partial class PropertyAnimator
             default:
             {
                 Length[] pts = MixAll(a.Points, b.Points, t, false, add);
-                // CSS Shapes 2: the corner radius of round interpolates as a length, and stays non-negative.
-                double round = Math.Max(0, add ? a.PolygonRound + b.PolygonRound : a.PolygonRound + ((b.PolygonRound - a.PolygonRound) * t));
+                // CSS Shapes 2: the corner radius of round interpolates as a length, and stays non-negative. One that is not finite is
+                // not kept (Math.Max would pass not a number through): the corners stay sharp.
+                double round = add ? a.PolygonRound + b.PolygonRound : a.PolygonRound + ((b.PolygonRound - a.PolygonRound) * t);
+                round = double.IsFinite(round) ? Math.Max(0, round) : 0;
                 sb.Append("polygon(").Append(a.EvenOdd ? "evenodd, " : string.Empty);
                 if (round > 0)
                 {

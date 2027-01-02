@@ -1,3 +1,4 @@
+using OneRender.Animation;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Style;
@@ -48,6 +49,27 @@ public class ResolvedAnimatedValueSerializationTests
         p.Advance(0);
         p.Advance(500);
         Assert.Equal("polygon(round 20px, 25px 25px, 125px 25px, 125px 125px)", Value(p, "clip-path"));
+    }
+
+    // Parsed lengths and easing output are clamped, so the ends are made here: whatever reaches the mix, no such radius is kept.
+    [Theory]
+    [InlineData(double.NaN, 10, false)]
+    [InlineData(10, double.NaN, false)]
+    [InlineData(double.PositiveInfinity, 10, false)]
+    [InlineData(double.PositiveInfinity, double.PositiveInfinity, false)]
+    [InlineData(double.NaN, 10, true)]
+    public void ARoundedPolygonNeverKeepsANonFiniteRadius(double from, double to, bool add)
+    {
+        static ClipPathSpec Polygon(double round) => new(ClipPathKind.Shape, "polygon()")
+        {
+            Shape = ShapeKind.Polygon,
+            Points = [Length.FromPx(0), Length.FromPx(0), Length.FromPx(100), Length.FromPx(0), Length.FromPx(100), Length.FromPx(100)],
+            PolygonRound = round,
+        };
+
+        ClipPathSpec mixed = PropertyAnimator.MixClipPaths(Polygon(from), Polygon(to), 0.5, add);
+        Assert.Equal(0, mixed.PolygonRound);
+        Assert.DoesNotContain("round", mixed.Text, StringComparison.Ordinal);
     }
 
     // CSS Sizing 4 section 5.1: ratios interpolate as one number, `auto` pairs included.
