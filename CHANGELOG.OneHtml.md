@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (rollback cycles)
+
+- `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
+
 ### Fixed (substitution syntax, container conditions)
 
 - A `{}` block beside `var()` that is not the whole value makes the declaration invalid.
