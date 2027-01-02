@@ -91,6 +91,9 @@ public sealed partial class MutableDocument
 
     // ---- the copying primitive ----
 
+    // A name's id in this document. The fixed names have the same id in every document, and a copy within a document keeps its own.
+    private int AtomFrom(MutableDocument src, int atom) => src == this ? atom : AtomOf(src._names, atom);
+
     private int TransferShallow(MutableDocument src, int s, List<(int Old, int New)>? attrPairs)
     {
         int d;
@@ -99,7 +102,7 @@ public sealed partial class MutableDocument
             case NodeKind.Element:
             {
                 var en = (ElementNamespace)src._ns[s];
-                d = CreateElementAtom(en, InternName(src._names.NameOf(src._name[s]).AsSpan()));
+                d = CreateElementAtom(en, AtomFrom(src, src._name[s]));
                 try
                 {
                     _flags[d] |= (ushort)(src._flags[s] & (FIntegration | F.DuplicateAttribute));
@@ -115,7 +118,7 @@ public sealed partial class MutableDocument
                         AttrRec r = src.AttrRecAt(row);
                         string? uri = src.AttrUriOfRow(r, 0);
                         string? prefix = src.AttrPrefixOfRow(r);
-                        int local = InternName(src._names.NameOf(r.Name).AsSpan());
+                        int local = AtomFrom(src, r.Name);
                         if (r.Ns == AttributeNamespace.Other)
                         {
                             AddAttrCore(d, r.Ns, local, src._pool.AsSpan(r.Off, r.Len), UriIndex(uri), prefix is null ? 0 : InternName(prefix.AsSpan()) + 1);
@@ -146,7 +149,7 @@ public sealed partial class MutableDocument
             case NodeKind.Text:
             case NodeKind.Comment:
             case NodeKind.ProcessingInstruction:
-                d = NewSlot((NodeKind)src._kind[s], ElementNamespace.Html, src._kind[s] == (byte)NodeKind.ProcessingInstruction ? InternName(src._names.NameOf(src._name[s]).AsSpan()) : 0);
+                d = NewSlot((NodeKind)src._kind[s], ElementNamespace.Html, src._kind[s] == (byte)NodeKind.ProcessingInstruction ? AtomFrom(src, src._name[s]) : 0);
                 try
                 {
                     CheckValue(src._dataLen[s]);
@@ -162,7 +165,7 @@ public sealed partial class MutableDocument
                 _flags[d] |= (ushort)(src._flags[s] & FCData);
                 return d;
             case NodeKind.DocumentType:
-                d = NewSlot(NodeKind.DocumentType, ElementNamespace.Html, InternName(src._names.NameOf(src._name[s]).AsSpan()));
+                d = NewSlot(NodeKind.DocumentType, ElementNamespace.Html, AtomFrom(src, src._name[s]));
                 (_doctypeIds ??= [])[d] = src.DoctypeIdsOf(s);
                 return d;
             default:
@@ -176,6 +179,20 @@ public sealed partial class MutableDocument
     private int TransferSubtree(MutableDocument src, int s, bool children, bool clonableOnly, List<(int Old, int New)>? pairs, List<(int Old, int New)>? attrPairs)
     {
         int root = TransferShallow(src, s, attrPairs);
+
+        // A node with nothing below it, which most of the nodes a document takes one by one are, needs no walk.
+        if ((!children || src._first[s] < 0) && src.AuxOf(s) < 0 && src.RootOfHost(s) < 0)
+        {
+            pairs?.Add((s, root));
+            if (!clonableOnly)
+            {
+                _flags[root] |= (ushort)(src._flags[s] & F.StyleAttributeIgnored);
+            }
+
+            RecomputeHeights(root);
+            return root;
+        }
+
         try
         {
             var stack = new Stack<(int Src, int Dst, bool Children)>();
