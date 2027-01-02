@@ -580,11 +580,6 @@ internal sealed partial class StyleComputer
                 }
 
                 double count = literal ? written : Math.Floor(written + 0.5);
-                if (!double.IsFinite(count) || count < 1 || count > EasingFunction.MaxSteps)
-                {
-                    return false;
-                }
-
                 StepPosition pos = StepPosition.JumpEnd;
                 bool startKeyword = false;
                 if (args.Count == 2)
@@ -603,6 +598,18 @@ internal sealed partial class StyleComputer
                         case "jump-both": pos = StepPosition.JumpBoth; break;
                         default: return false;
                     }
+                }
+
+                // CSS Values 4 section 10.12: a calculation outside the allowed range is clamped to it; a number written there is refused.
+                int least = pos == StepPosition.JumpNone ? 2 : 1;
+                if (!literal)
+                {
+                    count = Math.Clamp(count, least, EasingFunction.MaxSteps);
+                }
+
+                if (!double.IsFinite(count) || count < 1 || count > EasingFunction.MaxSteps)
+                {
+                    return false;
                 }
 
                 e = EasingFunction.Step((int)count, pos, startKeyword);

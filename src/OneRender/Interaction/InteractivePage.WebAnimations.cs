@@ -65,7 +65,7 @@ public sealed partial class InteractivePage
     /// anything that reads the page. An element without a box then shows no effect until it has one.
     /// </remarks>
     /// <param name="target">An element of the page.</param>
-    /// <param name="keyframes">The keyframes in property/value form; may be empty. Values come out of the style system, so <c>var()</c> is not available in them.</param>
+    /// <param name="keyframes">The keyframes in property/value form; may be empty. A <c>var()</c> in a value reads the element's custom properties and follows them.</param>
     /// <param name="timing">The timing; null means the specification's defaults (duration auto = 0, one iteration, no fill).</param>
     /// <param name="composite">The effect's composite operation; keyframes may override it.</param>
     /// <param name="timeline">The timeline; null is the default document timeline.</param>
@@ -524,6 +524,20 @@ public sealed partial class InteractivePage
         }
     }
 
+    // Seeking a transition makes no style change event: what script changes around it takes part in one change with the time it set
+    // (CSS Transitions 2 section 3).
+    internal void PrepareSeek(TimedAnimation core)
+    {
+        if (core is TransitionInstance)
+        {
+            MotionOf(core)?.AdvanceClock(_motionNow);
+        }
+        else
+        {
+            PrepareAnimationOperation(core);
+        }
+    }
+
     // A script animation's play state and times follow from the clock alone; CSS decides whether a CSS animation or transition still runs.
     internal void PrepareTimingRead(TimedAnimation core)
     {
@@ -557,6 +571,12 @@ public sealed partial class InteractivePage
             return;
         }
 
+        if (core is AnimationInstance { Disassociated: true } free && free.PlayState != PlayStateKind.Idle)
+        {
+            ScriptKeyframe[] frames = ScriptEffects.Prepare(KeyframesOf(free), out AnimationKeyframe[] clones);
+            motion.Adopt(free, frames, clones);
+        }
+
         if (core is AnimationInstance { IsScript: true } script && HasPendingChanges && !_flushing)
         {
             // It takes its place among its element's effects now, so that the coming style change sees what it sets (CSS Transitions 1
@@ -572,6 +592,12 @@ public sealed partial class InteractivePage
                 _changedPending.Add(script);
             }
 
+            return;
+        }
+
+        if (core is TransitionInstance && HasPendingChanges && !_flushing)
+        {
+            motion.Reconcile(core);
             return;
         }
 

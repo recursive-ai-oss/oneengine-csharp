@@ -701,7 +701,8 @@ internal sealed partial class AnimationController
             Emit(MotionEventKind.TransitionStart, e.Key, t.Name, t.Duration, endAt, t.Order, t);
             if (now == EffectPhase.Before)
             {
-                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, first, startAt, t.Order, t);
+                // CSS Transitions 2 section 5 lists the start first, so both are scheduled for the one moment.
+                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, first, endAt, t.Order, t);
             }
         }
         else
@@ -780,7 +781,8 @@ internal sealed partial class AnimationController
                 Emit(MotionEventKind.AnimationStart, e.Key, a.Name, active, startAt + active, a.Order, a);
                 if (now == EffectPhase.Before)
                 {
-                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, first, startAt, a.Order, a);
+                    // CSS Animations 2 section 4.2 lists the start first, so both are scheduled for the one moment.
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, first, startAt + active, a.Order, a);
                 }
             }
             else
@@ -791,8 +793,9 @@ internal sealed partial class AnimationController
         }
         else if (now == EffectPhase.Active && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration)
         {
-            // The elapsed time is the iteration boundary.
-            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, startAt + (s.Iteration * a.Duration), a.Order, a);
+            // The elapsed time is the iteration boundary that was crossed: going back, the start of the iteration left.
+            double boundary = Math.Max(s.Iteration, a.LastIteration) * a.Duration;
+            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, boundary, startAt + boundary, a.Order, a);
         }
 
         a.LastIteration = now == EffectPhase.Active ? s.Iteration : double.NaN;

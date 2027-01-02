@@ -42,10 +42,10 @@ public sealed class PageAnimation
     public string Id { get; set; } = string.Empty;
 
     /// <summary>Whether the animation was made by script, by <c>animation-name</c> or by a style change that started a transition.</summary>
-    public AnimationOrigin Origin => _core is TransitionInstance ? AnimationOrigin.CssTransition : Instance is { IsScript: false } ? AnimationOrigin.CssAnimation : AnimationOrigin.Script;
+    public AnimationOrigin Origin => _core is TransitionInstance ? AnimationOrigin.CssTransition : Instance is { IsScript: false } or { FromStyle: true } ? AnimationOrigin.CssAnimation : AnimationOrigin.Script;
 
     /// <summary>For a CSS animation, its <c>animation-name</c>; otherwise null.</summary>
-    public string? AnimationName => Instance is { IsScript: false } a ? a.Name : null;
+    public string? AnimationName => Instance is { } a && (!a.IsScript || a.FromStyle) ? a.Name : null;
 
     /// <summary>For a CSS transition, the longhand property it runs on (<c>opacity</c>, <c>background-color</c>); otherwise null.</summary>
     public string? TransitionProperty => _core is TransitionInstance t ? t.Name : null;
@@ -152,16 +152,22 @@ public sealed class PageAnimation
 
         set
         {
-            _page.PrepareAnimationOperation(_core);
+            _page.PrepareSeek(_core);
             _core.SetCurrentTime(value);
             _page.AnimationChanged(_core);
         }
     }
 
     /// <summary>The start time in ms on the timeline, NaN when unresolved. Setting it follows §4.4.5.</summary>
+    /// <remarks>For a CSS animation or transition, reading it applies pending style changes first, as <see cref="PlayState"/> does.</remarks>
     public double StartTime
     {
-        get => _core.StartUnreported && _core.Pending == PendingKind.Play ? double.NaN : _core.StartTime;
+        get
+        {
+            _page.PrepareTimingRead(_core);
+            return _core.StartUnreported && _core.Pending == PendingKind.Play ? double.NaN : _core.StartTime;
+        }
+
         set
         {
             _page.PrepareAnimationOperation(_core);
@@ -208,7 +214,16 @@ public sealed class PageAnimation
     }
 
     /// <summary>True while a play or pause task waits for the next frame.</summary>
-    public bool Pending => _core.Pending != PendingKind.None;
+    /// <remarks>For a CSS animation or transition, reading it applies pending style changes first, as <see cref="PlayState"/> does.</remarks>
+    public bool Pending
+    {
+        get
+        {
+            // CSS Animations 1: a change of animation-play-state counts for script that asks right after making it.
+            _page.PrepareTimingRead(_core);
+            return _core.Pending != PendingKind.None;
+        }
+    }
 
     /// <summary>The replace state (§5.5.1).</summary>
     public AnimationReplaceState ReplaceState => (AnimationReplaceState)(byte)_core.Replace;

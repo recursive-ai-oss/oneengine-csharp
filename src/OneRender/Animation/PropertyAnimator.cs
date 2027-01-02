@@ -123,7 +123,7 @@ internal static partial class PropertyAnimator
             PropertyId.MinWidth, PropertyId.MinHeight, PropertyId.MaxWidth, PropertyId.MaxHeight,
             PropertyId.MarginTop, PropertyId.MarginRight, PropertyId.MarginBottom, PropertyId.MarginLeft,
             PropertyId.PaddingTop, PropertyId.PaddingRight, PropertyId.PaddingBottom, PropertyId.PaddingLeft,
-            PropertyId.TextIndent, PropertyId.LetterSpacing, PropertyId.WordSpacing, PropertyId.FlexBasis, PropertyId.ColumnWidth,
+            PropertyId.TextIndent, PropertyId.LetterSpacing, PropertyId.WordSpacing, PropertyId.FlexBasis, PropertyId.ColumnWidth, PropertyId.ColumnHeight,
             PropertyId.TextDecorationThickness, PropertyId.TextUnderlineOffset, PropertyId.OffsetDistance, PropertyId.TabSize);
         Set(Kind.Offset, PropertyId.OffsetPath, PropertyId.OffsetPosition, PropertyId.OffsetAnchor, PropertyId.OffsetRotate);
         Set(Kind.Px, PropertyId.FontSize, PropertyId.BorderTopWidth, PropertyId.BorderRightWidth, PropertyId.BorderBottomWidth, PropertyId.BorderLeftWidth,
@@ -204,6 +204,7 @@ internal static partial class PropertyAnimator
         PropertyId.WordSpacing => v.WordSpacing,
         PropertyId.FlexBasis => v.FlexBasis,
         PropertyId.ColumnWidth => v.ColumnWidth,
+        PropertyId.ColumnHeight => v.ColumnHeight,
         PropertyId.TextDecorationThickness => v.TextDecorationThickness,
         PropertyId.TextUnderlineOffset => v.TextUnderlineOffset,
         PropertyId.RowGap => v.RowGap,
@@ -240,6 +241,7 @@ internal static partial class PropertyAnimator
             case PropertyId.WordSpacing: v.WordSpacing = value; break;
             case PropertyId.FlexBasis: v.FlexBasis = value; break;
             case PropertyId.ColumnWidth: v.ColumnWidth = value; break;
+            case PropertyId.ColumnHeight: v.ColumnHeight = value; break;
             case PropertyId.TextDecorationThickness: v.TextDecorationThickness = value; break;
             case PropertyId.TextUnderlineOffset: v.TextUnderlineOffset = value; break;
             case PropertyId.RowGap: v.RowGap = value; break;
@@ -253,7 +255,7 @@ internal static partial class PropertyAnimator
     // "Percentages / value range"); the others (margins, offsets, letter-spacing, text-indent, vertical-align) may be negative.
     private static bool NonNegative(PropertyId id) => id is PropertyId.Width or PropertyId.Height or PropertyId.MinWidth or PropertyId.MinHeight
         or PropertyId.MaxWidth or PropertyId.MaxHeight or PropertyId.PaddingTop or PropertyId.PaddingRight or PropertyId.PaddingBottom
-        or PropertyId.PaddingLeft or PropertyId.ColumnWidth or PropertyId.TextDecorationThickness or PropertyId.FlexBasis or PropertyId.RowGap
+        or PropertyId.PaddingLeft or PropertyId.ColumnWidth or PropertyId.ColumnHeight or PropertyId.TextDecorationThickness or PropertyId.FlexBasis or PropertyId.RowGap
         or PropertyId.ColumnGap or PropertyId.TabSize;
 
     private static double GetPx(in ComputedValues v, PropertyId id) => id switch

@@ -222,6 +222,12 @@ internal sealed class AnimationInstance : TimedAnimation
     /// <summary>True for an animation made through the script API; false for a CSS animation.</summary>
     public bool IsScript;
 
+    /// <summary>A CSS animation that <c>animation-name</c> let go of while script held it (CSS Animations 2 section 3); script may play it again.</summary>
+    public bool Disassociated;
+
+    /// <summary>A disassociated CSS animation that script played again: it runs as a script animation and still reads as a CSS animation.</summary>
+    public bool FromStyle;
+
     // Waiting for the page's pending changes to be shown before an operation on it is.
     public bool ShowDeferred;
 

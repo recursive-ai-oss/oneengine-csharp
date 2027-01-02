@@ -512,6 +512,28 @@ internal sealed partial class AnimationController
         return false;
     }
 
+    /// <summary>
+    /// Makes a CSS animation that its element's style let go of into one script owns, with the keyframes it had: it sorts after the CSS
+    /// animations, among script animations in the order they were played again (Web Animations 1 section 5.4.2).
+    /// </summary>
+    internal void Adopt(AnimationInstance a, ScriptKeyframe[] frames, Interaction.AnimationKeyframe[] clones)
+    {
+        if (ScriptAnimationCount >= MaxScriptAnimations)
+        {
+            return;
+        }
+
+        Unregister(a);
+        a.Disassociated = false;
+        a.IsScript = a.FromStyle = true;
+        a.Attached = false;
+        a.Home = null;
+        a.ListIndex = ScriptListIndex;
+        a.Order = NextOrder();
+        a.ScriptFrames = frames;
+        a.Keyframes = clones;
+    }
+
     /// <summary>Tries to put a script animation into its element's effect list; false when the element is not in the styled tree.</summary>
     internal bool AttachScript(AnimationInstance a)
     {
@@ -725,6 +747,25 @@ internal sealed partial class AnimationController
 
     // ------------------------------------------------------------------------------------------------------------ script keyframes
 
+    // CSS Variables 1 section 3: var() in a script's keyframe value is substituted with the element's computed custom properties, as the
+    // value of a custom property of the element would be. Null when it comes to nothing, or to text that attr() tainted, which a keyframe
+    // must not put where a URL can be read.
+    private string? SubstituteScriptValue(StyledTree tree, int node, string raw)
+    {
+        const string Name = "--onerender-keyframe";
+        int source = tree.SourceIndexOf(node);
+        if (source < 0 || _styles.IsNull || !IsCustomValue(raw))
+        {
+            return null;
+        }
+
+        RecursiveAI.OneHtml.Node element = _styles.Document.GetNode(source);
+        var overrides = new RecursiveAI.OneHtml.Css.CustomPropertyOverrides();
+        overrides.Set(element, Name, raw, RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Animation);
+        var style = _styles.GetStyle(element, overrides);
+        return style.TryGetCustomProperty(Name, out string value) && !style.IsTainted(Name) ? value : null;
+    }
+
     private void ResolveScriptTracks(StyledTree tree, ElementEffects e, int node, AnimationInstance inst)
     {
         ScriptKeyframe[] frames = inst.ScriptFrames;
@@ -750,7 +791,12 @@ internal sealed partial class AnimationController
                 var declaration = new StyleDeclaration();
                 foreach (KeyValuePair<string, string> v in written)
                 {
-                    declaration.TrySetFor(v.Key, ScriptEffects.Declared(v.Key, v.Value), e.Base.WritingMode, e.Base.Direction == DirectionKind.Rtl);
+                    string? value = v.Value.Contains("var(", StringComparison.OrdinalIgnoreCase) ? SubstituteScriptValue(tree, node, v.Value) : v.Value;
+                    if (value is not null)
+                    {
+                        string name = v.Key == "baseline-shift" ? "vertical-align" : v.Key;
+                        declaration.TrySetFor(name, ScriptEffects.Declared(name, value), e.Base.WritingMode, e.Base.Direction == DirectionKind.Rtl);
+                    }
                 }
 
                 frames[b].Declaration = declaration;

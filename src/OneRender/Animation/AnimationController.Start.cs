@@ -188,6 +188,7 @@ internal sealed partial class AnimationController
                 if (a.Handle is not null)
                 {
                     // The animation object script holds goes idle (Web Animations 1 §4.4.14); the style sheet no longer owns it.
+                    a.Disassociated = true;
                     a.Cancel();
                 }
 
