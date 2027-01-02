@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (flex factors in math functions)
+
+- A negative math function as `flex-grow` or `flex-shrink` is clamped to zero instead of dropping the declaration.
+
+### Fixed (tables in flex containers and grids)
+
+- A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
+
 ### Fixed (container conditions on resize)
 
 - Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
