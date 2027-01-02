@@ -1,0 +1,93 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Layout;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+/// <summary>MathML Core layout, and the styles a MathML element's children have by their place.</summary>
+public class MathMlLayoutTests
+{
+    // What is asked holds with any font, so no font with a MATH table is needed.
+    private static InteractivePage Math(string markup) => Ix.Page("<math display=block style='font-size:100px'>" + markup + "</math>", 600, 400);
+
+    private static (InteractivePage, MutableDocument) Live(string markup)
+    {
+        MutableDocument document = MutableDocument.Parse(Ix.Head + "<math display=block style='font-size:100px'>" + markup + "</math></body></html>");
+        return (InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 }), document);
+    }
+
+    private static Rect Box(InteractivePage p, string id) => p.Layout.GetBoundingClientRect(Ix.Id(p, id));
+
+    private static double Bottom(InteractivePage p, string id) => Box(p, id).Y + Box(p, id).Height;
+
+    [Fact]
+    public void ANumeratorIsAboveItsDenominator()
+    {
+        InteractivePage p = Math("<mfrac><mn id=a>1</mn><mn id=b>2</mn></mfrac>");
+
+        Assert.True(Bottom(p, "a") <= Box(p, "b").Y);
+    }
+
+    [Fact]
+    public void ASuperscriptIsSmallerRaisedAndAfterItsBase()
+    {
+        InteractivePage p = Math("<msup><mn id=a>1</mn><mn id=b>1</mn></msup>");
+        Rect a = Box(p, "a"), b = Box(p, "b");
+
+        Assert.True(b.Height < a.Height);
+        Assert.True(b.Y < a.Y + ((a.Height - b.Height) / 2));
+        Assert.True(b.X >= a.X + a.Width);
+    }
+
+    [Fact]
+    public void AnUnderscriptIsBelowItsBaseAndAnOverscriptAbove()
+    {
+        InteractivePage p = Math("<munderover><mn id=a>1</mn><mn id=b>2</mn><mn id=c>3</mn></munderover>");
+
+        Assert.True(Box(p, "b").Y >= Bottom(p, "a"));
+        Assert.True(Bottom(p, "c") <= Box(p, "a").Y);
+    }
+
+    [Fact]
+    public void TableCellsAreLaidOutInRowsAndColumns()
+    {
+        InteractivePage p = Math("<mtable><mtr><mtd id=a><mn>1</mn></mtd><mtd id=b><mn>2</mn></mtd></mtr><mtr><mtd id=c><mn>3</mn></mtd></mtr></mtable>");
+
+        Assert.Equal(Box(p, "a").Y, Box(p, "b").Y);
+        Assert.Equal(Box(p, "a").X, Box(p, "c").X);
+        Assert.True(Box(p, "c").Y >= Bottom(p, "a"));
+    }
+
+    [Fact]
+    public void AnAnnotationOfSemanticsIsNotShown()
+    {
+        InteractivePage p = Math("<semantics><mn>1</mn><annotation id=a>x^1</annotation></semantics>");
+
+        Assert.Equal(0, Box(p, "a").Width);
+    }
+
+    [Fact]
+    public void AnAccentSetLaterGivesTheScriptTheSizeOfTheBase()
+    {
+        (InteractivePage p, MutableDocument d) = Live("<mover id=o><mn id=a>1</mn><mn id=b>1</mn></mover>");
+        Assert.True(Box(p, "b").Height < Box(p, "a").Height);
+
+        d.Root.QuerySelector("#o")!.SetAttribute("accent", "true");
+
+        Assert.Equal(Box(p, "a").Height, Box(p, "b").Height);
+    }
+
+    [Fact]
+    public void AChildThatChangesPlaceTakesTheStylesOfTheNewOne()
+    {
+        (InteractivePage p, MutableDocument d) = Live("<msup id=o><mn id=a>1</mn><mn id=b>1</mn></msup>");
+        double full = Box(p, "a").Height, script = Box(p, "b").Height;
+        Assert.True(script < full);
+
+        d.Root.QuerySelector("#o")!.RemoveChild(d.Root.QuerySelector("#a")!);
+
+        Assert.Equal(full, Box(p, "b").Height);
+    }
+}

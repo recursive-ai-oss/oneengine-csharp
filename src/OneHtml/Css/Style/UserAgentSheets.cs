@@ -281,6 +281,9 @@ internal static class PresentationalHints
         }
     }
 
+    /// <summary>Whether the hints of a child of this MathML element depend on its place.</summary>
+    internal static bool StylesByPlace(string parent) => parent is "semantics" or "maction" or "mroot" or "msub" or "msup" or "msubsup" or "mmultiscripts" or "munder" or "mover" or "munderover";
+
     // MathML Core section 2.1: dir, mathcolor, mathbackground, mathsize, displaystyle and scriptlevel.
     private static string? ForMath(Node element)
     {
