@@ -35,4 +35,11 @@ public class TransitionValueTests
     [InlineData("skew(60deg, 0deg)", "skew(0deg, 60deg)", "matrix(1, 0.57735, 0.57735, 1, 0, 0)")]
     public void SkewFunctionsInterpolateTheirAngles(string from, string to, string expected) =>
         Assert.Equal(expected, AtHalf("transform", "transform", from, to));
+
+    // CSS Shapes 2 "Interpolating the shape() Function": a path() mixes with a shape() that has the same commands.
+    [Fact]
+    public void APathMixesWithAShapeAsAnOffsetPath() =>
+        Assert.Equal(
+            "shape(from 10px 10px, hline to 15px, vline to -10px, close)",
+            AtHalf("offset-path", "offset-path", "shape(from 5px 5px, hline to 5px, vline to -5px, close)", "path('M 15 15 H 25 V -15 Z')"));
 }

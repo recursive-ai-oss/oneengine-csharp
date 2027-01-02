@@ -128,6 +128,7 @@ internal static partial class PropertyAnimator
     // §2.1 and CSS Shapes 1 "Interpolation of basic shapes": the same function and coord-box with matching arguments.
     private static bool PathsInterpolable(OffsetPathSpec a, OffsetPathSpec b)
     {
+        AsOneFunction(ref a, ref b);
         if (a.Kind != b.Kind || a.Box != b.Box)
         {
             return false;
@@ -155,6 +156,36 @@ internal static partial class PropertyAnimator
             default:
                 return false;
         }
+    }
+
+    // CSS Shapes 2 "Interpolating the shape() Function": a path() beside a shape() takes the form of a shape() with the same commands.
+    private static void AsOneFunction(ref OffsetPathSpec a, ref OffsetPathSpec b)
+    {
+        if (a.Kind == OffsetPathKind.Path && b.Kind == OffsetPathKind.Shape)
+        {
+            a = AsShape(a);
+        }
+        else if (b.Kind == OffsetPathKind.Path && a.Kind == OffsetPathKind.Shape)
+        {
+            b = AsShape(b);
+        }
+    }
+
+    private static OffsetPathSpec AsShape(OffsetPathSpec path)
+    {
+        if (path.Clip is not { PathData: { } data } clip || PathInterpolation.ToShape(data, clip.PathZoom, OffsetPathSpec.MaxShapeCommands, out PositionSpec from) is not { } commands)
+        {
+            return path;
+        }
+
+        return new OffsetPathSpec(OffsetPathKind.Shape, path.Text)
+        {
+            Box = path.Box,
+            StartX = from.X.Offset,
+            StartY = from.Y.Offset,
+            Commands = commands,
+            EvenOdd = clip.EvenOdd,
+        };
     }
 
     // CSS Shapes 1 section 3.1: an auto edge of rect() is that edge of the reference box (top and left 0%, right and bottom 100%).
@@ -263,6 +294,7 @@ internal static partial class PropertyAnimator
 
     private static OffsetPathSpec LerpPaths(OffsetPathSpec a, OffsetPathSpec b, double t)
     {
+        AsOneFunction(ref a, ref b);
         string boxText = a.Box == GeometryBox.BorderBox ? string.Empty : " " + OffsetPathSpec.CoordBoxName(a.Box);
         switch (a.Kind)
         {
