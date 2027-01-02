@@ -4186,12 +4186,12 @@ internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? reg
     /// custom properties, registered properties are typed against their syntax under the element's own font size, root font size and color scheme.
     /// A property that is cyclic, invalid or does not match its syntax is absent from the result.
     /// </summary>
-    internal Dictionary<string, string> ResolveKeyframeCustomProperties(ComputedStyle style, IReadOnlyDictionary<string, ComponentValueList> specified)
+    internal Dictionary<string, string> ResolveKeyframeCustomProperties(ComputedStyle style, IReadOnlyDictionary<string, ComponentValueList> specified, Func<string, AttrScope?> calls)
     {
         PropertyRegistry? registry = Registry;
         if (registry is null)
         {
-            return VarSubstitution.ResolveCustomProperties(specified, style.Custom.Values, null, null);
+            return VarSubstitution.ResolveCustomProperties(specified, style.Custom.Values, null, null, calls);
         }
 
         LengthContext? ctx = null;
@@ -4208,6 +4208,6 @@ internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? reg
             }
 
             return r.Compute(text, ctx.Value);
-        });
+        }, calls);
     }
 }

@@ -194,12 +194,15 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>The number of the shadow tree whose sheet holds the value being substituted, or -1: where a function's name is looked up from.</summary>
     public int TreeScope { get; set; } = -1;
 
+    // Where custom functions are looked up when no element is being styled, as in keyframes resolved for a style.
+    public RuleDatabase? Rules { get; init; }
+
     /// <summary>The calls of custom functions under way; null until the first.</summary>
     public FunctionCalls? Functions { get; set; }
 
     /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
     public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
-        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, ConditionCounts = ConditionCounts, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, Owner = Owner, RandomCall = RandomCall };
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, ConditionCounts = ConditionCounts, Depth = Depth, TreeScope = scope, Rules = Rules, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, Owner = Owner, RandomCall = RandomCall };
 
     /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
     public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
@@ -649,13 +652,13 @@ public static class VarSubstitution
             }
 
             // A function reads the element's custom properties from its body too: those come first, and a way back makes a cycle.
-            if (attrsOf is not null && ElementConditions.Current.Engine is { } engine && DashedFunction.Contains(specified[names[i]]) && attrsOf(names[i]) is { } caller)
+            if (attrsOf is not null && DashedFunction.Contains(specified[names[i]]) && attrsOf(names[i]) is { } caller && (caller.Rules ?? ElementConditions.Current.Engine?.Db) is { } rules)
             {
                 for (int k = r.From; k < r.To; k++)
                 {
-                    if (DashedFunction.Is(r, k) && engine.Db.FindFunction(caller.TreeScope, r.Name(k, out _).ToString()) is { } rule)
+                    if (DashedFunction.Is(r, k) && rules.FindFunction(caller.TreeScope, r.Name(k, out _).ToString()) is { } rule)
                     {
-                        foreach (string read in DashedFunction.FreeNames(rule, (name, scope) => engine.Db.FindFunction(scope, name)))
+                        foreach (string read in DashedFunction.FreeNames(rule, (name, scope) => rules.FindFunction(scope, name)))
                         {
                             if (names.BinarySearch(read, StringComparer.Ordinal) is int t and >= 0)
                             {
@@ -1167,7 +1170,7 @@ public static class VarSubstitution
     {
         text = null;
         fromAttr = false;
-        if (ElementConditions.Current.Engine is not { } engine || engine.Db.FindFunction(attrs.TreeScope, r.Name(function, out _).ToString()) is not { } rule)
+        if ((attrs.Rules ?? ElementConditions.Current.Engine?.Db) is not { } rules || rules.FindFunction(attrs.TreeScope, r.Name(function, out _).ToString()) is not { } rule)
         {
             return true;
         }

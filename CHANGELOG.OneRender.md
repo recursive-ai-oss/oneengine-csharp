@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (custom functions in keyframes)
+
+- A custom function called in `@keyframes`, in a property or a custom property, is looked up from the tree of the keyframes rule; before, the declaration was dropped.
+
 ### Fixed (flow-relative floats)
 
 - `float` and `clear` with `inline-start` or `inline-end` follow the direction of the containing block.
