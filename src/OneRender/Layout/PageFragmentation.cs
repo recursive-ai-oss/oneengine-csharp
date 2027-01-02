@@ -65,6 +65,14 @@ public static class PageFragmentation
             return new PaginationResult(1, [false], [null], false, null);
         }
 
+        // A root margin taller than the first page gives one empty page and is cut off there, as margins are at a break.
+        Rect rootBox = tree.BorderBoxOf(0);
+        double firstPage = sizer.ContentHeight(0, null, false);
+        if (!verticalRoot && rootBox.Y > firstPage)
+        {
+            tree.SetBorderBox(tree.Make(0), new Rect(rootBox.X, firstPage, rootBox.Width, rootBox.Height));
+        }
+
         fragmenter.BeginPages(tree, 0, cancellationToken);
         double stride = PageStride(Math.Max(contentWidth, strideWidth));
         string?[] names = [];

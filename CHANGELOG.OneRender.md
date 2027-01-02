@@ -58,6 +58,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
 - An image in a margin box's `content` is drawn.
 - A centre margin box with no neighbours takes the whole side.
+- A block-start margin on the root element is kept in print output, where content behind a large one was lost; a margin taller than the first page gives one empty page.
 - A page background image is positioned in the page box, inside the margins, by `background-origin`; it still covers the whole sheet.
 - In PDF output, box edges on a page whose margins are not whole pixels (2 cm) snap to pixels of the sheet.
 
