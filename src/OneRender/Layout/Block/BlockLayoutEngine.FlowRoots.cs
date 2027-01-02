@@ -162,6 +162,16 @@ public sealed partial class BlockLayoutEngine
         double minH = ReplacedLengthH(v.MinHeight, basisH, pv, borderBox, stretchH);
         double maxH = ReplacedLengthH(v.MaxHeight, basisH, pv, borderBox, stretchH);
         minW = double.IsNaN(minW) ? 0 : minW;
+        // CSS Sizing 3 section 3: a content keyword on the box's own inline axis is the length of its lines (a fieldset's minimum).
+        if (!contentWidth && v.MinHeight.Kind is LengthKind.MinContent or LengthKind.MaxContent)
+        {
+            FragmentMark probe = parent.IsNull ? _out.MarkRoot() : _out.Mark(parent);
+            Fragment shrunk = RunFlowRoot(c, parent, double.NaN, double.NaN, v.MinHeight.Kind == LengthKind.MinContent ? 0 : 1e7, double.NaN, false, false, double.IsNaN(pctBasis) ? containing : pctBasis);
+            minH = shrunk.IsNull ? 0 : Math.Max(0, shrunk.BorderBox.Width - pv);
+            _out.Truncate(probe);
+            _fragMade?.DropPlansFrom(probe.Count);
+        }
+
         minH = double.IsNaN(minH) ? 0 : minH;
         maxW = double.IsNaN(maxW) ? double.PositiveInfinity : maxW;
         maxH = double.IsNaN(maxH) ? double.PositiveInfinity : maxH;

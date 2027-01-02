@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (minimum length of vertical boxes in horizontal flow)
+
+- `min-height: min-content` or `max-content` on a vertical box among horizontal ones is the length of its lines, so a vertical fieldset holds its content.
+
 ### Fixed (`xml:lang`)
 
 - `xml:lang` declares the language of text in XML documents, so casing, hyphenation and font choice follow it.
