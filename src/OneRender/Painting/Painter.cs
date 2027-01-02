@@ -967,9 +967,14 @@ public sealed partial class Painter : IBoxMatrixSource
         _deferOrder[i] = -1;
         _planeRoot[i] = 0;
         _planeData[i] = default;
-        if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Box && _boxes.Make(_tree.BoxOf(i)).Values is { Perspective: > 0, IsScrollContainer: true })
+        if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Box)
         {
-            _scrollingPerspective = true;
+            // By reference: a pattern on the values would copy all of them for every box.
+            ref readonly ComputedValues own = ref _boxes.Make(_tree.BoxOf(i)).Values;
+            if (own.Perspective > 0 && own.IsScrollContainer)
+            {
+                _scrollingPerspective = true;
+            }
         }
 
         if (link)
