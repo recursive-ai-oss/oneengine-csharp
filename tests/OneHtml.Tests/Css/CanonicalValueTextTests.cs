@@ -34,6 +34,7 @@ public class CanonicalValueTextTests
     [InlineData("display", "list-item flow-root", "flow-root list-item")]
     [InlineData("text-decoration-line", "line-through underline", "underline line-through")]
     [InlineData("rotate", "0 1 0 400grad", "y 400grad")]
+    [InlineData("rotate", "calc(sign(1em - 1px) * 2) 1 1 2deg", "calc(2 * sign(1em - 1px)) 1 1 2deg")]
     [InlineData("scale", "100% 100% 1", "1")]
     [InlineData("shape-image-threshold", "50%", "0.5")]
     [InlineData("opacity", "50%", "0.5")]

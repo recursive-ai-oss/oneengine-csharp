@@ -23,6 +23,12 @@ public class ComputedCanonicalValueTests
     [InlineData("shape(from 10px 10px, arc to 50px 4px of 10px small ccw rotate 0deg)", "shape(from 10px 10px, arc to 50px 4px of 10px)")]
     public void ShapeOutside(string written, string expected) => Assert.Equal(expected, Value("shape-outside", written));
 
+    // CSS Values 4 section 10.12: a calculation in an integer's place is clamped to what the function takes.
+    [Theory]
+    [InlineData("steps(calc(2 * sign(1em - 1000px)), jump-none)", "steps(2, jump-none)")]
+    [InlineData("steps(calc(2 * sign(1em - 1000px)), start)", "steps(1, start)")]
+    public void CalculatedStepCounts(string written, string expected) => Assert.Equal(expected, Value("transition-timing-function", written));
+
     // CSS Borders 4 section 7: default reference boxes are left out and two alike shapes are one.
     [Theory]
     [InlineData("circle() half-border-box", "circle()")]

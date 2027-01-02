@@ -312,7 +312,9 @@ internal static partial class CanonicalValueText
             return null;
         }
 
-        int at = items.FindIndex(x => x.Kind == CssTokenKind.Dimension || (x.Kind == CssTokenKind.Function && x.IsDimension));
+        // A math function may be one of the axis numbers: the angle is the dimension, or the function that does not come to a number.
+        int at = items.FindIndex(x => x.Kind == CssTokenKind.Dimension
+            || (x.Kind == CssTokenKind.Function && x.IsDimension && !CssQuantity.TryParse(CssTree.ParseComponentValueList(x.Text).Values, QuantityKinds.Number, out _)));
         if (at < 0)
         {
             return null;
