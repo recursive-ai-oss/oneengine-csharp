@@ -783,6 +783,20 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal("120px", Width(page));
     }
 
+    // A range of no length puts its keyframes nowhere, which is told apart from a place that is not known yet.
+    [Theory]
+    [InlineData("contain 50% contain 50%", true)]
+    [InlineData("contain 0% contain 100%", false)]
+    public void KeyframesOfAnEmptyAttachmentRangeSaySo(string range, bool empty)
+    {
+        using var page = Page($"@keyframes r{{cover 0%{{width:10px}}cover 100%{{width:20px}}}}#t{{height:50px;animation:r linear both;animation-timeline:view();animation-range:{range}}}",
+            "<div id=s><div style='height:200px'></div><div id=t></div><div style='height:400px'></div></div>");
+        Scroll(page, 150);
+        AnimationKeyframe frame = page.GetAnimations()[0].GetKeyframes().First(k => k.TimelineOffset is not null);
+        Assert.Equal(empty, frame.IsAttachmentRangeEmpty);
+        Assert.Equal(empty, double.IsNaN(frame.ComputedOffset));
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();

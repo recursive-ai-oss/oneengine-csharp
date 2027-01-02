@@ -965,6 +965,7 @@ public sealed partial class InteractivePage
                     if (result[i].TimelineOffset is not null)
                     {
                         result[i].ComputedOffset = AnimationController.ReportedOffset(placed.Offsets[i]);
+                        result[i].IsAttachmentRangeEmpty = placed.ZeroLength;
                     }
                 }
             }
