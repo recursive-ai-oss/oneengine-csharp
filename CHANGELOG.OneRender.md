@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in blocks a spanner splits)
+
+- A positioned box placed from the bottom of a block that a `column-span: all` box splits is placed from the end of the part after the spanner and cut by the columns there (CSS Multi-column Layout 1 section 6).
+
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
 - Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).
