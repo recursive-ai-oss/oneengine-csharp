@@ -25,6 +25,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Damage computation keeps its working arrays per thread; another thread can no longer take them from a shared pool, which made a later frame allocate.
 
+### Fixed (SVG images with a zero width)
+
+- An SVG image that states a width of zero and has a `viewBox` takes its height from the ratio, whatever height it states: 0 by 0 where the width is not stretched, as in Chrome.
+
 ### Fixed (SVG images with a zero height)
 
 - An SVG image that states a width and a height of zero takes its height from the width and the viewBox, as in Chrome.
