@@ -17,9 +17,8 @@ internal sealed class OutOfFlowOrder
     private int[] _unitOwner = new int[64];
     private int[] _newPlace = new int[64];
 
-    // For each out-of-flow box cut into several pieces: how many there are, and the place its first piece takes among the others.
-    private int[] _pieces = [];
-    private int[] _firstBefore = [];
+    // For each out-of-flow box that stands among the entries: the place of the last of its pieces.
+    private int[] _lastPiece = [];
     private FragmentTree _tree = null!;
     private BoxTree _boxes = null!;
 
@@ -98,8 +97,8 @@ internal sealed class OutOfFlowOrder
 
         // An out-of-flow box goes before the first entry that comes from a later sibling of its own, where the walk had that sibling first.
         // Only siblings are compared: elsewhere the walk's order stands, which carries the `order` of flex and grid items.
-        // A box cut into pieces (columns, pages) is one element of that order: its pieces go together, where the first of them goes, and
-        // the positioned boxes inside any of them come after the last (CSS 2 Appendix E step 8).
+        // A box cut into pieces (columns, pages) is one element of that order: the positioned boxes inside any of them come after the
+        // last one (CSS 2 Appendix E step 8).
         int blocks = 0;
         for (int k = 0; k < count; k = _unitEndAt[k])
         {
@@ -110,26 +109,25 @@ internal sealed class OutOfFlowOrder
                 int parent = _boxes.ParentOf(head);
                 int before = parent < 0 ? k : Math.Min(k, EarliestOfRanks(rest, _boxRankEnd[head], _boxRankEnd[parent]));
                 at = ((long)before << 32) | (uint)_boxRank[head];
-                if (split && _pieces[head] > 1)
-                {
-                    if (_firstBefore[head] < 0)
-                    {
-                        _firstBefore[head] = before;
-                    }
-
-                    for (int m = k; m < _unitEndAt[k]; m++)
-                    {
-                        _unitOwner[m] = m + 1;
-                        _starts[blocks] = m;
-                        _blocks[blocks++] = SplitKey(_firstBefore[head], RankOf(sortFrags[m]), m);
-                    }
-
-                    continue;
-                }
-
                 if (split)
                 {
                     at = SplitKey(before, _boxRank[head], k);
+                    int last = _lastPiece[head];
+                    if (last != k && _unitEndAt[k] > k + 1)
+                    {
+                        int after = parent < 0 ? last : Math.Min(last, EarliestOfRanks(rest, _boxRankEnd[head], _boxRankEnd[parent]));
+                        _unitOwner[k] = k + 1;
+                        _starts[blocks] = k;
+                        _blocks[blocks++] = at;
+                        for (int m = k + 1; m < _unitEndAt[k]; m++)
+                        {
+                            _unitOwner[m] = m + 1;
+                            _starts[blocks] = m;
+                            _blocks[blocks++] = SplitKey(after, RankOf(sortFrags[m]), m);
+                        }
+
+                        continue;
+                    }
                 }
             }
 
@@ -182,14 +180,14 @@ internal sealed class OutOfFlowOrder
         }
 
         bool split = false;
-        Array.Clear(_pieces, 0, _boxes.Count);
+        Array.Fill(_lastPiece, -1, 0, _boxes.Count);
         for (int k = 0; k < count; k++)
         {
             if (IsOutOfFlowFragment(sortFrags[k]))
             {
                 int box = _tree.BoxOf(sortFrags[k]);
-                split |= ++_pieces[box] > 1;
-                _firstBefore[box] = -1;
+                split |= _lastPiece[box] >= 0;
+                _lastPiece[box] = k;
             }
         }
 
@@ -252,8 +250,7 @@ internal sealed class OutOfFlowOrder
         {
             _boxRank = new int[Math.Max(count, _boxRank.Length * 2)];
             _boxRankEnd = new int[_boxRank.Length];
-            _pieces = new int[_boxRank.Length];
-            _firstBefore = new int[_boxRank.Length];
+            _lastPiece = new int[_boxRank.Length];
         }
 
         Array.Clear(_boxRank, 0, count);
