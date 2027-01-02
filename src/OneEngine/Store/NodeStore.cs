@@ -272,8 +272,11 @@ public sealed partial class NodeStore : IStyleHolder
         s = Count;
         if (s == Kinds.Length)
         {
-            // Doubling while a document is built; by a quarter once its columns have been trimmed.
+            // Doubling while a document is built. The first growth after its columns were trimmed is by a quarter, which is all a few
+            // late nodes need; a document that grows again is being added to, and doubles: by quarters it would allocate and copy
+            // every column several times over.
             int more = _trimmed ? Kinds.Length / 4 : Kinds.Length;
+            _trimmed = false;
             Grow((int)Math.Min((long)Kinds.Length + more, Array.MaxLength));
         }
 
