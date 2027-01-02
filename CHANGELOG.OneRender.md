@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (display: contents in fieldsets and form fields)
+
+- The rendered legend is found through a `display: contents` fieldset, and a legend added later under a `display: contents` element of a fieldset takes that place.
+- Form fields (`input`, `select`, `textarea`, `progress`, `meter`) with `display: contents` generate no boxes, also for content added later.
+
 ### Changed (run-in boxes)
 
 - A `display: run-in` box that has no block to run into, or that holds a block, is a block box (as in the CSS 2.1 drafts) instead of staying inline. It runs in again, or stops, when the block after it changes whether it starts a formatting context.

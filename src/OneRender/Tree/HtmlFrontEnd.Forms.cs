@@ -1556,7 +1556,7 @@ public sealed partial class HtmlFrontEnd
     // box for the fieldset. It keeps the style it inherited from its parent element.
     private void HoistRenderedLegend(StyleSource styles, LayoutNode element, int node)
     {
-        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") || !IsRenderedLegend(styles, element))
+        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") && !IsContents(styles, element.Parent) || !IsRenderedLegend(styles, element))
         {
             return;
         }
@@ -1838,7 +1838,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         LayoutNode fieldset = element.Parent;
-        while (!fieldset.IsNull && fieldset.Kind == NodeKind.Element && !IsHtmlTag(fieldset, "fieldset") && IsContents(styles, fieldset))
+        while (!fieldset.IsNull && fieldset.Kind == NodeKind.Element && IsContents(styles, fieldset))
         {
             fieldset = fieldset.Parent;
         }

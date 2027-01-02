@@ -244,7 +244,8 @@ public sealed partial class BoxTree
         {
             // CSS Display 3 §2.5: the element generates no box and its children are generated as if they were its parent's children;
             // replaced elements and br have no children to promote, so they generate nothing.
-            if (replaced == ReplacedKind.None && !isBr && (kind == StyledNodeKind.Element || (kind is StyledNodeKind.Before or StyledNodeKind.After or StyledNodeKind.ScrollMarker && st.FirstChildOf(s) >= 0)))
+            // Form fields cannot be unboxed either: display: contents computes to none for them (CSS Display 3, appendix B).
+            if (replaced == ReplacedKind.None && !isBr && !(kind == StyledNodeKind.Element && IsField(v.Control)) && (kind == StyledNodeKind.Element || (kind is StyledNodeKind.Before or StyledNodeKind.After or StyledNodeKind.ScrollMarker && st.FirstChildOf(s) >= 0)))
             {
                 PushFrame(s, st.FirstChildOf(s), -1, -1);
             }
@@ -515,6 +516,11 @@ public sealed partial class BoxTree
             MakeContinuations(splitBase, leafBlockFrame);
         }
     }
+
+    // The controls made from input, select, textarea, progress and meter elements.
+    private static bool IsField(Forms.ControlKind control) => control is Forms.ControlKind.TextField or Forms.ControlKind.Password or Forms.ControlKind.ButtonInput
+        or Forms.ControlKind.Checkbox or Forms.ControlKind.Radio or Forms.ControlKind.Range or Forms.ControlKind.TextArea or Forms.ControlKind.SelectMenu
+        or Forms.ControlKind.SelectList or Forms.ControlKind.Progress or Forms.ControlKind.Meter or Forms.ControlKind.Temporal;
 
     // HTML rendering section 15.5.4: the contents of a closed details element are not rendered, so they have no boxes and every query for
     // them answers with an empty rectangle. (An author's content-visibility: hidden keeps its contents laid out; see ComputedValues.SkipsContents.)
