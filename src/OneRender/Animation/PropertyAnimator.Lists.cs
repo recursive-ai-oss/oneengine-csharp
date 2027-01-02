@@ -448,8 +448,9 @@ internal static partial class PropertyAnimator
         var r = new GridTrackSize[a.Length];
         for (int i = 0; i < a.Length; i++)
         {
-            r[i] = BreadthMatches(a[i].Min, b[i].Min) && BreadthMatches(a[i].Max, b[i].Max)
-                ? new GridTrackSize(AddBreadth(a[i].Min, b[i].Min), AddBreadth(a[i].Max, b[i].Max))
+            bool low = BreadthMatches(a[i].Min, b[i].Min), high = BreadthMatches(a[i].Max, b[i].Max);
+            r[i] = (low && high) || ((low || high) && IsMinMax(a[i]) && IsMinMax(b[i]))
+                ? new GridTrackSize(low ? AddBreadth(a[i].Min, b[i].Min) : b[i].Min, high ? AddBreadth(a[i].Max, b[i].Max) : b[i].Max)
                 : b[i];
         }
 

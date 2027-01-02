@@ -101,4 +101,15 @@ public class PaintAndMotionOrderTests
         page.Advance(16);
         Assert.Equal("minmax(24px, 2fr)", page.GetAnimatedComputedValue(md.GetElementById("g"), "grid-template-columns"));
     }
+
+    // The same for composition: the minimums add while the maximum takes the added one.
+    [Fact]
+    public void TheMinimumOfATrackAddsWhileItsMaximumCannot()
+    {
+        (InteractivePage page, MutableDocument md) = Mutable("<!doctype html><div id=g style='grid-template-columns:minmax(10px,2fr);"
+            + "animation:10s -5s linear paused a;animation-composition:add'></div>"
+            + "<style>@keyframes a{from,to{grid-template-columns:minmax(30px,auto)}}</style>");
+        page.Advance(16);
+        Assert.Equal("minmax(40px, auto)", page.GetAnimatedComputedValue(md.GetElementById("g"), "grid-template-columns"));
+    }
 }
