@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (unbreakable boxes and fixed boxes in columns)
+
+- Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).
+- When the widows rule cannot be met, a column or page breaks after the fewest lines that keep the orphans rule, so the most lines follow (CSS Fragmentation 3 section 4.4).
+- A float that reaches past its block is no longer left in one column when another multi-column container follows.
+- The blocks around an unbreakable box that starts a column and is taller than it reach to its end (CSS Fragmentation 3 section 4.1).
+- A fixed box inside a positioned box that the columns cut is no longer cut with it (CSS Positioned Layout 3 section 2.1).
 ### Fixed (breaks below floats and before flex lines)
 
 - A column or page can end between a float and the formatting context root the float pushed down (CSS Fragmentation 3 section 4.1).

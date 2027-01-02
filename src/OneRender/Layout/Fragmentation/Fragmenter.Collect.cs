@@ -170,6 +170,9 @@ internal sealed partial class Fragmenter
     private Span2[] _floats = new Span2[16];
     private int _flN;
 
+    /// <summary>Forgets the floats noted for columns; a layout calls this before it plans its first container.</summary>
+    internal void ForgetFloats() => _floatReach.Clear();
+
     // Floats reaching below the in-flow block that contains them (strip coordinates by fragment): the block's fragmentainer range grows to hold them.
     private readonly Dictionary<int, double> _floatReach = new();
 
@@ -318,7 +321,12 @@ internal sealed partial class Fragmenter
         _cn = 0;
         _fn = 0;
         _flN = 0;
-        _floatReach.Clear();
+        // Columns are all planned before any is cut, so one container's entries stay while the next is collected.
+        if (kind == FragmentationKind.Page)
+        {
+            _floatReach.Clear();
+        }
+
         _overflowReach = 0;
         _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
@@ -372,8 +380,17 @@ internal sealed partial class Fragmenter
                     {
                         _floatReach[_walk[top].Frag] = reach;
                     }
+                    else
+                    {
+                        _floatReach.Remove(_walk[top].Frag);
+                    }
 
                     _walk[top - 1].FloatReach = Math.Max(_walk[top - 1].FloatReach, reach);
+                }
+
+                else if (_floatReach.Count > 0)
+                {
+                    _floatReach.Remove(_walk[top].Frag);
                 }
 
                 EndGap(top);
