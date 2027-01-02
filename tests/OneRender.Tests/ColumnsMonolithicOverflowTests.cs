@@ -70,4 +70,26 @@ public class ColumnsMonolithicOverflowTests
         Assert.Equal(s.Bottom + 30, b[0].Bottom, 2);
         Assert.Equal(s.Bottom, b[1].Y, 2);
     }
+
+    [Fact]
+    public void TheBlockAroundAnUnbreakableBoxThatStartsAColumnReachesItsEnd()
+    {
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:60px;width:100px'><div id=b style='height:150px'>"
+            + "<div style='contain:size;height:100px'></div><div style='height:60px'></div></div></div>");
+        Rect[] b = l.Pieces("b");
+        Assert.Equal(2, b.Length);
+        Assert.Equal(100, b[0].Height, 2);
+        Assert.Equal(50, b[1].Height, 2);
+    }
+
+    [Fact]
+    public void AFixedBoxInsideAColumnedPositionedBoxIsNotCut()
+    {
+        // CSS Position 3 section 2.1: the viewport holds the fixed box, so the columns are no fragmentation context of it.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:100px;width:100px'><div style='position:relative'>"
+            + "<div style='position:absolute;height:150px;width:10px'><div id=f style='position:fixed;height:150px;width:30px'></div></div></div></div>");
+        Assert.Equal(150, Assert.Single(l.Pieces("f")).Height, 2);
+    }
 }

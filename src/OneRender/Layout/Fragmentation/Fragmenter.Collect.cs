@@ -161,6 +161,10 @@ internal sealed partial class Fragmenter
     private int[] _nextForced = new int[65];
     private Filler[] _fillers = new Filler[16];
 
+    // The monolithic boxes met while collecting columns, in walk order. Columns break around them without fillers.
+    private (double Top, double Bottom)[] _columnMono = new (double, double)[16];
+    private int _columnMonoCount;
+
     // Whether the container being collected is filled in order (not balanced): only then is a float cut where its column ends.
     private bool _floatsBreak;
 
@@ -317,6 +321,7 @@ internal sealed partial class Fragmenter
         _noWidows = kind == FragmentationKind.Column && _boxes.Make(tree.BoxOf(root)).Values.Ext.Continue == 1;
         _cn = 0;
         _fn = 0;
+        _columnMonoCount = 0;
         _flN = 0;
         _floatReach.Clear();
         _overflowReach = 0;
@@ -1486,6 +1491,15 @@ internal sealed partial class Fragmenter
                 }
 
                 AddMonoFiller(wi, top, bottom, in v, wholeGroup: box.Context is FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup);
+                if (_kind == FragmentationKind.Column && v.Floating == FloatKind.None && bottom - top > Eps)
+                {
+                    if (_columnMonoCount == _columnMono.Length)
+                    {
+                        Array.Resize(ref _columnMono, _columnMono.Length * 2);
+                    }
+
+                    _columnMono[_columnMonoCount++] = (top, bottom);
+                }
             }
 
             return;

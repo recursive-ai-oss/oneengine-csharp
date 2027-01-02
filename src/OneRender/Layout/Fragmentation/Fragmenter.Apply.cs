@@ -936,6 +936,30 @@ internal sealed partial class Fragmenter
             }
         }
 
+        // In columns the boxes are kept apart from the fillers (CSS Break 4 section 4.1).
+        lo = 0;
+        hi = _columnMonoCount;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (_columnMono[mid].Top < start - Eps)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        for (int i = lo; i < _columnMonoCount && i < lo + 16 && _columnMono[i].Top <= start + Eps; i++)
+        {
+            if (_columnMono[i].Bottom - _columnMono[i].Top > height + Eps)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -1634,6 +1658,11 @@ internal sealed partial class Fragmenter
             }
         }
 
+        if (HeldByViewport(_boxes.Make(_t.BoxOf(c))))
+        {
+            return false;
+        }
+
         for (int fi = pi; fi >= 1; fi--)
         {
             if (_af[fi].Src < 0)
@@ -1649,6 +1678,28 @@ internal sealed partial class Fragmenter
         }
 
         return false;
+    }
+
+    // CSS Position 3 section 2.1: a fixed box that no ancestor contains is held by the viewport, outside the columns, so a positioned
+    // box around it that the columns cut does not cut it. The nearest 256 ancestors are asked; past them it counts as contained.
+    private static bool HeldByViewport(Box box)
+    {
+        if (box.Values.Position != PositionKind.Fixed)
+        {
+            return false;
+        }
+
+        int left = 256;
+        for (Box a = box.Parent; !a.IsNull; a = a.Parent)
+        {
+            ref readonly ComputedValues v = ref a.Values;
+            if (v.CreatesTransformContext || v.CreatesFilterContainingBlock || v.CreatesFilterContainingBlockOnInline || v.HasLayoutOrPaintContainment || --left < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The root of a vertical flow is cut along its block axis, which the box's physical insets reach from either side, so an absolutely
