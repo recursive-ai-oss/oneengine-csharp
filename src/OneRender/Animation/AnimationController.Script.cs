@@ -747,6 +747,25 @@ internal sealed partial class AnimationController
 
     // ------------------------------------------------------------------------------------------------------------ script keyframes
 
+    // CSS Variables 1 section 3: var() in a script's keyframe value is substituted with the element's computed custom properties, as the
+    // value of a custom property of the element would be. Null when it comes to nothing, or to text that attr() tainted, which a keyframe
+    // must not put where a URL can be read.
+    private string? SubstituteScriptValue(StyledTree tree, int node, string raw)
+    {
+        const string Name = "--onerender-keyframe";
+        int source = tree.SourceIndexOf(node);
+        if (source < 0 || _styles.IsNull || !IsCustomValue(raw))
+        {
+            return null;
+        }
+
+        RecursiveAI.OneHtml.Node element = _styles.Document.GetNode(source);
+        var overrides = new RecursiveAI.OneHtml.Css.CustomPropertyOverrides();
+        overrides.Set(element, Name, raw, RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Animation);
+        var style = _styles.GetStyle(element, overrides);
+        return style.TryGetCustomProperty(Name, out string value) && !style.IsTainted(Name) ? value : null;
+    }
+
     private void ResolveScriptTracks(StyledTree tree, ElementEffects e, int node, AnimationInstance inst)
     {
         ScriptKeyframe[] frames = inst.ScriptFrames;
@@ -772,7 +791,12 @@ internal sealed partial class AnimationController
                 var declaration = new StyleDeclaration();
                 foreach (KeyValuePair<string, string> v in written)
                 {
-                    declaration.TrySetFor(v.Key, ScriptEffects.Declared(v.Key, v.Value), e.Base.WritingMode, e.Base.Direction == DirectionKind.Rtl);
+                    string? value = v.Value.Contains("var(", StringComparison.OrdinalIgnoreCase) ? SubstituteScriptValue(tree, node, v.Value) : v.Value;
+                    if (value is not null)
+                    {
+                        string name = v.Key == "baseline-shift" ? "vertical-align" : v.Key;
+                        declaration.TrySetFor(name, ScriptEffects.Declared(name, value), e.Base.WritingMode, e.Base.Direction == DirectionKind.Rtl);
+                    }
                 }
 
                 frames[b].Declaration = declaration;

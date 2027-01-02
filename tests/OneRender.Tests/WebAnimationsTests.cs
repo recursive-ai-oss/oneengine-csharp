@@ -747,4 +747,17 @@ public class WebAnimationsTests
         // The keyframes keep the style sheet's ease.
         Assert.Equal(0.8, Opacity(p, "a"), 1);
     }
+
+    [Fact]
+    public void VarInAScriptKeyframeReadsTheElementAndFollowsIt()
+    {
+        var doc = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse(Ix.Head + "<div id=a style='--x:100px;position:relative'>x</div></body></html>");
+        InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        p.Animate(Ix.Id(p, "a"), [new AnimationKeyframe().Set("left", "var(--x)"), new AnimationKeyframe().Set("left", "var(--x)")], new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+        p.Advance(0);
+        Assert.Equal("100px", p.GetResolvedValue(Ix.Id(p, "a"), "left"));
+        doc.GetElementById("a")!.SetAttribute("style", "--x:200px;position:relative");
+        p.Advance(100);
+        Assert.Equal("200px", p.GetResolvedValue(Ix.Id(p, "a"), "left"));
+    }
 }

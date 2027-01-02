@@ -65,7 +65,7 @@ public sealed partial class InteractivePage
     /// anything that reads the page. An element without a box then shows no effect until it has one.
     /// </remarks>
     /// <param name="target">An element of the page.</param>
-    /// <param name="keyframes">The keyframes in property/value form; may be empty. Values come out of the style system, so <c>var()</c> is not available in them.</param>
+    /// <param name="keyframes">The keyframes in property/value form; may be empty. A <c>var()</c> in a value reads the element's custom properties and follows them.</param>
     /// <param name="timing">The timing; null means the specification's defaults (duration auto = 0, one iteration, no fill).</param>
     /// <param name="composite">The effect's composite operation; keyframes may override it.</param>
     /// <param name="timeline">The timeline; null is the default document timeline.</param>

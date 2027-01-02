@@ -133,10 +133,11 @@ internal static class ScriptEffects
                         f.Custom.Add(v);
                     }
                 }
-                else if (LogicalProperties.IsLogical(v.Key))
+                // A value with var() is written again for the element, and so is a flow-relative property.
+                else if (LogicalProperties.IsLogical(v.Key) || v.Value.Contains("var(", StringComparison.OrdinalIgnoreCase))
                 {
                     f.Written ??= NotCustom(k);
-                    f.ContextBound |= AnimationController.DependsOnContext(v.Key, v.Value);
+                    f.ContextBound |= AnimationController.DependsOnContext(v.Key, v.Value) || v.Value.Contains("var(", StringComparison.OrdinalIgnoreCase);
                 }
                 else
                 {
