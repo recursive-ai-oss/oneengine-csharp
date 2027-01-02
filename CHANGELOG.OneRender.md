@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (counter styles named by ::part() rules)
+
+- A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+
 ### Fixed (attr() text carried by animations and transitions)
 
 - Text made from `attr()` stays barred from URLs when an animation or a transition carries it, including in the standard properties a keyframe sets from such a value (CSS Values 5 section 8.7.2). It could reach `url()` or `image-set()` before.
@@ -162,7 +166,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (shape-outside)
 
-- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+- A float shape edge within two hundredths of a pixel of a sixteenth is taken to be there, so a shape drawn with curves places text where the same basic shape does; other edges stay where the shape puts them.
 
 ### Fixed (align-content on table parts)
 
