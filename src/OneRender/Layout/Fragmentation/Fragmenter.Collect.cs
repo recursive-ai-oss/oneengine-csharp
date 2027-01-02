@@ -176,6 +176,9 @@ internal sealed partial class Fragmenter
     // The lowest bottom edge of in-flow boxes that overflow their parent block, in strip coordinates: balanced columns hold it too.
     private double _overflowReach;
 
+    // The lowest bottom edge of a box among that overflow that asks not to be broken inside.
+    private double _overflowKeptReach;
+
     // The highest place from which the flow's last content, overflowing its box, offers breaks between its own boxes.
     private double _trailingFrom = double.PositiveInfinity;
     private Walk[] _walk = new Walk[32];
@@ -317,6 +320,7 @@ internal sealed partial class Fragmenter
         _flN = 0;
         _floatReach.Clear();
         _overflowReach = 0;
+        _overflowKeptReach = 0;
         _trailingFrom = double.PositiveInfinity;
         _spanTmpN = 0;
         _repeats.Clear();
@@ -1040,6 +1044,11 @@ internal sealed partial class Fragmenter
             {
                 return;
             }
+
+            if (AvoidInside(box.Values.BreakInside))
+            {
+                _overflowKeptReach = Math.Max(_overflowKeptReach, bottom);
+            }
         }
         else if (kind != FragmentKind.Line)
         {
@@ -1191,10 +1200,10 @@ internal sealed partial class Fragmenter
 
                 NoteRowChild(cTop, isFloat ? cBot + floatMargin : cTop, !isFloat);
             }
-            else if (isFloat && (_kind == FragmentationKind.Page || !AvoidInside(v.BreakInside)))
+            else if (isFloat)
             {
-                // A float that may break reaches the fragmentainers below its block's end, so the block's fragmentainer range must
-                // reach them too (Fragmentation 3 section 5.1); one that must stay whole is moved as a unit and needs no reach.
+                // A float reaches the fragmentainers below its block's end, whether it is cut there or moved there whole, so the
+                // block's fragmentainer range must reach them too (Fragmentation 3 section 5.1).
                 _walk[wi].FloatReach = Math.Max(_walk[wi].FloatReach, cBot);
             }
 
@@ -1358,6 +1367,14 @@ internal sealed partial class Fragmenter
                 // The space between the items of a grid is tracks, gutters and the items' own margins, which lie inside their rows (CSS
                 // Grid 2 section 12): a break there cuts off no more than a gutter, and the rows with nothing in them can be cut anywhere.
                 double gutter = _walk[wi].Overlapping ? RowGutter(_walk[wi].Frag) : double.PositiveInfinity;
+                if (_walk[wi].Overlapping && _cn > before && !_c[_cn - 1].Forced && v.MarginTop.Kind == LengthKind.Px && v.MarginTop.Value > 0
+                    && _boxes.Make(_t.BoxOf(_walk[wi].Frag)) is { Context: FormattingContext.Flex } line && line.Values.FlexWrap == FlexWrapKind.NoWrap
+                    && line.Values.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse)
+                {
+                    // The margin of an item in a row is part of the one flex line, so a break in it takes nothing off what comes before the item.
+                    _c[_cn - 1].Ys = Math.Max(_c[_cn - 1].Ye, Math.Min(_c[_cn - 1].Ys, cTop - v.MarginTop.Value));
+                }
+
                 if (!double.IsPositiveInfinity(gutter) && _cn > before && !_c[_cn - 1].Forced)
                 {
                     double next = cTop - Math.Max(0, BlockMargin(v.MarginTop, _t.BorderBoxOf(_walk[wi].Frag).Width));

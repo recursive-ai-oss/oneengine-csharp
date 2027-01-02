@@ -120,6 +120,7 @@ public sealed partial class Painter
         _tree = fragments;
         _undecoratedStamp++;
         _boxes = fragments.Boxes;
+        using VisitedPaintScope visited = _boxes.BeginVisitedPaint();
         _list = retained.Current;
         _list.RemapClashes = true;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;

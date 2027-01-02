@@ -211,6 +211,7 @@ public sealed partial class StyledTree : IStyleHolder
         _foreign.Clear();
         _paintSource.Clear();
         _foreignTail.Clear();
+        ClearVisitedMarkup();
         _firstLine.Clear();
         _firstLineBackground.Clear();
         _lineOwners.Clear();
@@ -618,39 +619,14 @@ public sealed partial class StyledTree : IStyleHolder
         if ((_chg[i] & (byte)NodeChanges.Style) == 0)
         {
             _oldStyle[i] = _style[i];
-            _oldCustom[i] = _custom[i];
-            _oldCascade[i] = _custom[i];
+            // For the node being computed, the values before this restyle are the pending ones (see RestyleCustom).
+            _oldCustom[i] = _customDirty && _priorNode == i ? _customPrevious : _custom[i];
+            _oldCascade[i] = _priorNode == i ? _priorCascade : _custom[i];
         }
 
         _style[i] = style.Index;
         NoteImages(style);
         Note(i, (byte)NodeChanges.Style);
-    }
-
-    private Dictionary<int, StyleId>? _unvisited;
-
-    /// <summary>The style a node had before its visited-link colors were put on it; queries answer from it so the history cannot be read back.</summary>
-    internal bool TryGetUnvisitedStyle(int i, out StyleId style)
-    {
-        if (_unvisited is not null && _unvisited.TryGetValue(i, out style))
-        {
-            return true;
-        }
-
-        style = default;
-        return false;
-    }
-
-    internal void SetUnvisitedStyle(int i, StyleId style)
-    {
-        if (style.IsNone)
-        {
-            _unvisited?.Remove(i);
-        }
-        else
-        {
-            (_unvisited ??= new())[i] = style;
-        }
     }
 
     internal int ColumnSpanOf(int i) => _span[i] & 0x7FF;

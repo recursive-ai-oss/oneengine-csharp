@@ -131,7 +131,7 @@ public static class AccessibilityFacts
     {
         var trace = new PaintTrace();
         var list = new DisplayList();
-        page.Paint(list, new Painter { Observer = trace }, cancellationToken);
+        page.Paint(list, new Painter { Observer = trace, UnvisitedOnly = true }, cancellationToken);
         return FromLayout(page, queries, list, trace, options, context, cancellationToken);
     }
 }

@@ -157,6 +157,9 @@ public static class ComputedStyleSerializer
                     return layers.ToString();
                 }
 
+            case "border-radius":
+                return Radius(node);
+
             // The engine expands these itself, so the computed style under it does not have their longhands.
             case "scroll-timeline":
             case "view-timeline":
@@ -201,6 +204,44 @@ public static class ComputedStyleSerializer
             "-webkit-text-stroke-width" => other == "0" ? "0px" : other,
             _ => other,
         };
+    }
+
+    // CSS Backgrounds 3 section 4.1: the four horizontal radii, then after a slash the four vertical ones where they differ, each list as
+    // short as it says the same.
+    private static string? Radius(StyledNode node)
+    {
+        var horizontal = new string[4];
+        var vertical = new string[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (Modeled(RadiusLonghands[i], node) is not { Length: > 0 } radius)
+            {
+                return null;
+            }
+
+            // The space between the two radii is the one outside any function.
+            int split = -1;
+            for (int at = 0, depth = 0; at < radius.Length && split < 0; at++)
+            {
+                depth += radius[at] == '(' ? 1 : radius[at] == ')' ? -1 : 0;
+                split = depth == 0 && radius[at] == ' ' ? at : -1;
+            }
+
+            horizontal[i] = split < 0 ? radius : radius[..split];
+            vertical[i] = split < 0 ? radius : radius[(split + 1)..];
+        }
+
+        string across = Shortest(horizontal), down = Shortest(vertical);
+        return across == down ? across : across + " / " + down;
+    }
+
+    private static readonly string[] RadiusLonghands = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"];
+
+    // CSS Values 4: of four values for the sides or corners, those that repeat the opposite one are left out.
+    private static string Shortest(string[] four)
+    {
+        int count = four[3] != four[1] ? 4 : four[2] != four[0] ? 3 : four[1] != four[0] ? 2 : 1;
+        return string.Join(' ', four, 0, count);
     }
 
     // CSS Fonts 5 §2.5: from-font takes the metric's ratio from the first available font, written as the number it is; ex-height is the

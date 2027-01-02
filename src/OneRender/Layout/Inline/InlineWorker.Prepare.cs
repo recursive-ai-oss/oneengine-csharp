@@ -528,7 +528,8 @@ internal sealed partial class InlineWorker
             int end = e.Start + e.Len;
             for (int p = Math.Max(1, e.Start); p < end; p++)
             {
-                if (_opp[p] != OppNone || _gs[p] == 0)
+                // Unless loose, only a character from U+3000 up is ever allowed a break here.
+                if (_opp[p] != OppNone || _gs[p] == 0 || (!loose && _t[p] < '\u3000'))
                 {
                     continue;
                 }
@@ -1738,6 +1739,7 @@ internal sealed partial class InlineWorker
         e.RubyL = e.RubyR = 0;
         e.RubyTop = 0;
         e.RubyUnder = 0;
+        e.RubyUnderHeld = false;
         if ((b.Flags & BoxTraits.RubyColumn) != 0 && (bv.Frame == FlowFrame.HorizontalTb || !bv.IsFlowRoot) && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
         {
             // CSS Ruby 1 section 3.6: a ruby column sits on its bases' baseline, and the annotation rows above and below it hang outside the
@@ -1840,7 +1842,7 @@ internal sealed partial class InlineWorker
         {
             e.Base = m.Top + (bv.IsScrollContainer ? Math.Clamp(lastSet, 0, bb.Height) : lastSet);
         }
-        else if (b.Kind == BoxKind.Container && (b.Context is FormattingContext.Flex or FormattingContext.Grid || (source == 1 && b.Context != FormattingContext.Table)) && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
+        else if (b.Kind == BoxKind.Container && (b.Context is FormattingContext.Flex or FormattingContext.Grid || bv.Display.IsMath || (source == 1 && b.Context != FormattingContext.Table)) && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
         {
             // Flexbox §8.5 and Grid §11.6: an inline flex or grid container sits on the first baseline set it computed, whatever its
             // overflow. Reading it from the container keeps it right when the container was only measured, with no line boxes of its
@@ -2261,9 +2263,10 @@ internal sealed partial class InlineWorker
 
     // How far down the base row the atomic inlines in its bases reach, measured from the row's top; 0 without any.
 
-    private static double BaseAtomicBottom(Fragment table)
+    private static double BaseAtomicBottom(Fragment table, out double textBottom)
     {
         double bottom = 0;
+        textBottom = 0;
         if (FindRubyBaseRow(table, out Fragment row, out _, out _, out _))
         {
             for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
@@ -2272,9 +2275,14 @@ internal sealed partial class InlineWorker
                 {
                     for (Fragment c = line.FirstChild; !c.IsNull; c = c.NextSibling)
                     {
+                        double end = cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height;
                         if (c.Kind == FragmentKind.Box && c.Box.IsAtomicInline)
                         {
-                            bottom = Math.Max(bottom, cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height);
+                            bottom = Math.Max(bottom, end);
+                        }
+                        else if (c.Kind == FragmentKind.Text && c.BorderBox.Width > 0)
+                        {
+                            textBottom = Math.Max(textBottom, end);
                         }
                     }
                 }
@@ -2282,6 +2290,48 @@ internal sealed partial class InlineWorker
         }
 
         return bottom;
+    }
+
+    // How much of the last under annotation row lies below the lowest atomic inline in it; 0 when the row holds text or no such box.
+    private static double UnderAnnotationSlack(Fragment table)
+    {
+        if (!FindRubyBaseRow(table, out Fragment row, out _, out _, out _))
+        {
+            return 0;
+        }
+
+        double slack = 0;
+        for (row = row.NextSibling; !row.IsNull; row = row.NextSibling)
+        {
+            if (row.Kind != FragmentKind.Box)
+            {
+                continue;
+            }
+
+            double bottom = 0;
+            for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
+            {
+                for (Fragment line = cell.FirstChild; !line.IsNull; line = line.NextSibling)
+                {
+                    for (Fragment c = line.FirstChild; !c.IsNull; c = c.NextSibling)
+                    {
+                        if (c.Kind == FragmentKind.Text && c.BorderBox.Width > 0)
+                        {
+                            return 0;
+                        }
+
+                        if (c.Kind == FragmentKind.Box && c.Box.IsAtomicInline)
+                        {
+                            bottom = Math.Max(bottom, cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height);
+                        }
+                    }
+                }
+            }
+
+            slack = bottom > 0 ? Math.Max(0, row.BorderBox.Height - bottom) : 0;
+        }
+
+        return slack;
     }
 
     private static bool FindRubyBaseRow(Fragment table, out Fragment row, out double x, out double top, out double height)

@@ -353,7 +353,12 @@ public sealed class DisplayListPdfWriter : IDisposable
         int count = list.Count;
         RectF r = region;
         // A list that stays as it is over many pages is indexed once, or a long document would look at every item on every page.
-        RectF[]? blocks = ReferenceEquals(list, UnchangingList) ? _blocks ??= BlockBounds(list) : null;
+        if (ReferenceEquals(list, UnchangingList) && !ReferenceEquals(list, _blocksOf))
+        {
+            (_blocksOf, _blocks) = (list, BlockBounds(list));
+        }
+
+        RectF[]? blocks = ReferenceEquals(list, UnchangingList) ? _blocks : null;
         for (int i = 0; i < count; i++)
         {
             if (blocks is not null && (i & (BlockSize - 1)) == 0 && !Meets(blocks[i / BlockSize], r))
@@ -393,6 +398,7 @@ public sealed class DisplayListPdfWriter : IDisposable
 
     private const int BlockSize = 64;
     private RectF[]? _blocks;
+    private DisplayList? _blocksOf;
 
     // Set by a caller that adds every page from one list it does not touch in between.
     internal DisplayList? UnchangingList { get; set; }

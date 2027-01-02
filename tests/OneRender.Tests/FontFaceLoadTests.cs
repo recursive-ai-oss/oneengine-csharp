@@ -53,3 +53,15 @@ public class FontFaceLoadTests
         Assert.Throws<ArgumentOutOfRangeException>(() => p.LoadFontFace(5));
     }
 }
+
+/// <summary>A name-defining rule inside <c>@starting-style</c> defines its name like any other (CSS Transitions 2 §3.2).</summary>
+public class StartingStyleFontFaceTests
+{
+    [Fact]
+    public void AFaceInStartingStyleIsKnown()
+    {
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { BaseUrl = "https://example.test/" };
+        InteractivePage p = InteractivePage.Create(MutableDocument.Parse("<!DOCTYPE html><style>@starting-style{@font-face{font-family:x;src:url(r)}}</style><p>"), options);
+        Assert.Equal("x", Assert.Single(p.GetFontFaces()).Family);
+    }
+}

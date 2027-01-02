@@ -1046,6 +1046,12 @@ public sealed partial class BlockLayoutEngine
             return;
         }
 
+        if (IsMathContainer(c, out var mathElement, out MathTag mathTag))
+        {
+            MathOpen(ni, c, mathElement, mathTag);
+            return;
+        }
+
         if (c.Context == FormattingContext.Flex)
         {
             FlexOpen(ni, c);

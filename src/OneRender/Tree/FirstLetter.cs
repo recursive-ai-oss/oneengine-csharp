@@ -14,7 +14,7 @@ public sealed partial class HtmlFrontEnd
 {
     private void AddFirstLetter(StyleSource styles, Node owner, int ownerIdx, PseudoElementKind letter = PseudoElementKind.FirstLetter, PseudoElementKind firstLine = PseudoElementKind.FirstLine)
     {
-        if (owner.IsNull || owner.Kind != NodeKind.Element || ownerIdx < 0)
+        if (owner.IsNull || owner.Kind != NodeKind.Element || owner.Namespace == ElementNamespace.MathMl || ownerIdx < 0)
         {
             return;
         }

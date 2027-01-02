@@ -4,6 +4,41 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (margins of row flex items across breaks)
+
+- A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
+
+### Fixed (ruby under a tall atomic inline)
+
+- An under annotation goes below an atomic inline in the base that reaches below the base text, and the line holds both (CSS Ruby 1 section 3.6).
+
+### Fixed (unbreakable floats inside a formatting context root)
+
+- A float with `break-inside: avoid` that does not fit its column moves to the next one also when it sits inside a `display: flow-root` that ends with it; the root and the boxes around it continue there (CSS Fragmentation 3 section 5.1).
+### Fixed (slotted legends and breaks in options)
+
+- The rendered legend of a fieldset is found in the flat tree, so a legend slotted into a fieldset in a shadow tree is one.
+- A `br` put into a list box option by script breaks no line.
+
+### Fixed (dimension attributes and computed values)
+
+- `width`, `height`, `hspace` and `vspace` on `marquee`, `width` on `col` and `height` on `tr` are part of the computed values, and a dimension attribute computes to its number (`00523` is `523px`).
+- An absolutely positioned element with no box has a computed `float` of `none`.
+
+### Fixed (table captions and fieldset legends)
+
+- A table's border and background start where a caption's margin box ends, so a negative caption margin puts them under the caption.
+- In vertical writing modes a fieldset draws its block-start border (left or right) behind the rendered legend, and the legend is as long as its content.
+
+### Fixed (display: contents in fieldsets and form fields)
+
+- The rendered legend is found through a `display: contents` fieldset, and a legend added later under a `display: contents` element of a fieldset takes that place.
+- Form fields (`input`, `select`, `textarea`, `progress`, `meter`) with `display: contents` generate no boxes, also for content added later.
+
+### Changed (run-in boxes)
+
+- A `display: run-in` box that has no block to run into, or that holds a block, is a block box (as in the CSS 2.1 drafts) instead of staying inline. It runs in again, or stops, when the block after it changes whether it starts a formatting context.
+
 ### Fixed (animating anchor sizes)
 
 - Animations and transitions of a width or height written with `anchor-size()` interpolate instead of switching.
@@ -19,6 +54,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (sticky boxes in single-axis scrollers)
 
 - The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (visited links and animations)
+
+- Animations and transitions run on the unvisited style of a visited link, so that computed values, animation and transition events and `GetAnimations` are the same for visited and unvisited links (Selectors 4 section 8.3). The `:visited` colors are applied only while painting.
+- A descendant of a visited link no longer inherits the visited color in what script reads.
+- The `:visited` colors of an inline svg are no longer in the markup the page keeps, and accessibility facts read the unvisited colors.
+- On a visited link whose `:visited` color differs, a transition of that color paints the target `:visited` color at once.
+
 ### Fixed (hover during boundary events)
 
 - The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.
@@ -28,6 +70,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
 - A box positioned by a scroller above an opacity group is no longer scrolled twice.
 - An absolutely positioned box inside a sticky inline box moves and stacks with it, in painting, hit testing and the geometry APIs.
+### Fixed (fieldsets and framesets)
+
+- A fieldset with `display: list-item` no longer counts in `list-item` on a page that uses counters, as on one that does not, so removing the counter properties leaves the same numbers as a fresh load.
+- A frameset that has no frames is not painted.
+
+### Fixed (outline offsets)
+
+- A computed `outline-offset` is a whole number of device pixels, at least one when it is not 0, also while animating.
+
+### Fixed (conic gradient stops)
+
+- A conic gradient stop position written as math on percentages, such as `calc(100% / 2)`, computes to a percentage, not to degrees.
+
+### Fixed (shape-outside)
+
+- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+
+### Fixed (align-content on table parts)
+
+- A table caption aligns its content with `align-content`.
+- A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
 
 ### Fixed (container conditions on resize)
 
@@ -37,6 +100,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
 - An image in a margin box's `content` is drawn.
 - A centre margin box with no neighbours takes the whole side.
+- A block-start margin on the root element is kept in print output, where content behind a large one was lost; a margin taller than the first page gives one empty page.
+- A page background image is positioned in the page box, inside the margins, by `background-origin`; it still covers the whole sheet.
+- In PDF output, box edges on a page whose margins are not whole pixels (2 cm) snap to pixels of the sheet.
 
 ### Fixed (multi-column breaking and balancing)
 
@@ -44,6 +110,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A float with a percentage width takes that width from its line, so one that does not fit beside the content goes below it.
 - A size-contained float after lines only can move to the next column whole, margins included.
 - Inside an absolutely positioned box, content that overflows a box of a set height keeps its unbreakable boxes whole in columns.
+
+- An under annotation goes below an image or inline block that is the whole base, also when that box stands on the baseline, and an annotation of boxes only adds no room for text below them.
+
+- In filled columns of a set height, a box with `break-inside: avoid` that overflows a shorter block moves to the next column instead of being cut at the foot of the column.
 
 ### Fixed (repeated table headers and footers in columns)
 
@@ -71,6 +141,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (scroll size across columns)
 
 - `scrollWidth` and `scrollHeight` of a box split over columns measure its content with the columns laid end to end.
+### Added (MathML Core layout)
+
+- MathML is laid out as MathML Core describes: fractions, radicals, scripts and limits, tables, spacing and operators that stretch with the font's MATH table, in both directions.
+- `DisplayType.IsMath`.
+- `::first-line` and `::first-letter` do not apply to MathML elements.
+- The paint bounds of text in a font with a MATH table cover its glyphs' outlines, so a tall operator is drawn when its baseline is outside the painted area.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).

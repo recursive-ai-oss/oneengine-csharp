@@ -496,13 +496,15 @@ internal sealed partial class AnimationController : IStyleHolder
         SortEvents();
     }
 
-    // Whether the element or something under it has a CSS animation, or a transition or animation running: an element built again where
-    // it stands would not have them.
+    // Whether the element or something under it has a CSS animation, or a transition or animation running, or a pseudo-element that may
+    // start a transition: an element built again where it stands would not have them, and a pseudo-element built again has no style to
+    // start one from.
     internal bool MovesUnder(StyledTree tree, int node)
     {
         for (int i = node; i >= 0;)
         {
             if (IsAnimatable(tree.KindOf(i)) && (tree.Styles[tree.StyleOf(i)].HasAnimations
+                || ((StyledNodeKind)tree.KindOf(i) is StyledNodeKind.Before or StyledNodeKind.After && HasTransitionsConfigured(in tree.Styles[tree.StyleOf(i)]))
                 || (_effects.TryGetValue(KeyOf(tree, i), out ElementEffects? e) && (e.Transitions.Count > 0 || e.Animations.Count > 0))))
             {
                 return true;
@@ -712,6 +714,11 @@ internal sealed partial class AnimationController : IStyleHolder
             RecalcNode(tree, node, null, true, tree.OldStyleOf(node), now);
         }
 
+        if (ContainerPass)
+        {
+            RecalcAppeared(tree, now);
+        }
+
         RecountSiblings(tree, now);
         RecalcContextBound(tree, now);
         RecalcSvg(tree, now, true);
@@ -905,7 +912,7 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
         bool wantsTransitions = HasTransitionsConfigured(in after);
         bool wantsAnimations = after.HasAnimations;
-        if (wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle))
+        if (wantsTransitions && (kept is { } change ? change.Appeared : Appears(tree, i, previous, useOld, oldStyle)))
         {
             RecalcAppearing(tree, i, key, e, previous, useOld, oldStyle, shownRow, wantsAnimations, now);
             return;
@@ -928,6 +935,31 @@ internal sealed partial class AnimationController : IStyleHolder
         }
 
         RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, false, in NoStartingStyle, now);
+    }
+
+    // CSS Backgrounds 3 section 3.3: the computed width of a border does not depend on its style, although a border of style none or hidden
+    // takes no room. A transition of the width starts from the computed one when the change makes the border show.
+    private static void ComputeHiddenBorderWidths(ref ComputedValues before, in ComputedValues after)
+    {
+        if (!StyleComputer.VisibleBorder(before.BorderTopStyle) && StyleComputer.VisibleBorder(after.BorderTopStyle))
+        {
+            before.BorderTopWidth = before.SpecifiedBorderTopWidth;
+        }
+
+        if (!StyleComputer.VisibleBorder(before.BorderRightStyle) && StyleComputer.VisibleBorder(after.BorderRightStyle))
+        {
+            before.BorderRightWidth = before.SpecifiedBorderRightWidth;
+        }
+
+        if (!StyleComputer.VisibleBorder(before.BorderBottomStyle) && StyleComputer.VisibleBorder(after.BorderBottomStyle))
+        {
+            before.BorderBottomWidth = before.SpecifiedBorderBottomWidth;
+        }
+
+        if (!StyleComputer.VisibleBorder(before.BorderLeftStyle) && StyleComputer.VisibleBorder(after.BorderLeftStyle))
+        {
+            before.BorderLeftWidth = before.SpecifiedBorderLeftWidth;
+        }
     }
 
     // Passed where there is no starting style; never read then.
@@ -1008,6 +1040,11 @@ internal sealed partial class AnimationController : IStyleHolder
             before = starting;
             beforeCustom = tree.CustomOf(i);
             hasBefore = true;
+        }
+
+        if (hasBefore && wantsTransitions)
+        {
+            ComputeHiddenBorderWidths(ref before, in after);
         }
 
         InheritAnimated(tree, i, ref baseValues, ref before, hasBefore);
@@ -1196,6 +1233,7 @@ internal sealed partial class AnimationController : IStyleHolder
 
     private void FinishRecalc(StyledTree tree, ElementEffects e, int node, bool hadRow, double now)
     {
+        tree.ColorAnimations = this;
         if (e.IsEmpty)
         {
             if (e.Svg && tree.SvgStateOf(node) is { } gone)

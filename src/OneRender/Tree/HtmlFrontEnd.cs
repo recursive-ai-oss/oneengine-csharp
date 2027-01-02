@@ -530,7 +530,19 @@ public sealed partial class HtmlFrontEnd
         // Tables, row groups, rows and column groups take children like any other parent: the boxes of the whole table are generated again from the styled
         // nodes (anonymous rows and cells included, CSS 2 section 17.2.1), and what the table's attributes give its cells (cellpadding, border) is read from
         // the nearest table when a cell is made, so a row made later gets it too.
-        return element.LocalName is "fieldset" or "legend" or "details" ? -1 : 1;
+        return element.LocalName is "fieldset" or "legend" or "details" || IsContentsInFieldset(styledIdx) ? -1 : 1;
+    }
+
+    // A legend added under display: contents elements of a fieldset may be the rendered one, which leaves the content box (HTML §15.3.13).
+    private bool IsContentsInFieldset(int styledIdx)
+    {
+        int at = styledIdx;
+        while (at >= 0 && _tree.Styles[_tree.StyleOf(at)].Display.IsContents)
+        {
+            at = _tree.ParentOf(at);
+        }
+
+        return at != styledIdx && at >= 0 && _tree.Styles[_tree.StyleOf(at)].IsFieldsetContent;
     }
 
     // Which descendants a build makes follows the cascaded display: an animation or transition writes its own into the row after the build.
@@ -885,8 +897,9 @@ public sealed partial class HtmlFrontEnd
             styleParent = _tree.ParentOf(styleParent);
         }
 
+        _visitedParent = VisitedAbove(styleParent);
         _tree.ReplaceStyle(idx, AdjustControlStyle(element, SplitFieldset(element, idx, _tree.StyleOf(idx)), styleParent < 0 ? default : _tree.StyleOf(styleParent)));
-        _tree.SetUnvisitedStyle(idx, _unvisitedStyle);
+        _tree.SetVisitedPaint(idx, _visitedPaint);
         if (FieldsetOrig.ContainsKey(idx))
         {
             AddFieldsetContent(idx);
@@ -917,6 +930,11 @@ public sealed partial class HtmlFrontEnd
         }
 
         if (element.Namespace == ElementNamespace.Html && tag.Length is 2 or 3 or 5 or 8 && IsSpanTag(tag))
+        {
+            ApplySpanAttributes(element, idx, tag);
+        }
+
+        else if (element.Namespace == ElementNamespace.MathMl && tag.Equals("mtd", StringComparison.Ordinal))
         {
             ApplySpanAttributes(element, idx, tag);
         }
@@ -2529,12 +2547,14 @@ public sealed partial class HtmlFrontEnd
     // rowspan to 0..65534. A column's or column group's span attribute follows the same rules as colspan.
     private void ApplySpanAttributes(LayoutNode element, int idx, string tag)
     {
-        bool cell = tag.Length == 2 && tag[0] == 't';
+        // MathML Core section 3.5.3: an mtd spans by columnspan and rowspan.
+        bool math = tag.Equals("mtd", StringComparison.Ordinal);
+        bool cell = math || (tag.Length == 2 && tag[0] == 't');
         int cols = 1, rows = 1;
         foreach (Attr a in element.Attributes)
         {
             ReadOnlySpan<char> name = a.LocalName;
-            if (cell && name.Equals("colspan", StringComparison.Ordinal))
+            if (cell && name.Equals(math ? "columnspan" : "colspan", StringComparison.Ordinal))
             {
                 cols = ParseNonNegative(a.Value, 1);
             }

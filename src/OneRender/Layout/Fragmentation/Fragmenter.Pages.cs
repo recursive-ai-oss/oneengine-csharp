@@ -30,13 +30,17 @@ internal sealed partial class Fragmenter
         CollectPages();
     }
 
+    private double _pageLead;
+
     // The flex and grid containers are noted as the flow is collected, for UnfoldPages.
     private void CollectPages()
     {
         _flexCollect = true;
         try
         {
-            Collect(_t, _pageRoot, 0, FragmentationKind.Page, false, _pageCt);
+            // The root element's own block-start margin is content of the first page too: the strip starts above its border box.
+            _pageLead = Math.Max(0, _t.BorderBoxOf(_pageRoot).Y);
+            Collect(_t, _pageRoot, -_pageLead, FragmentationKind.Page, false, _pageCt);
             Finish();
         }
         finally
@@ -127,7 +131,7 @@ internal sealed partial class Fragmenter
         {
             Frag = 0,
             ContentLeft = 0,
-            ContentTop = 0,
+            ContentTop = -_pageLead,
             ColW = contentWidth,
             Stride = stride,
             ContentW = contentWidth,
