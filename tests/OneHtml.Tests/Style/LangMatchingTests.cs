@@ -113,4 +113,25 @@ public class LangMatchingTests
 
         Assert.True(checkedCount > 1000);
     }
+
+    [Theory]
+    [InlineData("meta")]
+    [InlineData("head")]
+    public void A_removed_pragma_keeps_its_language(string removed)
+    {
+        var d = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse("<head><meta http-equiv=content-language content=de-DE></head><body>");
+        d.Root.QuerySelector(removed).Remove();
+        Assert.True(d.DocumentElement.Matches(":lang(de-DE)"));
+        RecursiveAI.OneHtml.Document snapshot = d.Commit().Snapshot.Document;
+        Assert.False(snapshot.Root.QuerySelector(":root:lang(de-DE)").IsNull);
+    }
+
+    [Fact]
+    public void The_transport_language_reaches_a_mutable_document()
+    {
+        var d = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse("<p>x", new RecursiveAI.OneHtml.ParseOptions { ContentLanguage = "fr" });
+        Assert.True(d.DocumentElement.Matches(":lang(fr)"));
+        d.DocumentElement.SetAttribute("title", "t");
+        Assert.False(d.Commit().Snapshot.Document.Root.QuerySelector(":root:lang(fr)").IsNull);
+    }
 }

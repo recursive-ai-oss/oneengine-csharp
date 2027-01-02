@@ -507,6 +507,37 @@ public sealed partial class MutableDocument
         return false;
     }
 
+    // A meta pragma leaving the document, by itself or with its head, leaves the language it set behind.
+    private void KeepLanguagePragma(int n)
+    {
+        int top = n;
+        while (_parent[top] >= 0)
+        {
+            top = _parent[top];
+        }
+
+        if (top != 0)
+        {
+            return;
+        }
+
+        for (int c = _name[n] == _atomMeta ? n : _first[n]; c >= 0; c = _next[c])
+        {
+            if (_kind[c] == (byte)NodeKind.Element && _ns[c] == (byte)ElementNamespace.Html && _name[c] == _atomMeta
+                && string.Equals(AttrValueOf(c, "http-equiv"), "content-language", StringComparison.OrdinalIgnoreCase)
+                && AttrValueOf(c, "content") is { } value && DocumentIndex.LanguageOfPragma(value) is { } language)
+            {
+                _contentLanguage = language;
+                return;
+            }
+
+            if (c == n)
+            {
+                return;
+            }
+        }
+    }
+
     private void UnlinkFromParent(int n, bool moving = false)
     {
         int p = _parent[n];
@@ -546,6 +577,11 @@ public sealed partial class MutableDocument
         if (_parserForms is { Count: > 0 })
         {
             ResetParserForms(n);
+        }
+
+        if (!moving && _kind[n] == (byte)NodeKind.Element && (_name[n] == _atomMeta || _name[n] == _atomHead))
+        {
+            KeepLanguagePragma(n);
         }
 
         // A node taken out of template content is still a node of the template contents owner document until it is inserted elsewhere.

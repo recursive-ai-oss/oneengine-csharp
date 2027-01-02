@@ -33,6 +33,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added (timeline shorthands)
 
 - `scroll-timeline` and `view-timeline` expand to their longhands; `view-timeline` includes `view-timeline-inset`.
+### Fixed (content-language)
+
+- Removing the `content-language` meta keeps the language it set, and a mutable document keeps the transport's `Content-Language`.
+
 ### Fixed (declarative shadow root serialization)
 
 - `shadowrootreferencetarget` is written before `shadowrootcustomelementregistry`.

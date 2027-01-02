@@ -130,6 +130,12 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     private readonly int _atomStyle;
     private readonly int _atomLink;
     private readonly int _atomBase;
+    private readonly int _atomMeta;
+    private readonly int _atomHead;
+
+    // The language that applies when no content-language pragma is in the tree: the transport's, replaced by the value of a pragma
+    // that has been removed, since removal does not unset it (HTML 4.2.5.3).
+    private string? _contentLanguage;
 
     // The tree's columns, attribute rows and character pool are the store's; these are views of them.
     private readonly OneEngine.NodeStore _store;
@@ -238,6 +244,8 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         _atomStyle = names.Intern("style");
         _atomLink = names.Intern("link");
         _atomBase = names.Intern("base");
+        _atomMeta = names.Intern("meta");
+        _atomHead = names.Intern("head");
         _atomSlot = names.Intern("slot");
         _atomNameAttr = names.Intern("name");
         _atomSlotAttr = _atomSlot;
@@ -262,6 +270,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
 
         var d = new MutableDocument(options, source.Names.Clone(), source.Mode, source.ScriptingEnabled, a.Count + 16);
         d._store.Fill(a.Count);
+        d._contentLanguage = source.ContentLanguage;
         d._live = a.Count;
         for (int i = 0; i < a.Count; i++)
         {
