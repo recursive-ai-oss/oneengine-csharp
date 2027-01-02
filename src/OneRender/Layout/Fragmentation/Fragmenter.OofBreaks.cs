@@ -147,7 +147,8 @@ internal sealed partial class Fragmenter
             return false;
         }
 
-        double rs = RowFirst(0), re = Math.Max(rs, RowLast(0));
+        // What overflows a box of a set height inside is content to break too.
+        double rs = RowFirst(0), re = Math.Max(Math.Max(rs, RowLast(0)), _overflowReach);
         Span<double> sz = stackalloc double[2];
         sz[0] = Math.Max(1, room0 - rs);
         sz[1] = h;
@@ -169,7 +170,9 @@ internal sealed partial class Fragmenter
             double d = bd - ps;
             if (Math.Abs(d) > Eps)
             {
+                _gapCutsOverflow = true;
                 cs += OpenGap(node, default, ye + cs, ys + cs, d);
+                _gapCutsOverflow = false;
             }
         }
 
