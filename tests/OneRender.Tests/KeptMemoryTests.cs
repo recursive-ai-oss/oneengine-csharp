@@ -59,6 +59,24 @@ public class KeptMemoryTests
     }
 
     [Fact]
+    public void WhatNoDrawingHasUsedForAWhileGoes()
+    {
+        ImageMemory.Trim();
+        byte[] first = Draw();
+        long held = ArrayBytes();
+        Assert.True(held > 0, "no effect arrays were kept");
+
+        // Just used: a look now drops nothing.
+        long now = Environment.TickCount64;
+        IdleMemory.Sweep(now);
+        Assert.Equal(held, ArrayBytes());
+
+        IdleMemory.Sweep(now + IdleMemory.Milliseconds + 1);
+        Assert.Equal(0, ArrayBytes());
+        Assert.Equal(first, Draw());
+    }
+
+    [Fact]
     public void AProviderTheCallerHasChangedIsKept()
     {
         Exception? failure = null;
