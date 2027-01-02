@@ -1533,7 +1533,7 @@ internal sealed partial class StyleEngine
         for (int i = 0; i < n; i++)
         {
             (string property, string value) = declarations[i];
-            if (value.Length > MaxSvgDeclarationLength || !_svgDeclarations.TryGet((property, value, i), out made[i]!))
+            if (!MayRepeat(property, value) || !_svgDeclarations.TryGet((property, value, i), out made[i]!))
             {
                 (unread ??= new StringBuilder()).Append(property).Append(": ").Append(value).Append("; ");
             }
@@ -1569,6 +1569,11 @@ internal sealed partial class StyleEngine
         rule.SetParsed([.. parsed]);
         return rule;
     }
+
+    // Positions, path data and transforms differ from element to element nearly always: keeping them would only push out what does
+    // repeat.
+    private static bool MayRepeat(string property, string value) =>
+        value.Length <= MaxSvgDeclarationLength && property is not ("x" or "y" or "cx" or "cy" or "d" or "transform");
 
     // Reads the declarations not found made, in one parse, and fills their places.
     private bool ReadSvgDeclarations(string text, ReadOnlySpan<(string Property, string Value)> declarations, SvgDeclaration?[] made)
@@ -1615,7 +1620,7 @@ internal sealed partial class StyleEngine
             }
 
             made[i] = d;
-            if (value.Length <= MaxSvgDeclarationLength)
+            if (MayRepeat(property, value))
             {
                 _svgDeclarations.Add((property, value, i), d);
             }
