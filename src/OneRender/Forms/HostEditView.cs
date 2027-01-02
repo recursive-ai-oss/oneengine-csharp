@@ -78,6 +78,9 @@ public sealed class HostEditView
     // The highlight of a text's parent element, or null to use the browser defaults; set by the page that owns the view.
     internal Func<StyledNode, SelectionHighlight>? Highlights;
 
+    // The declarations of the ::selection rules that paint SVG text, for the element at a node index; null where none does.
+    internal Func<int, string?>? SvgSelection;
+
     internal void Clear()
     {
         HasSelectionRange = false;

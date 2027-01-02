@@ -153,7 +153,7 @@ public sealed partial class HtmlPage
             {
                 Stylesheet t = info.Sheet;
                 if (info.Origin == StyleOrigin.Author && (t.Mentions("before") || t.Mentions("after")
-                    || t.Mentions("marker") || t.Mentions("counter") || t.Mentions("-webkit-scrollbar")))
+                    || t.Mentions("marker") || t.Mentions("picker-icon") || t.Mentions("counter") || t.Mentions("-webkit-scrollbar")))
                 {
                     _generatedPseudoRules = true;
                     break;
@@ -434,6 +434,13 @@ public sealed partial class HtmlPage
 
         void AddFieldset(Node parent)
         {
+            // The fieldset arranges what its display: contents descendants hold too, so a legend may come or go through them.
+            while (!parent.IsNull && parent.IsElement && st.FindBySource(parent.Index) is { IsNull: false } held
+                && st.Styles[st.StyleOf(held.Index)].Display.IsContents)
+            {
+                parent = parent.Parent;
+            }
+
             Node fieldset = FieldsetToBuildAgain(parent);
             if (!fieldset.IsNull && !st.FindBySource(fieldset.Index).IsNull)
             {

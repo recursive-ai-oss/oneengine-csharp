@@ -205,6 +205,11 @@ public sealed partial class InteractivePage
         bool shift = (input.Modifiers & KeyModifiers.Shift) != 0;
         if (input.Down && plain && key == "Tab")
         {
+            if (TryTabInPicker(!shift, out InputOutcome inPicker))
+            {
+                return outcome | inPicker | FlushStates(cancellationToken);
+            }
+
             outcome |= LeaveSelectPicker(cancellationToken);
             if (TryPickerTab(!shift, cancellationToken, out InputOutcome tabOutcome))
             {

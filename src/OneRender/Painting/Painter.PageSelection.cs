@@ -182,7 +182,9 @@ public sealed partial class Painter
 
         // Where only part of the text is selected and no line decorates it, the background goes over the glyphs outside the selection and
         // under those inside (CSS Pseudo-Elements 4 section 3.5), so it is held until the former are drawn.
-        bool held = !h.Background.IsTransparent && (from > start || to < end) && CollectDecorators(f) == 0;
+        // A spelling or find mark's background is painted with the text and stays on top of the selection's.
+        bool marked = _spelling is not null && _spellByBox!.ContainsKey(_tree.BoxOf(f));
+        bool held = !h.Background.IsTransparent && (from > start || to < end) && !marked && CollectDecorators(f) == 0;
         if (!h.Background.IsTransparent)
         {
             _selHeld = SnapRect(left, top, right - left, height);
@@ -373,7 +375,11 @@ public sealed partial class Painter
             }
 
             int source = PlaceOf((FragmentKind)_tree.KindOf(f) == FragmentKind.Text ? _boxes.Styled.TextOriginOf(node).Source : _boxes.Styled.SourceIndexOf(node));
-            if ((source >= a0 && source <= a1) || (source >= b0 && source <= b1))
+            // A drawing is touched where the ends move among the text inside it, not only over its own element.
+            int last = _boxes.KindOf(box) == (byte)BoxKind.Replaced && _boxes.Styled.SourceDocument is { } document
+                ? LastPlaceIn(document.GetNode(_boxes.Styled.SourceIndexOf(node)))
+                : source;
+            if ((source <= a1 && last >= a0) || (source <= b1 && last >= b0))
             {
                 Mark(f);
                 marked++;

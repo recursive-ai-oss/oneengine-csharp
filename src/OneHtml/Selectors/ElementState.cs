@@ -1714,7 +1714,7 @@ internal static class ElementState
     }
 
     public static bool IsListBoxSelect(Node n) =>
-        IsHtml(n, "select") && (Has(n, "multiple") || (n.GetAttribute("size") is { } size && int.TryParse(size, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) && rows > 1));
+        IsHtml(n, "select") && (n.GetAttribute("size") is { } size && int.TryParse(size, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) && rows > 0 ? rows > 1 : Has(n, "multiple"));
 
     public static bool IsOpen(Node n) => (IsHtml(n, "details") || IsHtml(n, "dialog")) && Has(n, "open");
 
