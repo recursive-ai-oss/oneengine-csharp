@@ -1014,7 +1014,7 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
-            double pvPlain = v.BorderTopWidth + v.BorderBottomWidth + (v.PaddingTop.IsPx ? Math.Max(0, v.PaddingTop.Value) : 0) + (v.PaddingBottom.IsPx ? Math.Max(0, v.PaddingBottom.Value) : 0);
+            double pvPlain = v.BorderTopWidth + v.BorderBottomWidth + FixedPadding(v.PaddingTop) + FixedPadding(v.PaddingBottom);
             ReplacedContentSize(b, in v, double.NaN, basisH, ph, pvPlain, double.NaN, out double w, out _);
             if (v.Width.Kind == LengthKind.Auto && v.Height.Kind == LengthKind.Auto && v.MinWidth.Kind == LengthKind.Auto && v.MaxWidth.Kind == LengthKind.None && StretchedFlexItemHeight(b, 0, in v, pvPlain, out double stretchedH))
             {
@@ -1107,19 +1107,22 @@ public sealed partial class BlockLayoutEngine
         return left + right;
     }
 
+    // CSS Sizing 3 section 5.2.1: in an intrinsic contribution a percentage padding is against zero, which keeps a calculation's fixed terms.
+    private static double FixedPadding(Length l) => l.IsPx ? Math.Max(0, l.Value) : l.Kind == LengthKind.Calc ? Pad(l, 0) : 0;
+
     private static double PlainPaddingH(in ComputedValues v) =>
-        (v.PaddingLeft.IsPx ? Math.Max(0, v.PaddingLeft.Value) : 0) + (v.PaddingRight.IsPx ? Math.Max(0, v.PaddingRight.Value) : 0);
+        FixedPadding(v.PaddingLeft) + FixedPadding(v.PaddingRight);
 
     private static double PlainPaddingV(in ComputedValues v) => IgnoresPadding(in v) ? v.BorderTopWidth + v.BorderBottomWidth :
-        (v.PaddingTop.IsPx ? Math.Max(0, v.PaddingTop.Value) : 0) + (v.PaddingBottom.IsPx ? Math.Max(0, v.PaddingBottom.Value) : 0)
+        FixedPadding(v.PaddingTop) + FixedPadding(v.PaddingBottom)
         + v.BorderTopWidth + v.BorderBottomWidth;
 
     // CSS2 section 17.6.2: a collapsing table has no padding.
     private static bool IgnoresPadding(in ComputedValues v) => v.BorderCollapse == BorderCollapseKind.Collapse && v.Display.Inside == InnerDisplay.Table;
 
     private static double PlainPadding(in ComputedValues v) => IgnoresPadding(in v) ? v.BorderLeftWidth + v.BorderRightWidth :
-        (v.PaddingLeft.IsPx ? Math.Max(0, v.PaddingLeft.Value) : 0)
-        + (v.PaddingRight.IsPx ? Math.Max(0, v.PaddingRight.Value) : 0)
+        FixedPadding(v.PaddingLeft)
+        + FixedPadding(v.PaddingRight)
         + v.BorderLeftWidth + v.BorderRightWidth;
 
     /// <summary>
