@@ -337,14 +337,25 @@ internal static partial class PropertyAnimator
         var r = new GridTrackSize[a.Length];
         for (int i = 0; i < a.Length; i++)
         {
-            // The two arguments of minmax() interpolate each on its own: one that cannot changes halfway while the other moves.
-            GridBreadth min = BreadthMatches(a[i].Min, b[i].Min) ? LerpBreadth(a[i].Min, b[i].Min, t) : t < 0.5 ? a[i].Min : b[i].Min;
-            GridBreadth max = BreadthMatches(a[i].Max, b[i].Max) ? LerpBreadth(a[i].Max, b[i].Max, t) : t < 0.5 ? a[i].Max : b[i].Max;
-            r[i] = new GridTrackSize(min, max);
+            bool low = BreadthMatches(a[i].Min, b[i].Min), high = BreadthMatches(a[i].Max, b[i].Max);
+            // The two arguments of minmax() interpolate each on its own: one that cannot changes halfway while the other moves. A size
+            // written as one value is one thing, and changes as a whole.
+            if ((low && high) || ((low || high) && IsMinMax(a[i]) && IsMinMax(b[i])))
+            {
+                r[i] = new GridTrackSize(
+                    low ? LerpBreadth(a[i].Min, b[i].Min, t) : t < 0.5 ? a[i].Min : b[i].Min,
+                    high ? LerpBreadth(a[i].Max, b[i].Max, t) : t < 0.5 ? a[i].Max : b[i].Max);
+            }
+            else
+            {
+                r[i] = t < 0.5 ? a[i] : b[i];
+            }
         }
 
         return r;
     }
+
+    private static bool IsMinMax(GridTrackSize size) => size.ToCss().StartsWith("minmax(", StringComparison.Ordinal);
 
     private static GridTrackList LerpGrid(GridTrackList a, GridTrackList b, double t)
     {
