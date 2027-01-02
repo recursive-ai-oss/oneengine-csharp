@@ -21,6 +21,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
 
+### Fixed (align-content on table parts)
+
+- A table caption aligns its content with `align-content`.
+- A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
