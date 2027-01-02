@@ -43,6 +43,10 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
         return images is not null && images.TryGetImage(Resolve(address), storedOrientation, out image);
     }
 
+    public bool IsImagePending(string address) => images?.IsImagePending(Resolve(address)) == true;
+
+    public bool IsSvgPending(string address) => resolver?.IsSvgPending(Resolve(address)) == true;
+
     public bool TryGetImageRatio(string address, out double ratio)
     {
         ratio = 0;

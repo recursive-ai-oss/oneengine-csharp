@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (style images still loading)
+
+- A host can say that an image or SVG file is still on its way (`IImageSource.IsImagePending`, `IResourceResolver.IsSvgPending`, both false by default). Until `ImageAvailable`, an element with a pending `mask-image` layer is not painted, a pending `clip-path` file is an empty path, and other pictures paint as missing ones without a diagnostic.
+
 ### Fixed (content images not there yet)
 
 - An element replaced by a `content` image the host does not have has no size, not the 300 by 150 default.
