@@ -664,10 +664,11 @@ public sealed partial class Painter : IBoxMatrixSource
         bool gutterClip = false;
         _paintedGutterLeft = _boxes.ViewportGutterLeft;
         _paintedGutterRight = _boxes.ViewportGutterRight;
-        if (_captureRoot < 0 && !_canvasInRoot && _boxes.ViewportGutterLeft > 0)
+        _paintedGutterTop = _boxes.ViewportGutterTop;
+        if (_captureRoot < 0 && !_canvasInRoot && (_boxes.ViewportGutterLeft > 0 || _boxes.ViewportGutterTop > 0))
         {
             RectF canvas = CanvasRect(_vw, _vh);
-            gutterClip = PushViewportGutterClip(_list, _boxes, _scroll is null ? double.PositiveInfinity : _vw, canvas.Y, canvas.Bottom, ItemId.Of(0, 5, 2));
+            gutterClip = PushViewportGutterClip(_list, _boxes, _scroll is null ? double.PositiveInfinity : _vw, _vh, canvas.Y, canvas.Bottom, ItemId.Of(0, 5, 2));
         }
 
         if (!reuse)
@@ -1614,25 +1615,33 @@ public sealed partial class Painter : IBoxMatrixSource
         return new RectF(C(left), C(top), C(right - left), C(bottom - top));
     }
 
-    private double _paintedGutterLeft, _paintedGutterRight;
+    private double _paintedGutterLeft, _paintedGutterRight, _paintedGutterTop;
 
     // Whether the clip at the root's gutters in the list still fits the boxes: patches write none, so a gutter that moved takes a full paint.
     internal bool GutterClipStands(BoxTree boxes) =>
-        boxes.ViewportGutterLeft == _paintedGutterLeft && (_paintedGutterLeft == 0 || boxes.ViewportGutterRight == _paintedGutterRight);
+        boxes.ViewportGutterLeft == _paintedGutterLeft && (_paintedGutterLeft == 0 || boxes.ViewportGutterRight == _paintedGutterRight)
+        && boxes.ViewportGutterTop == _paintedGutterTop;
 
-    // Clips to the viewport without the gutters the root's scrollbar-gutter or scrollbar keeps at its sides, when there is one at its start.
-    private static bool PushViewportGutterClip(DisplayList list, BoxTree boxes, double viewportWidth, double top, double bottom, ItemId id)
+    // Clips to the viewport without the gutters the root's scrollbar-gutter or scrollbar keeps at its sides, or at its top and bottom
+    // in a vertical writing mode, when there is one at a start edge. A page painted whole has no end to scroll away from.
+    private static bool PushViewportGutterClip(DisplayList list, BoxTree boxes, double viewportWidth, double viewportHeight, double top, double bottom, ItemId id)
     {
-        double left = boxes.ViewportGutterLeft;
-        if (!(left > 0) || !(bottom > top))
+        double left = boxes.ViewportGutterLeft, over = boxes.ViewportGutterTop;
+        if (!(left > 0 || over > 0) || !(bottom > top))
         {
             return false;
         }
 
-        // A page painted whole has no end to its width.
         const double Far = 1 << 24;
-        double right = double.IsPositiveInfinity(viewportWidth) ? Far : viewportWidth - boxes.ViewportGutterRight;
-        list.PushClipRect(id, new RectF(C(left), C(top), C(Math.Max(0, right - left)), C(bottom - top)));
+        bool whole = double.IsPositiveInfinity(viewportWidth);
+        double right = whole ? Far : viewportWidth - boxes.ViewportGutterRight;
+        if (over > 0)
+        {
+            top = over;
+            bottom = whole ? Far : viewportHeight - over;
+        }
+
+        list.PushClipRect(id, new RectF(C(left), C(top), C(Math.Max(0, right - left)), C(Math.Max(0, bottom - top))));
         return true;
     }
 

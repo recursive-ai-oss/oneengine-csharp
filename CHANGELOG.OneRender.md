@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (top scrollbar gutter of a vertical root)
+
+- Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
+
+### Fixed (counter styles named by ::part() rules)
+
+- A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+
 ### Added (style images still loading)
 
 - A host can say that an image or SVG file is still on its way (`IImageSource.IsImagePending`, `IResourceResolver.IsSvgPending`, both false by default). Until `ImageAvailable`, an element with a pending `mask-image` layer is not painted, a pending `clip-path` file is an empty path, and other pictures paint as missing ones without a diagnostic.
@@ -220,7 +228,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (shape-outside)
 
-- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+- A float shape edge within two hundredths of a pixel of a sixteenth is taken to be there, so a shape drawn with curves places text where the same basic shape does; other edges stay where the shape puts them.
 
 ### Fixed (align-content on table parts)
 
