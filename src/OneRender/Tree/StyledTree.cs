@@ -211,6 +211,7 @@ public sealed partial class StyledTree : IStyleHolder
         _foreign.Clear();
         _paintSource.Clear();
         _foreignTail.Clear();
+        ClearVisitedMarkup();
         _firstLine.Clear();
         _firstLineBackground.Clear();
         _lineOwners.Clear();

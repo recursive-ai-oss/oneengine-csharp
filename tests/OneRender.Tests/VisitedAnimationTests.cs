@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using OneRender.Accessibility;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Painting;
@@ -19,9 +20,12 @@ public class VisitedAnimationTests
         + "@keyframes w{from{width:10px}to{width:20px}}"
         + "a{display:block;color:rgb(0,0,100);height:20px}a::before{content:'b';transition:color 100s linear}span{transition:color 100s linear}"
         + "#anim{animation:k 1000s -500s steps(2,end)}#held{animation:k 1000s -500s steps(2,end)}#wide{animation:w 1000s -500s steps(2,end)}"
-        + "#move{transition:color 100s linear,width 100s linear;width:100px}#move.on{color:rgb(0,100,0);width:200px}"
+        + "@property --n{syntax:'<length>';inherits:false;initial-value:0px}"
+        + "#move{transition:color 100s linear,width 100s linear,--n 100s linear;width:100px}#move.on{color:rgb(0,100,0);width:200px;--n:100px}#move.on:visited{color:rgb(9,9,9)}"
         + "a:visited{color:rgb(200,0,0);border-color:rgb(1,2,3)}#held:visited{color:rgb(0,128,0)!important}</style>"
         + "<a id=anim href=/a><span id=inside>x</span></a><a id=held href=/h>h</a><a id=wide href=/w>w</a><a id=move href=/m><span id=child>m</span></a>";
+
+    private static bool Seen(RecursiveAI.OneHtml.Node link) => link.GetAttribute("href") != "/new";
 
     private static InteractivePage Create(bool visited, out MutableDocument doc, List<string> events)
     {
@@ -30,7 +34,7 @@ public class VisitedAnimationTests
         {
             ViewportWidth = 200,
             ViewportHeight = 100,
-            VisitedLinks = visited ? _ => true : null,
+            VisitedLinks = visited ? Seen : null,
         });
         foreach (string type in (string[])["animationstart", "animationcancel", "transitionrun", "transitionstart", "transitioncancel", "transitionend"])
         {
@@ -52,7 +56,7 @@ public class VisitedAnimationTests
                 s.Append(' ').Append(page.GetResolvedValue(n, property));
             }
 
-            s.Append(' ').Append(page.GetResolvedValue(n, "color", PseudoElementTarget.Before)).Append(' ').Append(page.GetBoundingClientRect(n)).Append('\n');
+            s.Append(' ').Append(page.GetResolvedValue(n, "--n")).Append(' ').Append(page.GetResolvedValue(n, "color", PseudoElementTarget.Before)).Append(' ').Append(page.GetBoundingClientRect(n)).Append('\n');
         }
 
         foreach (PageAnimation a in page.GetAnimations())
@@ -80,7 +84,7 @@ public class VisitedAnimationTests
         seen.Add(Observe(page, doc));
         if (toldLater)
         {
-            page.SetVisitedLinks(visited ? _ => true : null);
+            page.SetVisitedLinks(visited ? Seen : null);
             page.Flush();
             page.Advance(32);
         }
@@ -97,6 +101,15 @@ public class VisitedAnimationTests
         seen.Add(Observe(page, doc));
         page.Advance(200_000);
         seen.Add(Observe(page, doc));
+        // A link whose address changes under script goes from visited to not, and back.
+        foreach (string href in (string[])["/new", "/m"])
+        {
+            doc.GetElementById("move").SetAttribute("href", href);
+            page.Flush();
+            page.Advance(href == "/new" ? 200_016 : 200_032);
+            seen.Add(Observe(page, doc));
+        }
+
         seen.Add(string.Join(',', events));
         return seen;
     }
@@ -164,6 +177,65 @@ public class VisitedAnimationTests
         page.Flush();
 
         Assert.Equal((200, 0, 0), Painted(page, 10, 10));
+    }
+
+    // An inline svg's markup carries its colors: the markup the page keeps is the unvisited one, and painting draws the other.
+    [Theory]
+    [InlineData("")]
+    [InlineData("<foreignObject width=1 height=1><div></div></foreignObject>")]
+    public void TheVisitedColorsOfAnInlineSvgAreInThePaintAlone(string foreign)
+    {
+        string html = "<!DOCTYPE html><style>body{margin:0}svg{display:block}rect{fill:rgb(0,0,100)}a:visited rect{fill:rgb(200,0,0)}a.on:visited rect{fill:rgb(100,0,0)}</style>"
+            + "<a id=a href=/seen><svg id=s width=40 height=40><rect id=r width=40 height=40 />" + foreign + "</svg></a>";
+        (InteractivePage Page, MutableDocument Doc) Make(bool visited)
+        {
+            var doc = MutableDocument.Parse(html);
+            var page = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 100, ViewportHeight = 100, VisitedLinks = visited ? Seen : null });
+            page.Flush();
+            return (page, doc);
+        }
+
+        static string? Markup(InteractivePage page, MutableDocument doc) => page.Page.Styled.FindBySource(page.NodeOf(doc.GetElementById("s")).Index).ReplacedSource;
+
+        (InteractivePage plain, MutableDocument plainDoc) = Make(false);
+        (InteractivePage seen, MutableDocument seenDoc) = Make(true);
+        Assert.Equal(Markup(plain, plainDoc), Markup(seen, seenDoc));
+        Assert.Equal(plain.GetResolvedValue(plainDoc.GetElementById("r"), "fill"), seen.GetResolvedValue(seenDoc.GetElementById("r"), "fill"));
+        Assert.Equal((200, 0, 0), Painted(seen, 10, 10));
+        Assert.Equal((0, 0, 100), Painted(plain, 10, 10));
+
+        seenDoc.GetElementById("a").SetAttribute("class", "on");
+        seen.Flush();
+        Assert.Equal((100, 0, 0), Painted(seen, 10, 10));
+        Assert.Equal(Markup(plain, plainDoc), Markup(seen, seenDoc));
+    }
+
+    // Which pixels are translucent never depends on the visited rule, also through a color-mix() of currentcolor.
+    [Theory]
+    [InlineData("color-mix(in srgb, currentcolor, transparent 0%)", "rgba(200,0,0,0.5)", "rgb(0,0,100)")]
+    [InlineData("rgb(0,0,100)", "color-mix(in srgb, currentcolor 50%, transparent)", "rgb(0,0,100)")]
+    public void TheAlphaOfAPaintedColorIsTheUnvisitedOne(string unvisited, string visited, string color)
+    {
+        var page = InteractivePage.Create("<!DOCTYPE html><style>body{margin:0}a{display:block;width:40px;height:40px;color:" + color + ";background:" + unvisited
+            + "}a:visited{background-color:" + visited + "}</style><a href=/seen></a>", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 100, ViewportHeight = 100, VisitedLinks = Seen });
+        page.Flush();
+
+        // Opaque either way, so nothing of the white page shows through.
+        Assert.Equal(0, Painted(page, 10, 10).Item2);
+    }
+
+    [Fact]
+    public void AccessibilityFactsSeeTheUnvisitedColors()
+    {
+        static string? Background(bool visited)
+        {
+            var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100, VisitedLinks = visited ? Seen : null };
+            RenderedPage r = AccessibilityFacts.Render("<!DOCTYPE html><style>a{display:block;background:rgb(0,0,100)}a:visited{background:rgb(0,100,0)}</style><a id=a href=/seen>link text</a>", options);
+            return r.Facts[r.Document.GetElementById("a")].Layout.BlendedBackgroundColor;
+        }
+
+        Assert.Equal("rgb(0, 0, 100)", Background(false));
+        Assert.Equal("rgb(0, 0, 100)", Background(true));
     }
 
     // Only the :visited color changes with the class: nothing the page can read moves, and the boxes below are painted again.

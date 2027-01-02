@@ -184,6 +184,9 @@ public sealed partial class Painter : IBoxMatrixSource
     private DisplayList _list = null!;
     private BoxTree _boxes = null!;
 
+    // Set on a painter whose list answers a query rather than reaching the screen.
+    internal bool UnvisitedOnly;
+
     private byte[] _flags = new byte[64];
     private byte[] _hid = new byte[64];
 
@@ -392,7 +395,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _list = list;
         _boxes = fragments.Boxes;
         _lastTree = fragments;
-        using VisitedPaintScope visited = _boxes.BeginVisitedPaint();
+        using VisitedPaintScope visited = UnvisitedOnly ? default : _boxes.BeginVisitedPaint();
         ShareSystemFonts(list, options.Fonts, options.Images);
         bool remapped = list.RemapClashes;
         list.RemapClashes = true;
@@ -2295,7 +2298,7 @@ public sealed partial class Painter : IBoxMatrixSource
             _scopes--;
         }
 
-        if (_boxes.Styled.HasForeign && _boxes.Make(_tree.BoxOf(frag)).Node is { IsNull: false } foreign && foreign.ForeignTail is { } tail)
+        if (_boxes.Styled.HasForeign && _boxes.Make(_tree.BoxOf(frag)).Node is { IsNull: false } foreign && _boxes.DrawnTail(foreign) is { } tail)
         {
             PaintForeignTail(frag, tail);
         }

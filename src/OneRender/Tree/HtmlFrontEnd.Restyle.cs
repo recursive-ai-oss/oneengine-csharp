@@ -130,7 +130,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             // The shapes inside are not styled nodes; the page's rules reach them through the markup the renderer reads, which is made again
             // when a rule, attribute or state that touches the svg or anything in it changed.
             string? markup = RemadeSvgMarkup(tree, node, element, styles, resolved);
-            if (!SvgPercentTransforms.Same(markup, tree.ReplacedSourceOf(node)))
+            if (!SvgPercentTransforms.Same(markup, tree.ReplacedSourceOf(node)) || _visitedMarkupChanged)
             {
                 _svgDefsStale |= HasSvgDefs(markup) || HasSvgDefs(tree.ReplacedSourceOf(node));
                 tree.SetReplacedSource(node, markup);

@@ -94,6 +94,45 @@ public sealed partial class StyledTree
 
     internal bool HasVisitedPaint => _visited is { Count: > 0 };
 
+    // The markup of an inline svg says its colors, so one in a visited link is written twice: the tree's own markup is the unvisited one,
+    // and what differs with visited colors waits here for painting. Whole drawings and first pieces by node, later pieces by source index.
+    private readonly Dictionary<int, string> _visitedDrawing = [], _visitedPiece = [], _visitedTail = [];
+
+    internal bool SetVisitedDrawing(int node, string? markup) => Put(_visitedDrawing, node, markup);
+
+    internal bool SetVisitedPiece(int node, string? markup) => Put(_visitedPiece, node, markup);
+
+    internal bool SetVisitedTail(int sourceIndex, string? markup) => Put(_visitedTail, sourceIndex, markup);
+
+    internal string? VisitedDrawingOf(int node) => _visitedDrawing.GetValueOrDefault(node);
+
+    internal string? VisitedPieceOf(int node) => _visitedPiece.GetValueOrDefault(node);
+
+    internal string? VisitedTailOf(int sourceIndex) => _visitedTail.GetValueOrDefault(sourceIndex);
+
+    private static bool Put(Dictionary<int, string> map, int key, string? markup)
+    {
+        if (markup is null)
+        {
+            return map.Remove(key);
+        }
+
+        if (map.TryGetValue(key, out string? was) && SvgPercentTransforms.Same(was, markup))
+        {
+            return false;
+        }
+
+        map[key] = markup;
+        return true;
+    }
+
+    private void ClearVisitedMarkup()
+    {
+        _visitedDrawing.Clear();
+        _visitedPiece.Clear();
+        _visitedTail.Clear();
+    }
+
     /// <summary>The animations of the page, which painting asks about.</summary>
     internal IColorAnimations? ColorAnimations { get; set; }
 
@@ -177,6 +216,20 @@ public sealed partial class BoxTree
     }
 
     private int _visitedDepth;
+
+    // What an svg box draws, which inside the visited scope is the markup with visited colors.
+    internal string? DrawnMarkup(StyledNode node)
+    {
+        if (_visitedDepth > 0)
+        {
+            return node.PaintSource is { } piece ? Styled.VisitedPieceOf(node.Index) ?? piece : Styled.VisitedDrawingOf(node.Index) ?? node.ReplacedSource;
+        }
+
+        return node.PaintSource ?? node.ReplacedSource;
+    }
+
+    internal string? DrawnTail(StyledNode node) =>
+        node.ForeignTail is { } tail ? (_visitedDepth > 0 ? Styled.VisitedTailOf(node.SourceIndex) ?? tail : tail) : null;
     private Dictionary<int, LinkColors>? _linkColors;
     private Dictionary<int, StyleId>? _paintRows;
     private List<(int Box, int Style)>? _swapped;
@@ -299,6 +352,35 @@ public sealed partial class BoxTree
         return node;
     }
 
+    // Selectors 4 section 8.3: the visited color with the alpha the unvisited one has now, mid-transition and through a color-mix() of
+    // currentcolor too, so that which pixels are translucent does not depend on the history.
+    private static ColorValue WithAlphaOf(ColorValue now, ColorValue visited, ColorValue current, ColorValue shown)
+    {
+        if (now.IsCurrentColor && visited.IsCurrentColor)
+        {
+            return visited;
+        }
+
+        ColorValue c = visited.Resolve(shown);
+        return new ColorValue(c.R, c.G, c.B, now.Resolve(current).A);
+    }
+
+    private static RuleList<ColorValue> WithAlphaOf(RuleList<ColorValue> now, RuleList<ColorValue> visited, ColorValue current, ColorValue shown)
+    {
+        ColorValue[] Each(ColorValue[] mine, ColorValue[] theirs)
+        {
+            var result = new ColorValue[theirs.Length];
+            for (int i = 0; i < result.Length; i++)
+            {
+                result[i] = mine.Length == 0 ? theirs[i] : WithAlphaOf(mine[i % mine.Length], theirs[i], current, shown);
+            }
+
+            return result;
+        }
+
+        return new(Each(now.Lead, visited.Lead), Each(now.Auto, visited.Auto), Each(now.Trail, visited.Trail), visited.Runs);
+    }
+
     // The outer elements are worked out first, without recursion: a link may hold a tree of any depth.
     private LinkColors ColorsOf(int link)
     {
@@ -342,16 +424,21 @@ public sealed partial class BoxTree
                     ColorValue u = VisitedColors.Get(in now, i), u0 = VisitedColors.Get(in still, i), p0 = VisitedColors.Get(in visited, i);
                     c.Now[i] = u;
                     // A transition leaves the visited color where it is; an animation shows unless the visited rule is important.
+                    // currentcolor is the element's own color (the color property has computed it away): the unvisited one gives the alpha,
+                    // the painted one the rest.
+                    ColorValue current = c.Now[0], shownColor = i == 0 ? c.Now[0] : c.Paint[0];
                     c.Paint[i] = takes && u.Equals(outer.Now[i]) ? outer.Paint[i]
-                        : important ? p0
+                        : important ? WithAlphaOf(u, p0, current, shownColor)
                         : (animated & bit) != 0 && !u.Equals(u0) ? u
-                        : !p0.Equals(u0) ? p0
+                        : !p0.Equals(u0) ? WithAlphaOf(u, p0, current, shownColor)
                         : u;
                     continue;
                 }
 
                 RuleList<ColorValue> r = VisitedColors.Rules(in now, i), r0 = VisitedColors.Rules(in still, i), q0 = VisitedColors.Rules(in visited, i);
-                RuleList<ColorValue> shown = important || (!VisitedColors.Same(q0, r0) && ((animated & bit) == 0 || VisitedColors.Same(r, r0))) ? q0 : r;
+                RuleList<ColorValue> shown = important || (!VisitedColors.Same(q0, r0) && ((animated & bit) == 0 || VisitedColors.Same(r, r0)))
+                    ? WithAlphaOf(r, q0, c.Now[0], c.Paint[0])
+                    : r;
                 if (i == VisitedColors.Plain)
                 {
                     (c.ColumnNow, c.ColumnPaint) = (r, shown);
