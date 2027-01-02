@@ -108,4 +108,13 @@ public class FlexFragmentationTests
         MulticolTests.Lay l = MulticolTests.Run(body, "#m{column-count:2;column-gap:0;column-fill:auto;height:100px;width:200px}");
         Assert.Equal(100, l["b"].X, 2);
     }
+
+    [Fact]
+    public void ABreakInsideARowItemsTopMarginDoesNotPullTheItemUp()
+    {
+        string body = "<div id=m><div style='display:flex'>" + Box("a", 250, "width:10px;margin-top:250px") + Box("b", 100, "width:10px;margin-top:100px") + "</div></div>";
+        MulticolTests.Lay l = MulticolTests.Run(body, "#m{column-count:5;column-gap:0;column-fill:auto;height:100px;width:100px}");
+        Assert.Equal(40, l.Pieces("a")[0].X, 2);
+        Assert.Equal(50, l.Pieces("a")[0].Y, 2);
+    }
 }

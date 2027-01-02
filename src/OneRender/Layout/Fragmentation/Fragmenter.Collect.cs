@@ -1289,6 +1289,13 @@ internal sealed partial class Fragmenter
                 // The space between the items of a grid is tracks, gutters and the items' own margins, which lie inside their rows (CSS
                 // Grid 2 section 12): a break there cuts off no more than a gutter, and the rows with nothing in them can be cut anywhere.
                 double gutter = _walk[wi].Overlapping ? RowGutter(_walk[wi].Frag) : double.PositiveInfinity;
+                if (_walk[wi].Overlapping && _cn > before && !_c[_cn - 1].Forced && _boxes.Make(_t.BoxOf(_walk[wi].Frag)).Context == FormattingContext.Flex)
+                {
+                    // A flex item's margin is part of its line, so a break in it takes nothing off what comes before the item.
+                    double margin = Math.Max(0, BlockMargin(v.MarginTop, _t.BorderBoxOf(_walk[wi].Frag).Width));
+                    _c[_cn - 1].Ys = Math.Max(_c[_cn - 1].Ye, Math.Min(_c[_cn - 1].Ys, cTop - margin));
+                }
+
                 if (!double.IsPositiveInfinity(gutter) && _cn > before && !_c[_cn - 1].Forced)
                 {
                     double next = cTop - Math.Max(0, BlockMargin(v.MarginTop, _t.BorderBoxOf(_walk[wi].Frag).Width));

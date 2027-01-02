@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (margins of row flex items across breaks)
+
+- A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
+
 ### Fixed (ruby under a tall atomic inline)
 
 - An under annotation goes below an atomic inline in the base that reaches below the base text, and the line holds both (CSS Ruby 1 section 3.6).
