@@ -319,6 +319,12 @@ public sealed partial class BoxTree
                 // does not make it a table part: it stays a regular block-level box.
                 d = DisplayType.Block;
             }
+            else if (v.Control is Forms.ControlKind.Button or Forms.ControlKind.ButtonInput && d.Inside is not (InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes) && (d.Outside != OuterDisplay.Inline || d.IsRunIn || d.IsRubyInternal))
+            {
+                // HTML rendering, the button element: a button that is not a flex or grid container is a flow root, block-level unless
+                // the value is inline-level. Table and ruby internal values are neither.
+                d = new DisplayType(OuterDisplay.Block, InnerDisplay.FlowRoot, d.IsListItem);
+            }
             else if (d.Outside == OuterDisplay.Inline && d.Inside == InnerDisplay.Flow)
             {
                 // A control is always an atomic inline-level box, even with display: inline.
