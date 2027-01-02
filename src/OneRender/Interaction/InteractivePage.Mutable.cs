@@ -847,6 +847,11 @@ public sealed partial class InteractivePage
         {
             reason = "no incremental pipeline";
         }
+        else if (_page.Styled.Styles.PageSchemes != source.PageSchemes)
+        {
+            // A meta element changed the page's color schemes, which drops every computed style.
+            reason = "page color schemes";
+        }
 
         // Also asked when the page is built again anyway: it loads the fonts the new sheets name.
         if (sheets)

@@ -415,6 +415,8 @@ public sealed partial class MutableDocument
             _liveSeenEpoch = _liveEpoch;
         }
 
+        d.ContentLanguage = _contentLanguage;
+
         return d;
     }
 

@@ -29,5 +29,7 @@ public class ClampConstantsTests
     [InlineData("width", "calc(infinity * 1px)", "3.35544e+07px")]
     [InlineData("animation-duration", "calc(NaN * 1s)", "0s")]
     [InlineData("z-index", "calc(infinity)", "2147483647")]
+    // Not a constant: a math function for an integer rounds (CSS Values 4 section 10.9).
+    [InlineData("reading-order", "calc(34.5)", "35")]
     public void AConstantIsClamped(string property, string value, string expected) => Assert.Equal(expected, Computed(property, value));
 }

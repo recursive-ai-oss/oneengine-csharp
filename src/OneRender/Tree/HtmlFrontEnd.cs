@@ -291,6 +291,11 @@ public sealed partial class HtmlFrontEnd
                     EndDetailsContent(styles, ref f, ChildDepth(top, f.StyledParent));
                 }
 
+                if (f.Select)
+                {
+                    OrderShownPicker(f.Picker);
+                }
+
                 // Children done: ::after comes last (CSS Pseudo-Elements 4 §4).
                 AddPseudo(styles, f.Owner, f.Fieldset >= 0 ? FieldsetContent(in f) : f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
                 if (f.Select && !IsListbox(f.Owner))
@@ -300,6 +305,11 @@ public sealed partial class HtmlFrontEnd
 
                 AddScrollParts(styles, f.Owner, f.StyledParent, ChildDepth(top, f.StyledParent));
                 AddFirstLetter(styles, f.Owner, f.StyledParent);
+                if (f.Select)
+                {
+                    EndSelectPicker(styles, f.Owner, f.Picker, ChildDepth(top, f.StyledParent));
+                }
+
                 _gc?.Exit(_eff[top]);
                 top--;
                 continue;
@@ -1073,6 +1083,12 @@ public sealed partial class HtmlFrontEnd
             {
                 _tree.SetNatural(idx, 0, 0);
             }
+            else if (contentImage.Kind == ImageSourceKind.Url && _tree.Lookups is not null && !_tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _))
+            {
+                // The image an element's content names has no size until the host has it (observed in Chrome): zero both ways, stated,
+                // so that it does not take the default size of replaced content.
+                _tree.SetNatural(idx, 0, 0, statedZero: 3);
+            }
 
             UseStoredOrientationSize(idx, replaced, src);
             // CSS Images 4 section 2.4: an image-set() candidate's resolution divides the natural size.
@@ -1216,6 +1232,11 @@ public sealed partial class HtmlFrontEnd
         else if (baseSelect && !IsListbox(element) && ButtonOfSelect(element).IsNull)
         {
             AddControlContent(element, idx, control);
+            // Without an option the label is an empty box, which the gap before the icon still counts.
+            if (SelectedOption(element).IsNull && !HasOption(element) && _current.GetPseudoStyle(element, PseudoElementKind.PickerIcon)?.GetPropertyValue("display") != "none")
+            {
+                _tree.NewNode(StyledNodeKind.Element, idx, _tree.Styles.GetAnonymous(_tree.StyleOf(idx), DisplayType.Block), -1);
+            }
         }
 
         return idx;
@@ -1246,27 +1267,27 @@ public sealed partial class HtmlFrontEnd
 
     // CSS Position 4 (top layer): the ::backdrop of an element in the top layer is a fixed box over the viewport, painted just below the element
     // and above everything under it. It is a sibling after the element, so it never takes part in the element's own overflow, clip or scroll.
-    private void AddBackdrop(StyleSource styles, LayoutNode element, int idx, int parentIdx)
+    private void AddBackdrop(StyleSource styles, LayoutNode element, int idx, int parentIdx, PseudoElementKind pseudo = PseudoElementKind.Backdrop)
     {
         if (_tree.Styles[_tree.StyleOf(idx)].TopLayerOrder <= 0 || parentIdx < 0)
         {
             return;
         }
 
-        int box = BackdropStyle(styles, element, idx) is { } style ? _tree.NewNode(StyledNodeKind.Element, parentIdx, style, -1) : -1;
+        int box = BackdropStyle(styles, element, idx, pseudo) is { } style ? _tree.NewNode(StyledNodeKind.Element, parentIdx, style, -1) : -1;
         _backdrops[idx] = box;
         if (box >= 0)
         {
             _backdropOwners[box] = idx;
             _tree.SetBackdropOwner(box, idx);
-            _tree.SetComputedSource(box, styles.GetPseudoStyle(element, PseudoElementKind.Backdrop)); // what it declares itself
+            _tree.SetComputedSource(box, styles.GetPseudoStyle(element, pseudo)); // what it declares itself
         }
     }
 
     // Null when the element has no ::backdrop box. The pseudo-element inherits from its originating element (CSS Position 4).
-    private StyleId? BackdropStyle(StyleSource styles, LayoutNode element, int idx)
+    private StyleId? BackdropStyle(StyleSource styles, LayoutNode element, int idx, PseudoElementKind pseudo)
     {
-        if (styles.GetPseudoStyle(element, PseudoElementKind.Backdrop) is not { } backdrop)
+        if (styles.GetPseudoStyle(element, pseudo) is not { } backdrop)
         {
             return null;
         }
@@ -2708,10 +2729,13 @@ public sealed partial class HtmlFrontEnd
         return true;
     }
 
-    // HTML §4.8.4.3: the host may have chosen the image an img shows (srcset, sizes, picture); otherwise the src attribute.
+    // HTML §4.8.4.3: the host may have chosen the image an img shows (srcset, sizes, picture); otherwise the src attribute. An image
+    // button, an object and an embed are asked for too: the host resolves their addresses against the document as it does an img's.
     private ReadOnlySpan<char> ImageSourceOf(LayoutNode element, ReplacedKind kind)
     {
-        if (kind == ReplacedKind.Image && Images is not null && element.LocalName.Equals("img", StringComparison.Ordinal) && Images.TryGetElementSource(element, out string chosen))
+        bool asked = element.Namespace == ElementNamespace.Html && (kind == ReplacedKind.Image ? element.LocalName is "img" or "input"
+            : kind == ReplacedKind.Embedded && element.LocalName is "object" or "embed");
+        if (asked && Images is not null && Images.TryGetElementSource(element, out string chosen))
         {
             return chosen;
         }

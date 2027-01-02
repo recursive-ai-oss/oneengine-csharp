@@ -204,6 +204,21 @@ public enum PseudoElementKind : byte
 
     /// <summary><c>::details-content::first-line</c>, the first line of the content box of a <c>details</c> element. Like <see cref="DetailsContentBefore"/>.</summary>
     DetailsContentFirstLine = 49,
+
+    /// <summary><c>::picker(select)::before</c>, the <c>::before</c> box of a select's picker. It inherits from the <see cref="Picker"/> style; null for any other element.</summary>
+    PickerBefore = 50,
+
+    /// <summary><c>::picker(select)::after</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerAfter = 51,
+
+    /// <summary><c>::picker(select)::first-letter</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerFirstLetter = 52,
+
+    /// <summary><c>::picker(select)::first-line</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerFirstLine = 53,
+
+    /// <summary><c>::picker(select)::backdrop</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerBackdrop = 54,
 }
 
 /// <summary>Why a restyle recomputed every style instead of only those a change could reach.</summary>
@@ -818,6 +833,8 @@ public sealed partial class DocumentStyles
                     ? GetPseudoStyle(element, kind == PseudoElementKind.BeforeMarker ? PseudoElementKind.Before : PseudoElementKind.After)
                     : kind is >= PseudoElementKind.DetailsContentBefore and <= PseudoElementKind.DetailsContentFirstLine
                         ? GetPseudoStyle(element, PseudoElementKind.DetailsContent) ?? StyleOf(element.Index)
+                    : kind is >= PseudoElementKind.PickerBefore and <= PseudoElementKind.PickerBackdrop
+                        ? GetPseudoStyle(element, PseudoElementKind.Picker) ?? StyleOf(element.Index)
                     : kind is PseudoElementKind.ColumnScrollMarker or PseudoElementKind.ColumnScrollMarkerGroup
                         ? GetPseudoStyle(element, PseudoElementKind.Column) ?? StyleOf(element.Index)
                         : StyleOf(element.Index);

@@ -145,6 +145,9 @@ internal sealed partial class AnimationController
         return changed;
     }
 
+    // Progress animations that no frame has read yet: the host owes them one.
+    private bool TimelinesUnread => _updatePass == 0 && ProgressCount > 0;
+
     // A script may ask for the timeline of an animation its own change has just started, before any frame has read it.
     internal void ResolveTimeline(AnimationInstance a)
     {
@@ -157,7 +160,7 @@ internal sealed partial class AnimationController
         if (a.Home is { } e && e.Animations.Contains(a))
         {
             _timelinePass++;
-            Refresh(geometry, e, a, binding);
+            Refresh(geometry, e, a, binding, read: !geometry.SamplesAtFrames);
         }
     }
 
@@ -184,7 +187,7 @@ internal sealed partial class AnimationController
         }
     }
 
-    private bool Refresh(ITimelineGeometry geometry, ElementEffects? e, AnimationInstance a, ProgressBinding binding)
+    private bool Refresh(ITimelineGeometry geometry, ElementEffects? e, AnimationInstance a, ProgressBinding binding, bool read = true)
     {
         ProgressTimeline? timeline = binding.TimelineFromScript || e is null ? binding.Timeline : TimelineFor(e.Key, e.NodeIndex, in binding.Named);
         if (timeline is not null)
@@ -192,7 +195,7 @@ internal sealed partial class AnimationController
             timeline.Seen = _timelinePass;
         }
 
-        if (timeline is not null)
+        if (timeline is not null && read)
         {
             Read(geometry, timeline);
         }
@@ -296,6 +299,14 @@ internal sealed partial class AnimationController
                     TimelineScrollerKind.Self => element,
                     _ => ScrollerKeyOf(node, named.Axis),
                 };
+                // Where the source would measure that axis by itself, it is left to: its writing mode may change while a script holds
+                // the timeline.
+                if (physical is { } fixedAxis && ReferenceBoxes is ITimelineGeometry own && key != ProgressTimeline.NoKey
+                    && own.OwnAxis(key == ProgressTimeline.ViewportKey ? -1 : NodeOfKey(key), named.Axis) == fixedAxis)
+                {
+                    physical = null;
+                }
+
                 return SharedTimeline(ProgressTimelineKind.Scroll, key, named.Axis, Length.Auto, Length.Auto, physical);
             }
 
@@ -421,7 +432,9 @@ internal sealed partial class AnimationController
         int i = Array.LastIndexOf(style.ScrollNames, name);
         if (i >= 0)
         {
-            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
+            // A box the engine made for a part of an element, such as a file input's button, reports the element as its source.
+            int source = _tree!.SourceIndexOf(node) < 0 && _tree.PseudoTargetOf(node) == Interaction.PseudoElementTarget.None ? _tree.ParentOf(node) : node;
+            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree, source), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
         }
 
         i = Array.LastIndexOf(style.ViewNames, name);
@@ -535,7 +548,7 @@ internal sealed partial class AnimationController
     {
         TimelineRef named = NamedTimeline(style, index);
         ProgressBinding? binding = a.Progress;
-        if (named.Kind == TimelineRefKind.Auto && binding?.TimelineFromScript != true)
+        if (binding is null ? named.Kind == TimelineRefKind.Auto || a.TimelineSetByScript : named.Kind == TimelineRefKind.Auto && !binding.TimelineFromScript)
         {
             return;
         }

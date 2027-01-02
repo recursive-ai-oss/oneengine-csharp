@@ -13,6 +13,8 @@ public class CalcSizeHeightTests
     [InlineData("min-height:calc-size(fit-content, size * 2)", 14)]
     [InlineData("height:200px;max-height:calc-size(min-content, size * 2)", 14)]
     [InlineData("min-height:calc-size(auto, size * 2)", 7)]
+    // auto is zero as the minimum of a box that is no flex or grid item, whatever height it was given.
+    [InlineData("height:23px;min-height:calc-size(auto, max(size, 24px))", 24)]
     public void TheKeywordIsTheContentHeight(string style, double height)
     {
         InteractivePage p = InteractivePage.Create("<!DOCTYPE html><div id=t style='" + style + "'><div style='height:7px'></div></div>",
