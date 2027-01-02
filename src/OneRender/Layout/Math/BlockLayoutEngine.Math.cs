@@ -154,7 +154,7 @@ public sealed partial class BlockLayoutEngine
         double left = _frames[ni].ContentLeft, top = _frames[ni].ContentTop;
 
         // A block-level math element centers its content, and a table cell places it as text-align says.
-        double offset = left;
+        double offset = left, inset = 0;
         if (width > content.W)
         {
             ref readonly ComputedValues v = ref c.Values;
@@ -177,6 +177,8 @@ public sealed partial class BlockLayoutEngine
                 };
                 offset += want - start;
             }
+
+            inset = offset - left;
         }
 
         else if (c.Values.Direction == DirectionKind.Rtl)
@@ -184,7 +186,7 @@ public sealed partial class BlockLayoutEngine
             offset += width - content.W; // what does not fit overflows at the end, which is the left side
         }
 
-        MathPlace(c, frag, content, offset, top, Math.Max(width, content.W), offset - left);
+        MathPlace(c, frag, content, offset, top, Math.Max(width, content.W), inset);
 
         // Their static position is where the math element's content starts.
         for (int i = absolutes; i < _mathAbsolutes.Count; i++)
@@ -624,6 +626,16 @@ public sealed partial class BlockLayoutEngine
             "ex" => _fonts.GetMetrics(in v).XHeight,
             "ch" => _fonts.GetMetrics(in v).ZeroAdvance,
             "rem" => _boxes.Make(0).Values.FontSize,
+            "cap" => _boxes.Styled.Styles.FontUnitsOf(in v).RootCapRatio * v.FontSize,
+            "ic" => _boxes.Styled.Styles.FontUnitsOf(in v).RootIcRatio * v.FontSize,
+            "lh" => MathLineHeight(in v),
+            "rlh" => _boxes.Styled.Styles.RootEnvironment.RootLineHeight,
+            "vw" => _boxes.Styled.Styles.ViewportWidth / 100,
+            "vh" => _boxes.Styled.Styles.ViewportHeight / 100,
+            "vmin" => Math.Min(_boxes.Styled.Styles.ViewportWidth, _boxes.Styled.Styles.ViewportHeight) / 100,
+            "vmax" => Math.Max(_boxes.Styled.Styles.ViewportWidth, _boxes.Styled.Styles.ViewportHeight) / 100,
+            "vi" => (v.Frame == FlowFrame.HorizontalTb ? _boxes.Styled.Styles.ViewportWidth : _boxes.Styled.Styles.ViewportHeight) / 100,
+            "vb" => (v.Frame == FlowFrame.HorizontalTb ? _boxes.Styled.Styles.ViewportHeight : _boxes.Styled.Styles.ViewportWidth) / 100,
             "pt" => 96.0 / 72,
             "pc" => 16,
             "in" => 96,
@@ -635,6 +647,22 @@ public sealed partial class BlockLayoutEngine
         };
         px = number * unit;
         return double.IsFinite(px) && Math.Abs(px) < 1e7;
+    }
+
+    private double MathLineHeight(in ComputedValues v)
+    {
+        if (v.LineHeight.Kind == LengthKind.Px)
+        {
+            return v.LineHeight.Value;
+        }
+
+        if (v.LineHeight.Kind == LengthKind.Number)
+        {
+            return v.LineHeight.Value * v.FontSize;
+        }
+
+        var metrics = _fonts.GetMetrics(in v);
+        return metrics.Ascent + metrics.Descent + metrics.LineGap;
     }
 
     // ------------------------------------------------------------------ space

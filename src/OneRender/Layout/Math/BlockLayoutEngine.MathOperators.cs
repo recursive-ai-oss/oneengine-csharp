@@ -57,7 +57,7 @@ public sealed partial class BlockLayoutEngine
             return true;
         }
 
-        if (!IsGrouping(tag) || element.LocalName == "math" || depth > 16)
+        if (!IsGrouping(tag) || element.LocalName is "math" or "mtable" || depth > 16)
         {
             return false;
         }

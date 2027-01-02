@@ -437,7 +437,8 @@ public sealed partial class BlockLayoutEngine
             }
             else if (wide)
             {
-                shift = Math.Max(Constant(in v, MathConstant.StretchStackBottomShiftDown), Constant(in v, MathConstant.StretchStackGapAboveMin) + under.InkAscent);
+                // The gaps by WPT and the reference browser, which the text of MathML Core swaps.
+                shift = Math.Max(Constant(in v, MathConstant.StretchStackBottomShiftDown), Constant(in v, MathConstant.StretchStackGapBelowMin) + under.InkAscent);
             }
             else
             {
@@ -461,7 +462,7 @@ public sealed partial class BlockLayoutEngine
             }
             else if (wide)
             {
-                shift = Math.Max(Constant(in v, MathConstant.StretchStackTopShiftUp), Constant(in v, MathConstant.StretchStackGapBelowMin) + over.InkDescent);
+                shift = Math.Max(Constant(in v, MathConstant.StretchStackTopShiftUp), Constant(in v, MathConstant.StretchStackGapAboveMin) + over.InkDescent);
             }
             else
             {
