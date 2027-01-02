@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in boxes cut into columns)
+
+- A positioned box inside an absolutely positioned box that columns cut paints after all the pieces of that box, not between them (CSS 2 Appendix E).
 ### Fixed (empty generated grids)
 
 - A `::before` or `::after` grid container with `content: ''` holds a grid item, so its tracks take room and count as overflow.
