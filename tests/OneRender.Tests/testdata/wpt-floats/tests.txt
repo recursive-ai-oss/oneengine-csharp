@@ -11,8 +11,8 @@ floats/floats-rule7-outside-left-001.xht
 floats/floats-rule7-outside-right-001.xht
 floats/floats-wrap-bfc-007.xht
 floats/floats-wrap-bfc-008.html
-floats/floats-wrap-bfc-with-margin-006.tentative.html
-floats/floats-wrap-bfc-with-margin-007.tentative.html
+# floats-wrap-bfc-with-margin-006 and 007 (tentative) are not listed: a block formatting context whose negative margins take more
+# than the room beside a float goes below it, as Chrome places it (CSS2 §9.5 leaves the case to the user agent), so they differ.
 floats/floats-wrap-top-below-inline-001l.xht
 floats/floats-wrap-top-below-inline-001r.xht
 floats/floats-wrap-top-below-inline-003l.xht

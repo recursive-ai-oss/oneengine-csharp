@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`reading-order` math)
+
+- The computed value of `reading-order` rounds a math function to an integer.
+
 ### Fixed (unmatched brackets in custom properties)
 
 - A custom property value with a closing bracket that has no opener is invalid at any depth.

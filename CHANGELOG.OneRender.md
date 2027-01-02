@@ -4,6 +4,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (content images not there yet)
+
+- An element replaced by a `content` image the host does not have has no size, not the 300 by 150 default.
+
+### Fixed (`white-space` on `::placeholder`)
+
+- `white-space` and its longhands declared for `::placeholder` apply to the placeholder, so a `nowrap` one scrolls its text area.
+
+### Fixed (legends removed through `display: contents`)
+
+- A legend added to or removed from a `display: contents` element in a fieldset changes which legend is rendered, as on a new page.
+
+### Fixed (line height of native drop-downs and button inputs)
+
+- `getComputedStyle()` reports `normal` for the line height of a drop-down or button input with its native look, whatever was declared.
+
+### Fixed (`calc-size(auto)` minimum heights)
+
+- A `min-height` calculated on `auto` also raises a given height, as the 24 px minimum of a select with its base appearance does.
+
+### Fixed (buttons with other display values)
+
+- A button that is not a flex or grid container is a flow root also with `display: block`, `flow`, `run-in` or a ruby or table value, so it sits beside floats and keeps its content's floats and margins inside.
+
+### Fixed (negative margins beside a float)
+
+- A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
 - Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).

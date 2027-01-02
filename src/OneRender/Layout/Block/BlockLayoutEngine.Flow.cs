@@ -1087,12 +1087,14 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
-    // A given height still has its minimum and maximum when they are calculated on a content keyword. A flex or grid item's size is its
-    // container's to give, and takes these into account there.
+    // A given height still has its minimum and maximum when they are calculated on a content keyword, and a minimum calculated on auto,
+    // which is zero for a box that is not a flex or grid item and has no preferred ratio. A flex or grid item's size is its container's
+    // to give, and takes these into account there.
     private void CalcSizeContentLimits(in Frame t, ref double contentH, double autoH)
     {
         ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
-        bool min = v.MinHeight.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.MinHeight);
+        bool autoMin = v.MinHeight.Kind == LengthKind.CalcSize && CalcSizeBasisIsAuto(v.MinHeight) && double.IsNaN(t.RatioH);
+        bool min = autoMin || v.MinHeight.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.MinHeight);
         bool max = v.MaxHeight.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.MaxHeight);
         if (!(min || max) || v.Height.Kind == LengthKind.CalcSize
             || (_boxes.ParentOf(t.Box) is var parent && parent >= 0 && _boxes.Make(parent).Context is FormattingContext.Flex or FormattingContext.Grid))
@@ -1104,7 +1106,7 @@ public sealed partial class BlockLayoutEngine
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
         double basis = PercentBasisH(in t);
         double percent = double.IsNaN(basis) ? 0 : basis;
-        if (min && CalcSizeBlock(v.MinHeight, autoH, pv, borderBox, percent, out double mn))
+        if (min && CalcSizeBlock(v.MinHeight, autoMin ? 0 : autoH, pv, borderBox, percent, out double mn))
         {
             contentH = Math.Max(contentH, mn);
         }
