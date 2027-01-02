@@ -630,16 +630,11 @@ public sealed partial class DisplayList
             h = Mix(h, Bits(_num[rec.Num + n]));
         }
 
-        h = Mix(h, 0x73UL);
-        foreach (char c in markup)
-        {
-            h = Mix(h, c);
-        }
-
-        h = Mix(h, (ulong)markup.Length);
         _strings[rec.A - 1] = markup;
         var color = new PaintColor(_num[rec.Num + 4], _num[rec.Num + 5], _num[rec.Num + 6], _num[rec.Num + 7]);
         ulong key = SvgKeyOf(markup, color);
+        h = Mix(h, key);
+        h = Mix(h, (ulong)markup.Length);
         if (count > 0)
         {
             h = Mix(h, (ulong)count);
