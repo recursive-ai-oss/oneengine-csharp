@@ -139,12 +139,13 @@ public static class HtmlPdf
         }
 
         var list = new DisplayList();
+        var shifts = PageShifts.Of(doc);
         var diagnostics = new List<Diagnostic>();
         CompactHeap(doc.PageCount);
         PdfOutputOptions o;
         try
         {
-            o = PaintAll(doc, list, options, diagnostics, cancellationToken);
+            o = PaintAll(doc, list, shifts.First, options, diagnostics, cancellationToken);
         }
         catch (DisplayListLimitException ex)
         {
@@ -160,7 +161,6 @@ public static class HtmlPdf
         }
 
         writer.DeclareDestinations(names);
-        writer.UnchangingList = list;
         writer.ContentPages = doc.ContentPages;
         int next = 0;
         for (int i = 0; i < doc.PageCount; i++)
@@ -169,7 +169,10 @@ public static class HtmlPdf
             PageGeometry g = p.Geometry;
             // A page-orientation in the document's @page turns that page; otherwise the page option's turn applies (ISO 32000-2 7.7.3.3 /Rotate).
             var ps = new PdfPageSetup(g.Width, g.Height, g.MarginTop, g.MarginRight, g.MarginBottom, g.MarginLeft) { Rotation = g.Rotation != 0 ? g.Rotation : setup.Rotation };
-            writer.AddPage(list, ps, p.ContentRegion, doc.GetPageLayer(i, cancellationToken), cancellationToken);
+            DisplayList content = shifts.ListFor(doc, g, list, options.Output.Tagged, cancellationToken);
+            writer.UnchangingList = content;
+            (PdfPageSetup placed, RectF region) = shifts.Place(g, ps, p.ContentRegion);
+            writer.AddPage(content, placed, region, doc.GetPageLayer(i, cancellationToken), cancellationToken);
             for (; next < doc.Destinations.Count && doc.Destinations[next].PageIndex == i; next++)
             {
                 writer.AddDestination(doc.Destinations[next].Name, i, ps, doc.Destinations[next].Y);
@@ -298,10 +301,10 @@ public static class HtmlPdf
     private const int LargeDocumentPages = 40;
 
     // The painter holds arrays as large as the fragment tree; keeping it in its own frame lets them go before the pages are written.
-    private static PdfOutputOptions PaintAll(PagedDocument doc, DisplayList list, HtmlPdfOptions options, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
+    private static PdfOutputOptions PaintAll(PagedDocument doc, DisplayList list, (double X, double Y) shift, HtmlPdfOptions options, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
     {
         var painter = new Painter();
-        doc.PaintContent(list, painter, options.Output.Tagged, cancellationToken);
+        doc.PaintContent(list, -shift.X, -shift.Y, painter, options.Output.Tagged, cancellationToken);
         diagnostics.AddRange(doc.Diagnostics);
         diagnostics.AddRange(painter.Diagnostics.Items);
         return Complete(options.Output, doc.Content);
