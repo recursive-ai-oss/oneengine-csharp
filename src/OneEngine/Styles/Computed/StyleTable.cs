@@ -874,6 +874,8 @@ public sealed class StyleTable
         {
             row.OutlineWidth = 0;
         }
+
+        row.OutlineOffset = StyleComputer.SnapOffset(row.OutlineOffset, _dpr);
     }
 
     internal static void CopyBorderWidth(PropertyId id, ref ComputedValues target, in ComputedValues source)
