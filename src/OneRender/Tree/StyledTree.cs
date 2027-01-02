@@ -179,6 +179,9 @@ public sealed partial class StyledTree : IStyleHolder
     /// <summary>Reads the definitions of an SVG file that a url() with a fragment names (see <c>HtmlFrontEnd.ReferencedSvg</c>).</summary>
     internal Func<string, SvgReferenceFile?>? ReferencedSvg { get; set; }
 
+    // The address of the SVG file a url(file.svg#id) names while the host is still loading it; null otherwise.
+    internal Func<string, string?>? PendingSvgFile { get; set; }
+
     /// <summary>Shapes of the document's inline svgs by id, as path data, for <c>offset-path: url(#id)</c>.</summary>
     internal Dictionary<string, string> OffsetShapes { get; } = new(StringComparer.Ordinal);
 
