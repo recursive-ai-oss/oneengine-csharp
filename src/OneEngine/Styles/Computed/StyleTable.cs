@@ -195,7 +195,11 @@ public sealed class StyleTable
 
     /// <summary>The computed values of a style.</summary>
     /// <param name="id">A handle from this table.</param>
-    public ref readonly ComputedValues this[StyleId id] => ref _rows[id.Index].Values;
+    public ref readonly ComputedValues this[StyleId id]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => ref _rows[id.Index].Values;
+    }
 
     /// <summary>
     /// Sets the viewport that viewport-relative units compute against. A change drops every cached style (their
