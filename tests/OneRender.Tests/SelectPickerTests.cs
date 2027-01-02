@@ -1,6 +1,7 @@
 using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Painting;
 using OneRender.Text;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Selectors;
@@ -105,7 +106,7 @@ public class SelectPickerTests
     {
         var doc = MutableDocument.Parse("<!DOCTYPE html><style>" + Base + "</style><select id=s><option>One</option><option>Two</option></select>");
         InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
-        MutableNode s = doc.GetElementById("s");
+        MutableNode s = doc.GetElementById("s")!;
         doc.SetFormState(s, FormStateKind.Open, true);
         p.Flush();
         Assert.True(s.Matches(":open"));
@@ -123,7 +124,7 @@ public class SelectPickerTests
     {
         var doc = MutableDocument.Parse("<!DOCTYPE html><style>body{font:16px/20px sans-serif}" + css + "</style><select id=s><option id=a>One</option></select>");
         InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
-        MutableNode s = doc.GetElementById("s");
+        MutableNode s = doc.GetElementById("s")!;
         doc.SetFormState(s, FormStateKind.Open, true);
         p.Flush();
         s.SetAttribute("class", "c");
@@ -522,5 +523,131 @@ public class SelectPickerTests
         p.HandleKey(Ix.Key("ArrowDown"));
         p.Flush();
         Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
+
+    private static (MutableDocument Doc, InteractivePage Page) Live(string style, string body)
+    {
+        var doc = MutableDocument.Parse("<!DOCTYPE html><style>" + style + "</style>" + body);
+        return (doc, InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 }));
+    }
+
+    // The picker opens while the document has changes the page has not taken in, as after a script that adds a sheet and calls showPicker().
+    [Fact]
+    public void APickerOpenedAheadOfAFlushClosesWhenItStopsBeingOne()
+    {
+        var (doc, p) = Live("select{appearance:base-select}", "<select id=s><option>One</option></select>");
+        MutableNode sheet = doc.CreateElement("style");
+        sheet.AppendChild(doc.CreateTextNode("::picker(select){appearance:base-select}"));
+        doc.DocumentElement.AppendChild(sheet);
+        MutableNode s = doc.GetElementById("s")!;
+        doc.SetFormState(s, FormStateKind.Open, true);
+        p.Flush();
+        Assert.True(s.Matches(":open"));
+        sheet.Remove();
+        p.Flush();
+        Assert.False(s.Matches(":open"));
+    }
+
+    // showPicker() and the change after it can reach the page in one flush.
+    [Fact]
+    public void APickerThatStopsBeingOneBeforeThePageSawItOpenCloses()
+    {
+        var (doc, p) = Live(Base, "<select id=s><option>One</option></select>");
+        MutableNode s = doc.GetElementById("s")!;
+        MutableNode sheet = doc.CreateElement("style");
+        sheet.AppendChild(doc.CreateTextNode("::picker(select){appearance:base-select;color:red}"));
+        doc.DocumentElement.AppendChild(sheet);
+        p.Flush();
+        doc.SetFormState(s, FormStateKind.Open, true);
+        doc.GetElementById("s")!.SetAttribute("style", "appearance:auto");
+        p.Flush();
+        Assert.False(s.Matches(":open"));
+    }
+
+    // What it was before it opened does not count.
+    [Fact]
+    public void APickerOpenedAfterItsAppearanceChangedStaysOpen()
+    {
+        var (doc, p) = Live(Base, "<select id=s><option>One</option></select>");
+        MutableNode s = doc.GetElementById("s")!;
+        s.SetAttribute("style", "appearance:auto");
+        doc.SetFormState(s, FormStateKind.Open, true);
+        p.Flush();
+        Assert.True(s.Matches(":open"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOpenPickerIsPaintedAgainWhenAClassAboveChangesItsRules(bool slotted)
+    {
+        string rules = slotted
+            ? "::slotted(select),::slotted(select)::picker(select){appearance:base-select}.a ::slotted(select)::picker(select){background:lime}"
+            : Base + ".a select::picker(select){background:lime}";
+        var (doc, p) = Live(slotted ? "" : rules, slotted ? "<div id=h><select id=s><option id=o>One</option></select></div>" : "<div id=w><select id=s><option id=o>One</option></select></div>");
+        MutableNode wrapper = doc.GetElementById(slotted ? "h" : "w");
+        if (slotted)
+        {
+            MutableNode root = wrapper.AttachShadow(new ShadowRootInit(ShadowRootMode.Open));
+            root.SetInnerHtml("<style>" + rules + "</style><div id=w><slot></slot></div>");
+            wrapper = root.FirstChild.NextSibling;
+        }
+
+        doc.SetFormState(doc.GetElementById("s"), FormStateKind.Open, true);
+        p.Flush();
+        var list = new RetainedDisplayList();
+        int Green()
+        {
+            p.Repaint(new Painter(), list, new PaintOptions(600, 400) { Fonts = FontProviders.CreateDefault(), Scroll = p.Page.Scroll });
+            RgbaImage image = DisplayListRasterizer.Render(list.Current, 600, 400, new RasterOptions());
+            return Enumerable.Range(0, image.Pixels.Length / 4).Count(i => image.Pixels[i * 4] == 0 && image.Pixels[(i * 4) + 1] == 255 && image.Pixels[(i * 4) + 2] == 0);
+        }
+
+        Assert.Equal(0, Green());
+        wrapper.SetAttribute("class", "a");
+        p.Flush();
+        Assert.NotEqual(0, Green());
+        wrapper.RemoveAttribute("class");
+        p.Flush();
+        Assert.Equal(0, Green());
+    }
+
+    // The picker is the parent of the options in the flat tree.
+    [Fact]
+    public void OptionsInheritFromThePicker()
+    {
+        var (doc, p) = Live(Base + "select{color:rgb(1,2,3)}::picker(select){color:rgb(0,100,0)}.a select::picker(select){color:rgb(0,0,200)}",
+            "<div id=w><select id=s><button id=b>x</button><option id=o>One</option><optgroup label=g><option id=g>Two</option></optgroup></select></div>");
+        doc.SetFormState(doc.GetElementById("s"), FormStateKind.Open, true);
+        p.Flush();
+        string Color(string id) => p.GetResolvedValue(Ix.Id(p, id), "color")!;
+        Assert.Equal("rgb(0, 100, 0)", Color("o"));
+        Assert.Equal("rgb(0, 100, 0)", Color("g"));
+        Assert.Equal("rgb(1, 2, 3)", Color("b"));
+        doc.GetElementById("w").SetAttribute("class", "a");
+        p.Flush();
+        Assert.Equal("rgb(0, 0, 200)", Color("o"));
+        Assert.Equal("rgb(0, 0, 200)", Color("g"));
+        doc.GetElementById("w").RemoveAttribute("class");
+        p.Flush();
+        Assert.Equal("rgb(0, 100, 0)", Color("o"));
+    }
+
+    [Theory]
+    [InlineData(false, "rgb(200, 0, 0)")]
+    [InlineData(true, "rgb(100, 0, 0)")]
+    public void OptionsFollowWhatThePickerBecomesAsItOpens(bool transition, string expected)
+    {
+        var (doc, p) = Live(Base + "::picker(select){color:black}select:open::picker(select){color:rgb(200,0,0)}"
+            + (transition ? "::picker(select){transition:color 100s steps(1,jump-both)}@starting-style{select:open::picker(select){color:black}}" : ""),
+            "<select id=s><option id=o>One</option></select><button id=b>b</button>");
+        string Color() => p.GetResolvedValue(Ix.Id(p, "o"), "color")!;
+        Assert.Equal("rgb(0, 0, 0)", Color());
+        Click(p, "b");
+        doc.SetFormState(doc.GetElementById("s")!, FormStateKind.Open, true);
+        p.Flush();
+        p.Advance(16);
+        p.Advance(32);
+        Assert.Equal(expected, Color());
     }
 }

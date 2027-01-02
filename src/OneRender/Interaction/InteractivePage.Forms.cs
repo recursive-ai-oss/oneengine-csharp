@@ -1506,7 +1506,11 @@ public sealed partial class InteractivePage
         {
             // What the picker is before :open applies: rules of :open that change it close it again at the flush.
             // A node of a version the styles have not taken in yet is read at the flush.
-            if (ReferenceEquals(select.Document, _live is not null ? _live.Document : _view.Document))
+            if (_modeAtOpen is { } noted && noted.Select == _bridge.ToMutable(select))
+            {
+                _page.Form.OpenMode = noted.Mode;
+            }
+            else if (ReferenceEquals(select.Document, _live is not null ? _live.Document : _view.Document))
             {
                 _page.Form.OpenMode = PickerMode(select);
             }
