@@ -321,6 +321,8 @@ public sealed partial class InteractivePage
                 // CSS Conditional 5 section 5: queries answer from the containers as they are laid out now, also while an animation moves them.
                 SettleContainers(cancellationToken);
                 CollectPatchBoxes(motion.CompositorNodes);
+                // An effect that just ended is laid out for its scrollable overflow; a later patch still has to move its box to the end.
+                CollectPatchBoxes(motion.ChangedNodes);
                 return InputOutcome.Animated | InputOutcome.Relaid;
             default:
                 return InputOutcome.None;
