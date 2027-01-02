@@ -236,6 +236,12 @@ public sealed partial class InteractivePage
             return size;
         }
 
+        // CSS2 §9.7: an absolutely positioned box does not float, which holds for the computed value of an element without a box too.
+        if (computed is not null && property == "float" && computed.GetComputedValue("position") is "absolute" or "fixed")
+        {
+            return "none";
+        }
+
         return computed is null ? string.Empty : WithAbsoluteImages(property, computed.GetComputedValue(property));
     }
 

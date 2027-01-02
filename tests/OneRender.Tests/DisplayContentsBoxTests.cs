@@ -57,3 +57,15 @@ public class DisplayContentsBoxTests
         Assert.Equal(0, Of(p, "t").Height);
     }
 }
+
+/// <summary>Computed values of elements that have no box.</summary>
+public class BoxlessComputedValueTests
+{
+    [Fact]
+    public void AnAbsolutelyPositionedElementWithoutABoxDoesNotFloat()
+    {
+        var p = Ix.Page("<div style='display:none'><div id=a style='position:absolute;float:left'></div><div id=b style='float:left'></div></div>");
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "a"), "float"));
+        Assert.Equal("left", p.GetResolvedValue(Ix.Id(p, "b"), "float"));
+    }
+}
