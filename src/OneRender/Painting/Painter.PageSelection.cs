@@ -375,7 +375,11 @@ public sealed partial class Painter
             }
 
             int source = PlaceOf((FragmentKind)_tree.KindOf(f) == FragmentKind.Text ? _boxes.Styled.TextOriginOf(node).Source : _boxes.Styled.SourceIndexOf(node));
-            if ((source >= a0 && source <= a1) || (source >= b0 && source <= b1))
+            // A drawing is touched where the ends move among the text inside it, not only over its own element.
+            int last = _boxes.KindOf(box) == (byte)BoxKind.Replaced && _boxes.Styled.SourceDocument is { } document
+                ? LastPlaceIn(document.GetNode(_boxes.Styled.SourceIndexOf(node)))
+                : source;
+            if ((source <= a1 && last >= a0) || (source <= b1 && last >= b0))
             {
                 Mark(f);
                 marked++;
