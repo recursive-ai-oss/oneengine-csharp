@@ -92,4 +92,15 @@ public class ColumnsMonolithicOverflowTests
             + "<div style='position:absolute;height:150px;width:10px'><div id=f style='position:fixed;height:150px;width:30px'></div></div></div></div>");
         Assert.Equal(150, Assert.Single(l.Pieces("f")).Height, 2);
     }
+
+    [Theory]
+    [InlineData("", 100)]
+    [InlineData("<div style='height:10px'></div>", 80)]
+    public void BalancingDoesNotSliceASliverOffABoxThatAsksForNoBreakBeforeIt(string tail, double height)
+    {
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div id=m style='columns:2;column-gap:0;width:100px'><div style='height:25px'></div><div style='height:50px'></div>"
+            + "<div style='height:25px;break-before:avoid'></div><div style='height:50px'></div>" + tail + "</div>");
+        Assert.Equal(height, Assert.Single(l.Pieces("m")).Height, 2);
+    }
 }

@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
+- Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).
 - The blocks around an unbreakable box that starts a column and is taller than it reach to its end (CSS Fragmentation 3 section 4.1).
 - A fixed box inside a positioned box that the columns cut is no longer cut with it (CSS Positioned Layout 3 section 2.1).
 

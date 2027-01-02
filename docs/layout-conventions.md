@@ -131,6 +131,8 @@ So `c++`, `a}b`, `a/b`, `and/or`, `a|b` and `http://x.test/a/b` stay whole: a UR
 
 **Balanced columns start from an equal share.** The balanced column height is the larger of the smallest height at which the content fits and an equal share of everything in the multicol container, trailing margin included; nothing trails the columns after that. Two columns of 9 items of 25.59 px with 4 px margins are 266.34 px high (the share, margin included); 18 items split 9/9 over 390 px columns where the second column is the taller one end at the last item's border edge, 4 px less than a content-plus-margin measure. Evidence: `templates/report`, the contents list at 1280 px and 390 px.
 
+**Balancing keeps `avoid` breaks rather than slicing past them.** At the equal share a column may be cut anywhere. A taller height reached only by cutting just inside a box that has `break-before: avoid` counts as breaking before it, so the columns grow until the box before it moves too: four boxes of 25, 50, 25 (`break-before: avoid`) and 50 px in two columns are 100 px high, not 75 and a sliver, and with a fifth box of 10 px they are 80 px high. Evidence: Chrome 156 on both.
+
 **Columns hold what overflows.** The content the last row of columns shares out ends where the lowest box that overflows a block of
 a set height ends, not where that block ends (Multicol 1 section 7, Break 3 section 5.1). This applies to balanced columns, and to
 `column-fill: auto` in a container with no height of its own, but not to columns nested in an outer fragmented flow.

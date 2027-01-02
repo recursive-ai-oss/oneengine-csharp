@@ -94,6 +94,9 @@ internal sealed partial class Fragmenter
     // box's own boxes or lines.
     private bool _fillerBeforeTail;
     private double _fillerBoxTop;
+
+    // Set while balancing looks for a column height that keeps the avoid rules.
+    private bool _noSlivers;
     private bool _avoidWaits;
     private double _fillerTallTop;
     private double _fillerEnd;
@@ -477,6 +480,17 @@ internal sealed partial class Fragmenter
             if (filler)
             {
                 ye = ys = fy;
+                // Fragmentation 3 section 4.4: balancing that grows only to cut just inside a box that asks for no break before it takes that
+                // break in all but name, so it counts as one and a taller column is looked for.
+                if (_noSlivers && !lead && fy > _fillerBoxTop + Eps && !_fillerMonoCut)
+                {
+                    int before = UpperBound(fy + Eps, p, c1) - 1;
+                    if (before >= p && !_c[before].Forced && _c[before].Level > res.MaxLevel && Math.Abs(_c[before].Ys - _fillerBoxTop) <= Eps)
+                    {
+                        res.MaxLevel = _c[before].Level;
+                    }
+                }
+
                 if (_fillerTrailMargin && _fillerEnd > fy + Eps)
                 {
                     // Break 3 section 5.2: the margin that is cut by the break is truncated, so what follows starts where it ends.
@@ -641,8 +655,10 @@ internal sealed partial class Fragmenter
                 loU = hiU - 1;
             }
 
+            _noSlivers = strict == 1;
             if (!Fits(c0, c1, rowStart, rowEnd, hiU / 64.0, columns, strict == 1))
             {
+                _noSlivers = false;
                 continue;
             }
 
@@ -659,7 +675,11 @@ internal sealed partial class Fragmenter
                 }
             }
 
-            return hiU / 64.0;
+            _noSlivers = false;
+
+            // An even share of the content is the height balancing starts from, and it may cut anywhere a column of that height would.
+            double share = Math.Ceiling(total / columns * 64) / 64;
+            return strict == 1 && share >= 1 && share < hiU / 64.0 && Fits(c0, c1, rowStart, rowEnd, share, columns, true) ? share : hiU / 64.0;
         }
 
         // Forced breaks can need more columns than the container has at any block size. The columns then run on past the last one
