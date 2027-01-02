@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (top scrollbar gutter of a vertical root)
+
+- Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
+
 ### Fixed (counter styles named by ::part() rules)
 
 - A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
