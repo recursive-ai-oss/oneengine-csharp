@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (empty generated grids)
+
+- A `::before` or `::after` grid container with `content: ''` holds a grid item, so its tracks take room and count as overflow.
+
 ### Fixed (baseline of an empty unstyled drop-down)
 
 - A drop-down with `appearance: none`, a `line-height` and no option lines up with one that has a label.

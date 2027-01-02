@@ -494,7 +494,10 @@ public sealed partial class BoxTree
         {
             bool hasChildren = kind is StyledNodeKind.Element or StyledNodeKind.SliderContainer or StyledNodeKind.SliderTrack or StyledNodeKind.SliderThumb || st.FirstChildOf(s) >= 0;
             PushFrame(s, hasChildren && !ContentsNotRendered(s) ? st.FirstChildOf(s) : -1, b, splitBase);
-            if (!hasChildren && !st.TextOf(s).IsEmpty)
+            // A grid container made by ::before or ::after holds an item for its string even when that is empty, as browsers do: the item
+            // takes a cell, so the tracks count for the scrollable overflow.
+            bool emptyItem = bk == BoxKind.Container && (FormattingContext)_ctx[b] == FormattingContext.Grid && kind is StyledNodeKind.Before or StyledNodeKind.After;
+            if (!hasChildren && (!st.TextOf(s).IsEmpty || emptyItem))
             {
                 // The generated string of ::before / ::after is the box's only child.
                 if (bk == BoxKind.Container && (flags & BoxTraits.CombinedText) == 0 && st.Styles[sid].TextCombineUpright == TextCombineKind.All
@@ -1276,7 +1279,8 @@ public sealed partial class BoxTree
                 }
 
                 runTail = c;
-                anyText |= !lineBreak && !IsWhiteSpaceOnly(c);
+                // Only a generated grid's empty string gets an empty text box, and that one is an item.
+                anyText |= !lineBreak && (Styled.TextOf(_node[c]).IsEmpty || !IsWhiteSpaceOnly(c));
             }
             else if (runHead >= 0)
             {
