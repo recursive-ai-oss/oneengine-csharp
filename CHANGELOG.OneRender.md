@@ -48,6 +48,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (tables in flex containers and grids)
 
 - A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
+### Fixed (color schemes in frames)
+
+- A frame keeps the embedding page's preferred color scheme when neither its element, the root nor a meta element names one.
+- A change of `meta name=color-scheme` reaches the page of a mutable document, and the frames in it.
+
 ### Added (drawing over a video)
 
 - `InteractivePage.SetVideoOverlay(video, list)` paints a host's display list over a video's picture, under its controls, clipped to the content box, as items of the page's own list. Captions drawn so blend with the picture as page content does.
