@@ -744,7 +744,14 @@ public static class VarSubstitution
                 }
 
                 // A property that is declared again no longer holds what it inherited: it is tainted only if its own value is.
-                tainted?.Remove(names[node]);
+                if (specified is WinnerTokens given && given.IsTainted(names[node]))
+                {
+                    tainted?.Add(names[node]);
+                }
+                else
+                {
+                    tainted?.Remove(names[node]);
+                }
                 AttrScope? attrs = attrsOf?.Invoke(names[node]);
                 if (attrs is not null && components is not null)
                 {

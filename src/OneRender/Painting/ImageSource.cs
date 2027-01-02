@@ -40,6 +40,22 @@ public interface IImageSource
     bool TryGetImage(string address, bool storedOrientation, out ImageInfo image) => TryGetImage(address, out image);
 
     /// <summary>
+    /// Asks whether an image a style names (<c>url()</c> of a background, border image, mask, list marker or generated content) that
+    /// <see cref="TryGetImage(string, bool, out ImageInfo)"/> did not supply is still on its way: a loading image, which is not an invalid one
+    /// (CSS Images 3 §2). Asked only after that lookup returned false, so a host that never loads in the background need not implement it.
+    /// While an image is pending no missing-resource diagnostic is recorded, and an element with a pending <c>mask-image</c> layer is not
+    /// painted at all (CSS Masking 1 §7.1 defines only failed references, which are layers of transparent black). Everything else paints as
+    /// for a missing image: transparent, with no natural size, and with the fallback the property has.
+    /// <para>When a pending image arrives, or fails, call <c>ImageAvailable</c> on the page. An <c>img</c> element that is still loading is
+    /// reported through <see cref="TryGetElementSource"/> or <see cref="Tree.IResourceResolver.IsImagePending"/> instead.</para>
+    /// </summary>
+    /// <remarks>Asked while the page is painted and when arrivals are checked: answer from a table. A class that wraps another image source
+    /// must forward this member.</remarks>
+    /// <param name="address">The address as in <see cref="TryGetImage(string, out ImageInfo)"/>.</param>
+    /// <returns>False (the default) when the image is not coming: the lookup's answer is final until <c>ImageAvailable</c>.</returns>
+    bool IsImagePending(string address) => false;
+
+    /// <summary>
     /// Asks whether an image has an intrinsic aspect ratio but no intrinsic size (CSS Images 3 §5.1: an SVG image with a <c>viewBox</c> and no
     /// <c>width</c> or <c>height</c>). The size <see cref="TryGetImage(string, out ImageInfo)"/> reports for such an image is then only a stand-in for the ratio.
     /// </summary>
