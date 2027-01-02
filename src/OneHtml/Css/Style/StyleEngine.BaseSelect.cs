@@ -41,6 +41,8 @@ internal sealed partial class StyleEngine
     private static bool HasBaseSelectAppearance(Node el, ComputedStyle style) =>
         el.Namespace == ElementNamespace.Html && el.LocalName == "select" && style.GetPropertyValue("appearance") is "base-select" or "base";
 
+    public static bool IsSelect(Node el) => el.IsElement && el.Namespace == ElementNamespace.Html && el.LocalName == "select";
+
     // The select an option belongs to, and that select's style. A copy in selectedcontent is not an option of it.
     private static (Node Select, ComputedStyle? Style) SelectOfOption(Node el, ComputedStyle? parent)
     {
@@ -80,6 +82,38 @@ internal sealed partial class StyleEngine
             || CascadePseudo(select, "picker", style, options, false, null, false, false, -1, out _, out _)?.GetPropertyValue("appearance") is "base-select" or "base";
     }
 
+    // The ::picker(select) style the element inherits from: it is a child of a drop-down select other than its button, and the select's
+    // contents are rendered with base appearance.
+    private ComputedStyle? PickerHolding(Node el, ComputedStyle parent, SelectorMatchOptions options)
+    {
+        Node select = el.Parent;
+        if (select.IsNull || !select.IsElement || !HasBaseSelectAppearance(select, parent) || IsListBox(select) || IsButtonOfSelect(el))
+        {
+            return null;
+        }
+
+        ComputedStyle? picker = CascadePseudo(select, "picker", parent, options, false, null, false, false, -1, out _, out _);
+        return picker?.GetPropertyValue("appearance") is "base-select" or "base" ? picker : null;
+    }
+
+    private static bool IsButtonOfSelect(Node el)
+    {
+        if (el.Namespace != ElementNamespace.Html || el.LocalName != "button")
+        {
+            return false;
+        }
+
+        for (Node before = el.PreviousSibling; !before.IsNull; before = before.PreviousSibling)
+        {
+            if (before.IsElement)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool IsListBox(Node select)
     {
         int size = select.GetAttribute("size") is { } text && int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) ? rows : 0;
@@ -104,7 +138,8 @@ internal sealed partial class StyleEngine
                 select = select.Parent;
             }
 
-            Add(ElementState.IsDisabled(select, options?.State?.FormState) ? "color: inherit" : "color: color-mix(currentcolor 50%, transparent)", 1);
+            // A list box inherits the select's halved color. The picker of a drop-down has a color of its own, which is halved here.
+            Add(ElementState.IsDisabled(select, options?.State?.FormState) && IsListBox(select) ? "color: inherit" : "color: color-mix(currentcolor 50%, transparent)", 1);
         }
         else if (options?.State is { } state && (Holds(el, state.Active) || Holds(el, state.Hover)))
         {

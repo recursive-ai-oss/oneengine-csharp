@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
 - Setting the target of a script animation makes no style change event.
 - A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
+### Fixed (the picker of a select with base appearance)
+
+- An open picker is painted again when a class or state above it changes what its `::picker(select)` rules say.
+- A picker opened through the document's form state (`showPicker()`) closes when it stops having its base appearance, also when that change reaches the page in the same flush as the opening.
+
 ### Fixed (top scrollbar gutter of a vertical root)
 
 - Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
