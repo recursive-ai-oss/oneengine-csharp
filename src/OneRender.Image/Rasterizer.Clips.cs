@@ -92,8 +92,12 @@ internal sealed partial class Rasterizer
                 // A transform may move by itself in a compositor; a backdrop filter reads what is behind it across layers.
                 case ItemKind.BackdropFilter or ItemKind.PushTransform or ItemKind.PushTransform3D:
                     return false;
+                // Text is left as it is drawn under a scroller's clip, which is never grouped, so that a box that clips its text the
+                // same way without scrolling (contain: paint beside overflow: hidden) keeps the same edge.
+                case ItemKind.GlyphRun or ItemKind.StrokeGlyphRun:
+                    return false;
                 case ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow
-                    or ItemKind.Image or ItemKind.GlyphRun or ItemKind.StrokeGlyphRun or ItemKind.SvgImage:
+                    or ItemKind.Image or ItemKind.SvgImage:
                     RectF b = Moved(j, inner.LayerBounds);
                     RectF d = new((b.X * _dpr) - _off.X, (b.Y * _dpr) - _off.Y, b.Width * _dpr, b.Height * _dpr);
                     if (!b.IsEmpty && !(rounded && (Holds(across, d) || Holds(down, d))) && !RingOutsideClip(j, in inner))
