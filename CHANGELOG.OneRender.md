@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (counter styles in shadow trees)
+
+- `@counter-style` rules in a shadow tree apply to the lists and counters of that tree. Names are tree-scoped: a tree sees its own rules, then those around it, and a rule's `fallback` and `extends` are looked up in the tree it is in.
+
 ### Fixed (custom functions in keyframes)
 
 - A custom function called in `@keyframes`, in a property or a custom property, is looked up from the tree of the keyframes rule; before, the declaration was dropped.

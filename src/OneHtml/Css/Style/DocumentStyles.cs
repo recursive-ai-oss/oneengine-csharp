@@ -426,6 +426,9 @@ public sealed partial class DocumentStyles
         return _engine.Db.FindCounterStyle(CounterScope(scope), name);
     }
 
+    /// <summary>Whether some shadow tree has counter styles of its own, so that a name may mean different styles in different trees.</summary>
+    internal bool HasScopedCounterStyles => _engine.Db.HasScopedCounterStyles;
+
     internal int CounterScope(Node scope)
     {
         if (scope.IsNull)

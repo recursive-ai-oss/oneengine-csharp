@@ -1651,7 +1651,7 @@ internal sealed partial class InlineWorker
 
             // Chrome 156, measured at 10 to 48 px in Liberation Sans (inside disc, circle and square give 14, 17, 19, 22, 27, 32, 43, 63 px at
             // 10, 12, 14, 16, 20, 24, 32, 48 px): the bullet is a third of the ascent rounded, and the gap after it is the font size plus 1.
-            if (!mv.ListStyleTypeIsString && CounterStyles.IsDisclosure(mv.ListStyleType) && _boxes.Styled.AuthorCounterStyles?.Map.ContainsKey(mv.ListStyleType) != true)
+            if (!mv.ListStyleTypeIsString && CounterStyles.IsDisclosure(mv.ListStyleType) && _boxes.Styled.CounterStylesOf(marker.Index)?.Map.ContainsKey(mv.ListStyleType) != true)
             {
                 // A disclosure triangle, measured in Chrome 156 from 16 to 128 px: the text after it starts 1.02 to 1.06 em from the start edge.
                 e.W = e.W2 = OneRender.Painting.Painter.DisclosureInsideAdvance(mv.FontSize);

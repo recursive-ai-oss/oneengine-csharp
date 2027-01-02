@@ -745,6 +745,8 @@ public sealed class LiveDocumentStyles
     /// <summary>The <c>@view-transition</c> rule that wins, or null; see <see cref="DocumentStyles.GetViewTransitionRule"/>.</summary>
     public ViewTransitionRule? GetViewTransitionRule() => _engine.Db.ViewTransitionWinner();
 
+    internal bool HasScopedCounterStyles => _engine.Db.HasScopedCounterStyles;
+
     /// <summary>The effective <c>@counter-style</c> rules of the tree that holds <paramref name="scope"/>, in cascade order; see <see cref="DocumentStyles.GetCounterStyleRules"/>.</summary>
     /// <param name="scope">Any node of the tree; the null node means the document tree.</param>
     /// <exception cref="ArgumentException">The node belongs to another document.</exception>

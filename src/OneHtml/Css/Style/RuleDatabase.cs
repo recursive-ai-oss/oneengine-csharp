@@ -1403,6 +1403,9 @@ internal sealed class RuleDatabase
         return _counterWinners.TryGetValue(name, out CounterStyleRule? d) ? d : null;
     }
 
+    /// <summary>Whether some shadow tree has counter styles of its own.</summary>
+    public bool HasScopedCounterStyles => _scopedCounterWinners.Count > 0;
+
     /// <summary>The effective rules of a tree: its own, then those of the trees around it that it does not shadow, in cascade order (origin, layer, source order).</summary>
     public IReadOnlyList<CounterStyleRule> CounterStylesIn(int scope)
     {

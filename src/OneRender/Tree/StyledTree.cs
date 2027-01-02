@@ -1229,6 +1229,33 @@ public sealed partial class StyledTree : IStyleHolder
     /// <summary>The counter styles the document's own <c>@counter-style</c> rules define, which the painter uses for a list marker whose type an animation changed; null when there are none.</summary>
     internal CounterStyles.UserSet? AuthorCounterStyles { get; set; }
 
+    // The list items whose tree sees counter styles other than the document's, by node index.
+    private Dictionary<int, CounterStyles.UserSet>? _itemCounterStyles;
+
+    internal void SetItemCounterStyles(int item, CounterStyles.UserSet? set)
+    {
+        if (set is not null && !ReferenceEquals(set, AuthorCounterStyles))
+        {
+            (_itemCounterStyles ??= [])[item] = set;
+        }
+        else
+        {
+            _itemCounterStyles?.Remove(item);
+        }
+    }
+
+    /// <summary>The author counter styles that apply to the marker, or the list item, at <paramref name="node"/> (names are tree-scoped).</summary>
+    internal CounterStyles.UserSet? CounterStylesOf(int node)
+    {
+        if (_itemCounterStyles is null)
+        {
+            return AuthorCounterStyles;
+        }
+
+        int item = KindOf(node) == (byte)StyledNodeKind.Marker ? ParentOf(node) : node;
+        return _itemCounterStyles.TryGetValue(item, out CounterStyles.UserSet? set) ? set : AuthorCounterStyles;
+    }
+
     // The elements that asked for a ::first-line or ::first-letter rule when they were built, with what the rules said then. What is split or styled apart for one of
     // them is inside its subtree, so a change anywhere else can be applied in place.
     private readonly Dictionary<int, (ComputedStyle? Letter, ComputedStyle? Line)> _lineOwners = [];
