@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -58,7 +59,8 @@ public sealed partial class ComputedStyle
     /// The value a child gets from an explicit <c>inherit</c> (CSS Cascade 4 section 7.2): this style's computed value, not its specified tokens read again
     /// in the child's context. A length in a font-relative unit (<c>em</c>, <c>ex</c>, <c>ch</c>, <c>lh</c>, ...), a viewport or a container unit, alone or
     /// inside <c>calc()</c>, <c>min()</c> and the like, and a percentage of <c>line-height</c>, is written as the pixels it computes to here, so the child's
-    /// font size and container do not change it. Other percentages, colours (including <c>currentcolor</c>, which computes to itself) and keywords stay as
+    /// font size and container do not change it. A system color is written as the color it is in this element's color scheme (CSS Color 4 section 14), so
+    /// the child's scheme does not change it. Other percentages and colours (including <c>currentcolor</c>, which computes to itself) and keywords stay as
     /// they are.
     /// </summary>
     /// <param name="slot">The property id.</param>
@@ -79,7 +81,42 @@ public sealed partial class ComputedStyle
         }
 
         string? text = LineHeightLength(slot, value) ?? InPixels(slot, value, fontMetrics: true);
+        text = ResolvedSystemColors(slot, text is null ? value.Tokens : CssTree.ParseComponentValueList(text).Values) ?? text;
         return text is null ? Flag(slot, value, value.Tokens, null) : Flag(slot, value, CssTree.ParseComponentValueList(text).Values, text);
+    }
+
+    // The value's text with its system colors written as this element has them, or null when it names none. Only where a color can stand: the
+    // same words name fonts and other things elsewhere.
+    private string? ResolvedSystemColors(int slot, ComponentValueList tokens)
+    {
+        TokenRange r = TokenRange.Of(tokens);
+        if (r.IsEmpty)
+        {
+            return null;
+        }
+
+        StringBuilder? sb = null;
+        int cursor = r.Tree.Tokens[r.From].Start;
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (r.Kind(i) != CssTokenKind.Ident || CssColorParser.SystemColorName(r.Name(i, out _)) is not { } system || !TakesColor(slot)
+                || !CssColor.TryParse(CssTree.ParseComponentValueList(system).Values, out CssColor color, ColorOptions))
+            {
+                continue;
+            }
+
+            sb ??= new StringBuilder();
+            sb.Append(r.Tree.Text, cursor, r.Tree.Tokens[i].Start - cursor).Append(Concrete(color).ToCss());
+            cursor = r.Tree.Tokens[i].End;
+        }
+
+        return sb?.Append(r.Tree.Text, cursor, r.Tree.Tokens[r.To - 1].End - cursor).ToString();
+    }
+
+    private static bool TakesColor(int slot)
+    {
+        string name = PropertyIds.Info[slot].Name;
+        return name.EndsWith("color", StringComparison.Ordinal) || name is "box-shadow" or "text-shadow" or "fill" or "stroke";
     }
 
     // A line height given as a length or percentage computes to one length, whatever it is written in: lh there is not this element's own.

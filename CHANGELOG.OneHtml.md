@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (inherited system colors)
+
+- An explicit `inherit` of a system color takes the color it is in the parent's color scheme, not the keyword read again in the child's.
+
 ### Fixed (focus-visible)
 
 - A focused `input` that a script makes a text field matches `:focus-visible` at once in queries on the live tree.
