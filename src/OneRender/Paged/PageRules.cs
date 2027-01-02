@@ -920,7 +920,7 @@ internal sealed class PageRuleSet
             }
         }
 
-        var style = new PageStyle { Geometry = ResolveGeometry(size, margin, ctx, ctxOrder, out string boxCss) };
+        var style = new PageStyle { Geometry = ResolveGeometry(size, margin, ctx, ctxOrder, out string boxCss, out double[] padding) };
         style.BoxCss = boxCss;
         var css = new StringBuilder();
         foreach (string pn in ctxOrder)
@@ -931,6 +931,7 @@ internal sealed class PageRuleSet
             }
         }
 
+        AppendBackgroundArea(css, ctx, ctxOrder, style.Geometry, padding);
         style.Css = css.ToString();
         style.CounterIncrement = ctx.GetValueOrDefault("counter-increment");
         style.CounterSet = ctx.GetValueOrDefault("counter-set");
@@ -1076,6 +1077,55 @@ internal sealed class PageRuleSet
     }
 
     // The page box's own decoration (Paged Media 3 section 4.1): border, outline and padding are laid out by the layer around the page area.
+    // CSS Paged Media 3: the page background covers the whole sheet, but it is positioned in the page box, which the margins surround.
+    // The sheet is painted by one element, so the distance from its edges to the background-origin box becomes that element's padding,
+    // with the origin at the content box and the painting area left at the sheet.
+    private static void AppendBackgroundArea(StringBuilder css, Dictionary<string, string> ctx, List<string> ctxOrder, PageGeometry g, double[] padding)
+    {
+        bool image = false;
+        string origin = "padding-box";
+        foreach (string pn in ctxOrder)
+        {
+            if (pn is not ("background" or "background-image" or "background-origin"))
+            {
+                continue;
+            }
+
+            string value = ctx[pn].ToLowerInvariantAscii();
+            image |= value.Contains("url(", StringComparison.Ordinal) || value.Contains("gradient(", StringComparison.Ordinal) || value.Contains("image", StringComparison.Ordinal);
+            if (pn == "background-image")
+            {
+                continue;
+            }
+
+            // The first box keyword of the shorthand is the origin; the shorthand without one resets it.
+            int best = int.MaxValue;
+            origin = "padding-box";
+            foreach (string box in (ReadOnlySpan<string>)["border-box", "padding-box", "content-box"])
+            {
+                int at = value.IndexOf(box, StringComparison.Ordinal);
+                if (at >= 0 && at < best)
+                {
+                    (best, origin) = (at, box);
+                }
+            }
+        }
+
+        if (!image)
+        {
+            return;
+        }
+
+        Span<double> area = [g.MarginTop, g.MarginRight, g.MarginBottom, g.MarginLeft];
+        ReadOnlySpan<double> insets = [g.InsetTop, g.InsetRight, g.InsetBottom, g.InsetLeft];
+        css.Append("background-origin:content-box;background-clip:border-box;padding:");
+        for (int k = 0; k < 4; k++)
+        {
+            double edge = origin switch { "border-box" => area[k] - insets[k], "padding-box" => area[k] - Math.Min(padding[k], insets[k]), _ => area[k] };
+            css.Append(Math.Max(0, edge).ToString("0.####", CultureInfo.InvariantCulture)).Append(k < 3 ? "px " : "px;");
+        }
+    }
+
     private static bool IsBoxProperty(string name) =>
         name.StartsWith("border", StringComparison.Ordinal) || name.StartsWith("outline", StringComparison.Ordinal) || name.StartsWith("padding", StringComparison.Ordinal);
 
@@ -1266,7 +1316,7 @@ internal sealed class PageRuleSet
         return autoStart ? (rest - end, end, extent) : (start, rest - start, extent);
     }
 
-    private PageGeometry ResolveGeometry(string? size, string?[] margin, Dictionary<string, string> ctx, List<string> ctxOrder, out string boxCss)
+    private PageGeometry ResolveGeometry(string? size, string?[] margin, Dictionary<string, string> ctx, List<string> ctxOrder, out string boxCss, out double[] padding)
     {
         double w = _defaults.Width, h = _defaults.Height;
         if (size is not null && !TryParseSize(size, out w, out h))
@@ -1305,7 +1355,7 @@ internal sealed class PageRuleSet
         double mt = Edge(0, _defaults.MarginTop), mr = Edge(1, _defaults.MarginRight), mb = Edge(2, _defaults.MarginBottom), ml = Edge(3, _defaults.MarginLeft);
         var bsb = new StringBuilder();
         var border = new double[4];
-        var padding = new double[4];
+        padding = new double[4];
         ResolveBox(ctx, ctxOrder, w, h, border, padding, bsb);
         boxCss = bsb.ToString();
         double it = border[0] + padding[0], ir = border[1] + padding[1], ib = border[2] + padding[2], il = border[3] + padding[3];
