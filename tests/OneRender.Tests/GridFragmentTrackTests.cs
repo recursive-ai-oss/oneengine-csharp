@@ -86,4 +86,18 @@ public class GridFragmentTrackTests
         var l = Subgrid(80, gap, items);
         Assert.Equal(second, l.Pieces("s")[1].Height, 2);
     }
+
+    [Fact]
+    public void ASubgridAcrossACutGutterHoldsItForTheGridAroundItButCutsItsOwnRows()
+    {
+        // The break at 80 cuts the gutter from 80 to 90, which the subgrid (30 to 110) lies across.
+        var l = Grid(80, "grid-template-rows:repeat(5,20px);gap:10px;height:140px",
+            "<div id=s style='display:grid;grid-template-rows:subgrid;grid-column:2;grid-row:2/5'>" + Item("i", "grid-row:3") + "</div>"
+            + Item("o", "grid-column:1;grid-row:4") + Item("last", "grid-column:1;grid-row:5"));
+        Assert.Equal(0, l["o"].Y, 2);
+        Assert.Equal(30, l["o"].Height, 2);
+        Assert.Equal(20, l["i"].Height, 2);
+        Assert.Equal(20, l.Pieces("s")[1].Height, 2);
+        Assert.Equal(40, l["last"].Y, 2);
+    }
 }
