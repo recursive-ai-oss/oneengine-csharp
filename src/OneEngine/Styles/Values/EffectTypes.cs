@@ -283,8 +283,13 @@ internal sealed class TransformSpec : IEquatable<TransformSpec>
     /// <summary>Multiplies the functions in order into one matrix: the first function is the outermost (Transforms 1 §13).</summary>
     public Matrix4x4 ToMatrix(double refW, double refH)
     {
-        Matrix4x4 acc = Matrix4x4.Identity;
-        for (int i = 0; i < Functions.Length; i++)
+        if (Functions.Length == 0)
+        {
+            return Matrix4x4.Identity;
+        }
+
+        Matrix4x4 acc = Functions[0].ToMatrix(refW, refH);
+        for (int i = 1; i < Functions.Length; i++)
         {
             acc = Functions[i].ToMatrix(refW, refH) * acc;
         }

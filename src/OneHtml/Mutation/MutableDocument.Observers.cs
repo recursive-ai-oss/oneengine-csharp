@@ -613,6 +613,7 @@ public sealed partial class MutableDocument
         _signalSlots.Clear();
         _signalSet.Clear();
         List<Exception>? errors = null;
+        (_moNotifying ??= []).Add(notify);
         foreach (MutationObserver mo in notify)
         {
             MutationRecord[] records = mo.DrainQueue();
@@ -627,6 +628,7 @@ public sealed partial class MutableDocument
                 continue;
             }
 
+            (_moDelivering ??= []).Add(records);
             try
             {
                 mo.Invoke(records);
@@ -642,7 +644,13 @@ public sealed partial class MutableDocument
                     (errors ??= []).Add(e);
                 }
             }
+            finally
+            {
+                _moDelivering.RemoveAt(_moDelivering.Count - 1);
+            }
         }
+
+        _moNotifying.RemoveAt(_moNotifying.Count - 1);
 
         // 6. Fire slotchange at each signalled slot that is still there.
         foreach (int slot in signalSet)

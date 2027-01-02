@@ -3196,12 +3196,17 @@ public sealed class LiveDocumentStyles
                 (_staleAt ??= new NodeSlots<int>(_queuedStamp.Length))[idx] = _stateVersion;
             }
 
-            ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null && !_engine.InheritsFromDetailsContent(new Node(_doc, idx))
+            ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null && !_engine.InheritsFromDetailsContent(new Node(_doc, idx)) && !StyleEngine.TakesFromParentByLegacy(old, parent)
                 ? _engine.Reparent(old, parent, _cur)
                 : null;
             if (fresh is null)
             {
                 fresh = _engine.Compute(new Node(_doc, idx), parent, _cur, _staticMatches);
+            }
+
+            if ((_affectedStamp[idx] == _epoch || !ReferenceEquals(fresh, _styles[idx])) && StyleEngine.RestylesContents(new Node(_doc, idx), old, fresh))
+            {
+                QueueSubtree(idx, depth);
             }
 
             if (ReferenceEquals(fresh, _styles[idx]))

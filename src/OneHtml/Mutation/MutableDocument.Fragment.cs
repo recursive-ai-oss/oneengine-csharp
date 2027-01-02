@@ -215,6 +215,7 @@ public sealed partial class MutableDocument
         int isRow = -1;
         try
         {
+            ReserveAttrs(s, a.AttrCount[n]);
             for (int row = a.AttrStart[n], end = row + a.AttrCount[n]; row < end; row++)
             {
                 var attrNs = (AttributeNamespace)((a.AFlags[row] & AF.NsMask) >> AF.NsShift);

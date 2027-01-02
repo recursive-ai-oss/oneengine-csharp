@@ -289,30 +289,21 @@ public sealed partial class MutableDocument
         }
     }
 
-    private HashSet<int>? _lrGone;
-
-    // A released node must not leave a registered point on a recycled slot: ranges go back to the document start, iterators stop.
-    private void LrRelease(List<int> released)
+    // A released node must not leave a registered point on a recycled slot: ranges go back to the document start, iterators stop. Called
+    // once the nodes are dead and before any slot is used again, so a point on a dead slot is a point on one of them, and the cost follows
+    // the number of ranges and not the size of what is released.
+    private void LrRelease()
     {
         LiveRangeSet set = _lrSet!;
-        if (set.Ranges.Count == 0 && set.Iterators.Count == 0)
-        {
-            return;
-        }
-
-        // Kept between calls: a page with a selection releases many small trees.
-        HashSet<int> gone = _lrGone ??= [];
-        gone.Clear();
-        gone.UnionWith(released);
         foreach (LiveRange r in set.Ranges)
         {
-            if (gone.Contains(r.SS))
+            if (LrDead(r.SS))
             {
                 r.SS = 0;
                 r.SO = 0;
             }
 
-            if (gone.Contains(r.ES))
+            if (LrDead(r.ES))
             {
                 r.ES = 0;
                 r.EO = 0;
@@ -322,16 +313,18 @@ public sealed partial class MutableDocument
         for (int i = set.Iterators.Count - 1; i >= 0; i--)
         {
             LiveNodeIterator it = set.Iterators[i];
-            if (gone.Contains(it.Root) || gone.Contains(it.Ref))
+            if (LrDead(it.Root) || LrDead(it.Ref))
             {
                 set.Remove(it);
             }
-            else if (it.Cand >= 0 && gone.Contains(it.Cand))
+            else if (it.Cand >= 0 && LrDead(it.Cand))
             {
                 it.Cand = -1;
             }
         }
     }
+
+    private bool LrDead(int slot) => (_flags[slot] & FLive) == 0;
 
     // DOM 4.11 "split a Text node".
     internal MutableNode SplitText(int slot, int offset)

@@ -19,7 +19,7 @@ public sealed record XmlParseError(string Message, int Line, int Column, int Off
 // Nothing recurses on the input: open elements, entity replacement text and the namespace scope are explicit stacks, and every size is
 // bounded by MutableDocumentOptions before the work it guards. A well-formedness error is a private exception caught by the caller, which
 // builds the error document.
-internal sealed class XmlParser
+internal sealed class XmlParser : MutableDocument.IAdoptionListener
 {
     private sealed class Failure(string message, int offset) : Exception(message)
     {
@@ -85,6 +85,7 @@ internal sealed class XmlParser
     private readonly StringBuilder _scratch = new();
     private readonly List<(string Name, string Value)> _attrs = [];
     private readonly HashSet<string> _attrNames = new(StringComparer.Ordinal);
+    private readonly List<(string? Uri, string Name, string Value)> _resolved = [];
 
     private Dictionary<string, string?>? _entities;
     private int _dtd; // 0 none or internal subset only, 1 an XHTML public identifier, 2 another external subset
@@ -148,7 +149,73 @@ internal sealed class XmlParser
     }
 
     /// <summary>A parser of <paramref name="text"/> into the empty XML document <paramref name="document"/> that <see cref="Step"/> runs.</summary>
-    internal static XmlParser ForSteps(MutableDocument document, string text) => new(document, Normalize(text), default, false) { _stopAtScripts = true };
+    internal static XmlParser ForSteps(MutableDocument document, string text)
+    {
+        var parser = new XmlParser(document, Normalize(text), default, false) { _stopAtScripts = true };
+        document.ParserAttach(parser);
+        return parser;
+    }
+
+    // The documents, other than the parser's, that open elements have been adopted into.
+    private List<MutableDocument>? _away;
+
+    /// <summary>Commits what was read into the documents that open elements were adopted into.</summary>
+    internal void CommitAdopted()
+    {
+        foreach (MutableDocument document in _away ?? [])
+        {
+            document.Commit();
+        }
+    }
+
+    // A script adopted nodes the parser holds: it goes on into the copies (HTML 13.2.6 holds elements, not places).
+    public bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs)
+    {
+        Dictionary<int, int>? made = null;
+        bool known = false;
+        for (int i = 0; i < _open.Count; i++)
+        {
+            Open open = _open[i];
+            bool node = ReferenceEquals(open.Node.Document, from), target = ReferenceEquals(open.Target.Document, from);
+            if (!node && !target)
+            {
+                continue;
+            }
+
+            if (made is null)
+            {
+                made = new Dictionary<int, int>(pairs.Count);
+                foreach ((int old, int copy) in pairs)
+                {
+                    made[old] = copy;
+                }
+            }
+
+            if (node && made.TryGetValue(open.Node.Slot, out int n))
+            {
+                open.Node = to.Make(n);
+                known = true;
+            }
+
+            if (target && made.TryGetValue(open.Target.Slot, out int t))
+            {
+                open.Target = to.Make(t);
+                known = true;
+            }
+
+            _open[i] = open;
+        }
+
+        if (known && !ReferenceEquals(to, _d) && !(_away ??= []).Contains(to))
+        {
+            _away.Add(to);
+        }
+
+        return known;
+    }
+
+    // The node document of what is being read into, which makes the nodes that go there (HTML 13.2.6.1).
+    private MutableDocument Into => Parent.Document!;
 
     /// <summary>Reads on to the end of the next script element, which is returned, or to the end of the document (the null node).</summary>
     internal XmlParseError? Step(out MutableNode script)
@@ -623,7 +690,7 @@ internal sealed class XmlParser
 
         CheckChars(_t.AsSpan(start, idx - start), start);
         FlushText();
-        parent.AppendChild(_d.CreateComment(_t.Substring(start, idx - start)));
+        parent.AppendChild(parent.Document!.CreateComment(_t.Substring(start, idx - start)));
         _p = idx + 3;
     }
 
@@ -667,7 +734,7 @@ internal sealed class XmlParser
         }
 
         FlushText();
-        parent.AppendChild(_d.CreateProcessingInstruction(target, data));
+        parent.AppendChild(parent.Document!.CreateProcessingInstruction(target, data));
     }
 
     // XML 1.0 2.8: doctypedecl. The internal subset is read for its general entities; element, attribute-list and notation declarations are
@@ -1182,20 +1249,23 @@ internal sealed class XmlParser
             throw Fail("Namespace prefix " + prefix + " on " + local + " is not defined");
         }
 
-        MutableNode el = _d.XmlNewElement(uri, prefix, local);
+        // Every name is resolved before the element is made: a custom element constructor must not run for a tag that is refused.
+        _resolved.Clear();
         _attrNames.Clear();
+        string? isValue = null;
         foreach ((string name, string value) in _attrs)
         {
             if (name == "xmlns" || name.StartsWith("xmlns:", StringComparison.Ordinal))
             {
-                el.SetAttributeNS(XmlNames.Xmlns, name, value);
+                _resolved.Add((XmlNames.Xmlns, name, value));
                 continue;
             }
 
             SplitQName(name, out string? ap, out string alocal);
             if (ap is null)
             {
-                el.SetAttributeNS(null, name, value);
+                isValue = name == "is" ? value : isValue;
+                _resolved.Add((null, name, value));
                 continue;
             }
 
@@ -1210,12 +1280,26 @@ internal sealed class XmlParser
                 throw Fail("Namespaced Attribute " + alocal + " in '" + auri + "' redefined");
             }
 
-            el.SetAttributeNS(auri, name, value);
+            _resolved.Add((auri, name, value));
         }
 
+        _attrNames.Clear();
         FlushText();
-        _d.CeXmlElementCreated(el, Parent);
-        Parent.AppendChild(el);
+        MutableDocument document = Into;
+        MutableNode el;
+        if (!_fragment && uri == XmlNames.Html && document.ParserHasRegistry && (isValue is not null || MutableDocument.IsValidCustomName(local)))
+        {
+            el = document.CeCreateForXmlToken(local, prefix, isValue, Parent, _resolved.Exists(static a => a is (null, "customelementregistry", _)), SetResolved);
+        }
+        else
+        {
+            el = document.XmlNewElement(uri, prefix, local);
+            SetResolved(el);
+            document.CeXmlElementCreated(el, Parent);
+        }
+
+        // A constructor may have adopted the parent: the element goes into the node as it now is.
+        el = Parent.AppendChild(el);
         if (empty)
         {
             Unbind(mark);
@@ -1225,6 +1309,14 @@ internal sealed class XmlParser
 
         MutableNode target = uri == XmlNames.Html && local == "template" ? el.TemplateContent : el;
         _open.Add(new Open { Node = el, Target = target.IsNull ? el : target, QName = qname, BindMark = mark });
+    }
+
+    private void SetResolved(MutableNode element)
+    {
+        foreach ((string? uri, string name, string value) in _resolved)
+        {
+            element.SetAttributeNS(uri, name, value);
+        }
     }
 
     // Namespaces in XML 6.1/6.2: what a declaration may bind.
@@ -1452,7 +1544,7 @@ internal sealed class XmlParser
 
         string s = _text.ToString();
         _text.Clear();
-        Parent.AppendChild(_d.CreateTextNode(s));
+        Parent.AppendChild(Into.CreateTextNode(s));
     }
 
     private void AppendText(ReadOnlySpan<char> s)
@@ -1588,7 +1680,7 @@ internal sealed class XmlParser
 
         CheckChars(_t.AsSpan(start, end - start), start);
         FlushText();
-        MutableNode n = _d.CreateCDataSection(_t.Substring(start, end - start));
+        MutableNode n = Into.ParserCData(_t.Substring(start, end - start));
         Parent.AppendChild(n);
         _p = end + 3;
     }

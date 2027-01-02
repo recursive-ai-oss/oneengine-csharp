@@ -82,6 +82,7 @@ public sealed partial class Painter
     private int[] _boxSeen = new int[64], _boxNew = new int[64];
     private int _boxSeenStamp;
     private bool[] _newSpan = new bool[64];
+    private readonly List<(int Unit, int End)> _unitHeld = [];
 
     /// <summary>The line of <c>Painter.Structural.cs</c> that last declined to follow an added or removed fragment (a diagnostic for tests).</summary>
     internal int LastMappedDecline { get; private set; }
@@ -460,10 +461,28 @@ public sealed partial class Painter
         _mappedImages = false;
         _removedRanges = 0;
 
+        FindRemovedUnits(delta);
+
         // What the removed fragments painted, read from the records of the last paint (old indices).
         for (int k = 0; k < delta.MapRemovedCount; k++)
         {
             int f = delta.MapRemovedAt(k);
+            if (InRemovedUnit(f))
+            {
+                // Its items go with the context's; the ids of the box's other fragments may change as for any removed one.
+                if (_fragBox[f] >= 0 && _fragBox[f] < _boxes.Count)
+                {
+                    NoteOrdinalBox(_fragBox[f]);
+                }
+
+                for (int j = _spanStart[f]; j < _spanStart[f] + _spanCount[f] && !_mappedImages; j++)
+                {
+                    _mappedImages = _list.NamesImage(j);
+                }
+
+                continue;
+            }
+
             if (_hid[f] != 0 || (_flags[f] & (FlagAtomic | FlagScroller | FlagSticky | FlagAnchor)) != 0 || !PlainJ(_jflags[f]) || _contentLater[f] || _bordersLater[f]
                 || (_phaseOf[f] >> 40) is 1 or 2 || _scrollerFor[f] >= 0 || _stickyAbove[f] >= 0 || _olStart[f] >= 0 && _olCount[f] > 0 || _barCount[f] > 0)
             {
@@ -495,6 +514,16 @@ public sealed partial class Painter
 
         // The records move. From here on a failure leaves them unusable.
         _shiftBroken = true;
+        for (int k = 0; k < _goneCount; k++)
+        {
+            if (!DropEntries(_goneStart[k], _goneEnd[k]))
+            {
+                return MFail();
+            }
+
+            AddRemovedRange(_goneStart[k], _goneEnd[k]);
+        }
+
         int n = delta.NewCount;
         _mapSize = Math.Max(_hid.Length, n);
         if (n > _hid.Length)
@@ -523,9 +552,11 @@ public sealed partial class Painter
         Remap(ref _flags, ref _spareF, delta, Math.Max(_mapSize, _flags.Length));
         Remap(ref _hid, ref _spareB, delta, _mapSize);
         Remap(ref _jflags, ref _spareB, delta, _mapSize);
+        Remap(ref _preClipped, ref _spareB, delta, _mapSize);
         Remap(ref _contentLater, ref _spareZ, delta, _mapSize);
         Remap(ref _bordersLater, ref _spareZ, delta, _mapSize);
         Remap(ref _blendInside, ref _spareZ, delta, _mapSize);
+        Remap(ref _underClip, ref _spareZ, delta, _mapSize);
         Remap(ref _spanStart, ref _spareI, delta, _mapSize);
         Remap(ref _spanCount, ref _spareI, delta, _mapSize);
         Remap(ref _olStart, ref _spareI, delta, _mapSize);
@@ -549,6 +580,19 @@ public sealed partial class Painter
         Remap(ref _baseY, ref _spareD, delta, _mapSize);
         _n = n;
         _lastTree = _tree;
+
+        // The boxes left out of the last paint are known by their numbers too. One that is gone had no items to take out.
+        int culled = 0;
+        for (int k = 0; k < _culledClipped.Count; k++)
+        {
+            int now = MapFragment(_culledClipped[k]);
+            if (now >= 0)
+            {
+                _culledClipped[culled++] = now;
+            }
+        }
+
+        _culledClipped.RemoveRange(culled, _culledClipped.Count - culled);
 
         // Slots that wait for reuse stand for no fragment: the records they were left with are not read.
         for (int k = 0; k < _tree.DeadCount; k++)
@@ -624,19 +668,19 @@ public sealed partial class Painter
             _painted[k] = _painted[k] with { Fragment = m };
         }
 
-        if (_sortCount > 0)
+        // Entries of removed fragments go; the keys stay with their fragments.
+        int sorted = 0;
+        for (int k = 0; k < _sortCount; k++)
         {
-            for (int k = 0; k < _sortCount; k++)
+            int m = MapFragment(_sortFrags[k]);
+            if (m >= 0)
             {
-                int m = MapFragment(_sortFrags[k]);
-                if (m < 0)
-                {
-                    return MFail();
-                }
-
-                _sortFrags[k] = m;
+                _sortKeys[sorted] = _sortKeys[k];
+                _sortFrags[sorted++] = m;
             }
         }
+
+        _sortCount = sorted;
 
         return ClassifyAdded(delta);
     }
@@ -717,6 +761,20 @@ public sealed partial class Painter
                 return MFail();
             }
 
+            // An added stacking context is painted as a whole, once the rest of the list is in order.
+            VisitCore(root, false);
+            if ((_flags[root] & FlagStackingContext) != 0)
+            {
+                if (!UnitsAllowed() || !VisitUnit(root) || !AllAdded(root))
+                {
+                    return MFail();
+                }
+
+                AddUnit(root, true);
+                sortBefore = _sortCount = 0;
+                continue;
+            }
+
             // The subtree of the added root, in tree order.
             int f = root;
             while (f >= 0)
@@ -760,12 +818,108 @@ public sealed partial class Painter
         }
 
         // Every added fragment was reached from a root whose parent stayed.
+        for (int k = 0; k < delta.MapAddedCount; k++)
+        {
+            seq += InUnit(delta.MapAddedAt(k)) ? 1 : 0;
+        }
+
         if (seq != delta.MapAddedCount)
         {
             return MFail();
         }
 
         return true;
+    }
+
+    private bool AllAdded(int root)
+    {
+        for (int f = root; f >= 0; f = NextInside(f, root))
+        {
+            if (_addMark[f] != _addStamp)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Among the removed fragments, the stacking contexts whose whole stretch of the list can be cut out (old indices).
+    private void FindRemovedUnits(LayoutDelta delta)
+    {
+        _goneCount = 0;
+        if (!UnitsAllowed())
+        {
+            return;
+        }
+
+        for (int k = 0; k < delta.MapRemovedCount; k++)
+        {
+            int f = delta.MapRemovedAt(k);
+            int start = _spanStart[f], end = _unitEnd[f];
+            if ((_flags[f] & FlagStackingContext) == 0 || (_phaseOf[f] >> 40) != 1 || start < 0 || end < start + _spanCount[f] || end <= start || end > _list.Count
+                || _preClipped[f] != 0 || _scrollerFor[f] >= 0 || _stickyAbove[f] >= 0)
+            {
+                continue;
+            }
+
+            // One inside another is part of it.
+            bool held = false;
+            for (int m = _goneCount - 1; m >= 0; m--)
+            {
+                if (start >= _goneStart[m] && end <= _goneEnd[m])
+                {
+                    held = true;
+                }
+                else if (_goneStart[m] >= start && _goneEnd[m] <= end)
+                {
+                    _goneCount--;
+                    _goneStart[m] = _goneStart[_goneCount];
+                    _goneEnd[m] = _goneEnd[_goneCount];
+                }
+            }
+
+            if (held)
+            {
+                continue;
+            }
+
+            if (_goneCount == _goneStart.Length)
+            {
+                Array.Resize(ref _goneStart, _goneCount * 2);
+                Array.Resize(ref _goneEnd, _goneCount * 2);
+            }
+
+            _goneStart[_goneCount] = start;
+            _goneEnd[_goneCount++] = end;
+        }
+    }
+
+    // Whether a removed fragment's items lie in one of those stretches. A line, or a fragment that painted nothing, is in one when the stacking
+    // context that paints it is.
+    private bool InRemovedUnit(int f)
+    {
+        if (_goneCount == 0)
+        {
+            return false;
+        }
+
+        int start = _spanStart[f], context = _contextFor[f];
+        for (int k = 0; k < _goneCount; k++)
+        {
+            if (start >= 0 && start >= _goneStart[k] && start + _spanCount[f] <= _goneEnd[k]
+                && (_spanCount[f] > 0 || start > _goneStart[k] && start < _goneEnd[k] || (_flags[f] & FlagStackingContext) != 0 && _unitEnd[f] > start && _unitEnd[f] <= _goneEnd[k]))
+            {
+                return true;
+            }
+
+            if ((start < 0 || _spanCount[f] == 0) && context >= 0 && context != f && _spanStart[context] >= _goneStart[k] && _unitEnd[context] <= _goneEnd[k] && _unitEnd[context] > _spanStart[context])
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // What the fragments above an added or removed one paint must not depend on what is below them: no decoration or outline that reaches the new
@@ -775,7 +929,9 @@ public sealed partial class Painter
         for (int guard = 0; a >= 0 && guard < 4096; a = _tree.ParentOf(a), guard++)
         {
             byte j = _jflags[a];
-            if ((j & (JSpecial | JBelow | JDecoration | JOutline | JWhole)) != 0 || (a != 0 && (j & JUnpatchable) != 0) || _hid[a] != 0 || (_flags[a] & (FlagScroller | FlagSticky | FlagAnchor)) != 0)
+            // JBelow says nothing here: it is about what a change to this box does to content painted inside its clips, and a box that does change
+            // is painted again, which refuses it.
+            if ((j & (JSpecial | JDecoration | JOutline | JWhole)) != 0 || (a != 0 && (j & JUnpatchable) != 0) || _hid[a] != 0 || (_flags[a] & (FlagScroller | FlagSticky | FlagAnchor)) != 0)
             {
                 return false;
             }
@@ -1311,6 +1467,20 @@ public sealed partial class Painter
             }
         }
 
+        // A unit holds the items of what was added inside it, also when they went in at its very end.
+        for (int k = 0; k < _addCount; k++)
+        {
+            int f = _adds[k].Fragment;
+            int end = _spanStart[f] + _spanCount[f];
+            for (int a = _tree.ParentOf(f); a >= 0 && _spanCount[f] > 0; a = _tree.ParentOf(a))
+            {
+                if (_unitEnd[a] > 0 && !_newSpan[a] && MapItemEnd(_unitEnd[a]) < end && MapItemStart(_unitEnd[a]) >= end)
+                {
+                    _unitHeld.Add((a, end));
+                }
+            }
+        }
+
         // Empty spans that stand at the place of an insertion: before the new items when the fragment comes before the one they follow, after otherwise.
         for (int f = 0; f < n; f++)
         {
@@ -1362,6 +1532,12 @@ public sealed partial class Painter
             }
         }
 
+        foreach ((int a, int end) in _unitHeld)
+        {
+            _unitEnd[a] = Math.Max(_unitEnd[a], end);
+        }
+
+        _unitHeld.Clear();
         _canvasStart = MapItemStart(_canvasStart);
         _vbStart = _vbStart >= 0 ? MapItemStart(_vbStart) : -1;
         _journalItems = _list.Count;

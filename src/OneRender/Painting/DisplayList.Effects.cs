@@ -534,8 +534,11 @@ public sealed partial class DisplayList
         Begin(ItemKind.SvgImage, id, rect, 0, 8);
         PutRect(rect);
         PutColor(ClampColor(color));
-        _items[_count - 1].A = StoreString(markup);
+        // The key is a hash of the markup kept with the string, so a drawing that stays is not read through for the item's hash again.
         ulong key = SvgKeyOf(markup, ClampColor(color));
+        H(key);
+        H((ulong)markup.Length);
+        _items[_count - 1].A = KeepString(markup);
         if (pictured)
         {
             Grow(ref _handles, _handleCount + images.Length);
@@ -627,16 +630,11 @@ public sealed partial class DisplayList
             h = Mix(h, Bits(_num[rec.Num + n]));
         }
 
-        h = Mix(h, 0x73UL);
-        foreach (char c in markup)
-        {
-            h = Mix(h, c);
-        }
-
-        h = Mix(h, (ulong)markup.Length);
         _strings[rec.A - 1] = markup;
         var color = new PaintColor(_num[rec.Num + 4], _num[rec.Num + 5], _num[rec.Num + 6], _num[rec.Num + 7]);
         ulong key = SvgKeyOf(markup, color);
+        h = Mix(h, key);
+        h = Mix(h, (ulong)markup.Length);
         if (count > 0)
         {
             h = Mix(h, (ulong)count);

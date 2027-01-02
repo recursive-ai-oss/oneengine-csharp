@@ -22,10 +22,34 @@ public static class EventDispatcher
     [ThreadStatic]
     private static List<DomEvent>? t_dispatching;
 
+    // Every node the dispatches under way on this thread refer to.
+    internal static void CollectHeld(ref MutableDocument.HeldRoots held)
+    {
+        if (t_dispatching is { } events)
+        {
+            foreach (DomEvent e in events)
+            {
+                e.CollectHeld(ref held);
+            }
+        }
+    }
+
     // Nodes were adopted, perhaps by a listener: the dispatches under way go on with the new handles.
     internal static void Adopted(MutableDocument from, List<(int Old, int New)> pairs, MutableDocument to)
     {
         if (t_dispatching is not { Count: > 0 } events)
+        {
+            return;
+        }
+
+        // A listener that brings in what another document parsed adopts a whole tree that no dispatch has anything of: no table then.
+        bool held = false;
+        foreach (DomEvent e in events)
+        {
+            held |= e.Holds(from);
+        }
+
+        if (!held)
         {
             return;
         }
@@ -516,7 +540,8 @@ public static class EventDispatcher
 
                 if (!ReferenceEquals(l.Type, type))
                 {
-                    if (l.Type != type)
+                    // Most are other names: a target can have listeners for every event there is, and the lengths tell most apart.
+                    if (l.Type.Length != type.Length || l.Type != type)
                     {
                         continue;
                     }

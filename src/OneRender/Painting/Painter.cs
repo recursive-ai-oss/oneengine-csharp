@@ -198,6 +198,9 @@ public sealed partial class Painter : IBoxMatrixSource
 
     // Compositing 1 §3: a stacking context is an isolated group, which only shows when a descendant blends (mix-blend-mode).
     private bool[] _blendInside = new bool[64];
+
+    // Whether a box above the fragment, fragment 0 aside, clips as one unit: what TryCullClipped needs to look further.
+    private bool[] _underClip = new bool[64];
     private int[] _ownerFor = new int[64];
     private int[] _contextFor = new int[64];
     // The first and last entry of each phase of each fragment that owns entries: _listOf names the fragment's place in them, -1 for
@@ -360,7 +363,14 @@ public sealed partial class Painter : IBoxMatrixSource
         public double CullHi;
         public double CullMargin;
         public float CullTy;
+
+        // A unit painted outside the scope of a box that scrolls it: that box's fragment and scroll entry, for the cull set up on entering.
+        public int HeldScroller;
+        public int HeldEntry;
     }
+
+    // What the last PushDeferredClips pushed innermost: the scrolling containing block and its entry (the entry plus one; 0 for none).
+    private int _deferredScroller, _deferredEntry;
 
     /// <summary>Paints <paramref name="fragments"/> into <paramref name="list"/>, which is cleared first.</summary>
     /// <param name="fragments">The laid-out tree.</param>
@@ -610,8 +620,10 @@ public sealed partial class Painter : IBoxMatrixSource
         ResolveSpelling(in options);
         ResolveHighlights(in options);
         PrepareTags(in options);
-        _cullClippedOn = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _hostEdit is null && _highlights is null && !_tree.HasGapRules;
-        _cullOn = _cullClippedOn && !_tree.HasTableBorders;
+        bool cullable = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _highlights is null && !_tree.HasGapRules;
+        _cullClippedOn = cullable && _hostEdit is null;
+        // A host being edited keeps its scrollers' culling: TryCullText and TryCullBox paint what holds the caret or a composition.
+        _cullOn = cullable && !_tree.HasTableBorders;
         _cullUsed = false;
         _cullEditFirst = -2;
         _culledClipped.Clear();
@@ -744,6 +756,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _contentLater = new bool[size];
         _bordersLater = new bool[size];
         _blendInside = new bool[size];
+        _underClip = new bool[size];
         _ownerFor = new int[size];
         _contextFor = new int[size];
         _listOf = new int[size];
@@ -772,6 +785,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _barStart = new int[size];
         _barCount = new int[size];
         _unitEnd = new int[size];
+        _preClipped = new byte[size];
         _jflags = new byte[size];
         _phaseOf = new long[size];
         _deferOrder = new int[size];
@@ -966,9 +980,14 @@ public sealed partial class Painter : IBoxMatrixSource
         _deferOrder[i] = -1;
         _planeRoot[i] = 0;
         _planeData[i] = default;
-        if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Box && _boxes.Make(_tree.BoxOf(i)).Values is { Perspective: > 0, IsScrollContainer: true })
+        if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Box)
         {
-            _scrollingPerspective = true;
+            // By reference: a pattern on the values would copy all of them for every box.
+            ref readonly ComputedValues own = ref _boxes.Make(_tree.BoxOf(i)).Values;
+            if (own.Perspective > 0 && own.IsScrollContainer)
+            {
+                _scrollingPerspective = true;
+            }
         }
 
         if (link)
@@ -980,12 +999,15 @@ public sealed partial class Painter : IBoxMatrixSource
             _jflags[i] = 0;
             _spanStart[i] = -1;
             _spanCount[i] = 0;
+            _preClipped[i] = 0;
             _olStart[i] = -1;
             _olCount[i] = 0;
             _barStart[i] = -1;
             _barCount[i] = 0;
         }
 
+        // Fragment 0 clips to the viewport's scroll, which ClippedAway does not ask.
+        _underClip[i] = parent > 0 && (_underClip[parent] || (_flags[parent] & (FlagClips | FlagAtomic)) == (FlagClips | FlagAtomic));
         FragmentKind kind = (FragmentKind)_tree.KindOf(i);
         // Where the fragment paints from, which is its parent except for a box held by a sticky inline box.
         int paintParent = PaintParentOf(i);
@@ -1891,6 +1913,7 @@ public sealed partial class Painter : IBoxMatrixSource
 
                 int said = Diagnostics.Items.Count;
                 Enter(top);
+                BeginHeldCull(top);
                 RecordEnter(top, enterStart, entries);
                 if (_fullPaint)
                 {
@@ -1954,6 +1977,11 @@ public sealed partial class Painter : IBoxMatrixSource
                 _stack[sp - 1].HeldClip = held + 1;
                 _stack[sp - 1].PreUndo = undone;
                 _stack[sp - 1].PreMask = mask;
+                if (deferred && _cullOn && mask != 0)
+                {
+                    _stack[sp - 1].HeldScroller = _deferredScroller;
+                    _stack[sp - 1].HeldEntry = _deferredEntry;
+                }
             }
             else if (entry >= 2 * _n)
             {
@@ -2201,7 +2229,7 @@ public sealed partial class Painter : IBoxMatrixSource
                 _stack[top].Scroll = true;
                 if (_cullOn)
                 {
-                    BeginCull(top, f);
+                    BeginCull(top, f, _patchCount - 1);
                 }
             }
 
@@ -3225,6 +3253,7 @@ public sealed partial class Painter : IBoxMatrixSource
     private int PushDeferredClips(int entry, int context, out ulong mask, int held = -1)
     {
         mask = 0;
+        _deferredEntry = 0;
         int count = 0;
         int cur = entry;
         for (int steps = 0; steps < MaxClipSteps && count < MaxDeferredClips; steps++)
@@ -3292,6 +3321,8 @@ public sealed partial class Painter : IBoxMatrixSource
                 ItemId sid = Free(ItemId.Of((uint)(_tree.BoxOf(entry) + 1), (ushort)(9 | (slot << 4)), (ushort)_ordinal[entry]));
                 PushScrollTransform(a, sid, in av);
                 mask |= 1UL << slot;
+                _deferredScroller = a;
+                _deferredEntry = _patchCount;
             }
         }
 
