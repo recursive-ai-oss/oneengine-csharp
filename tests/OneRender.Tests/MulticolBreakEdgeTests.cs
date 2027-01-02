@@ -252,4 +252,14 @@ public class MulticolBreakEdgeTests
         Assert.Equal(200, l["b"].X, 2);
         Assert.Equal(0, l["b"].Y, 2);
     }
+
+    [Fact]
+    public void AnUnbreakableFloatBelowTopPaddingCanLeaveThatRoomBehind()
+    {
+        // Break 3 section 4.1 class C: the padding above the float ends the first column, and the float starts the next one.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='padding-top:100px'><div id=f style='float:left;break-inside:avoid;width:100%;height:75px'></div><div style='display:flow-root;width:100%;height:10px'></div></div></div>",
+            "#m{columns:2;column-gap:0;column-fill:auto;height:101px;width:200px}");
+        Assert.Equal(100, l["f"].X, 2);
+        Assert.Equal(0, l["f"].Y, 2);
+    }
 }
