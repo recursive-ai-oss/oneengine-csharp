@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed (run-in boxes)
+
+- A `display: run-in` box that has no block to run into, or that holds a block, is a block box (as in the CSS 2.1 drafts) instead of staying inline. It runs in again, or stops, when the block after it changes whether it starts a formatting context.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).

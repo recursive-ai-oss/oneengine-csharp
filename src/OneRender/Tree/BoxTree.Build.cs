@@ -38,6 +38,7 @@ public sealed partial class BoxTree
         _spanOverride.Clear();
         _rubyBoxes = 0;
         _runInSeen = false;
+        _runsIn.Clear();
         _inlineTableParts = false;
         _rubyHome.Clear();
         _firstLineBackground.Clear();
@@ -204,6 +205,21 @@ public sealed partial class BoxTree
         if (d.IsNone)
         {
             return;
+        }
+
+        if (d.IsRunIn)
+        {
+            _runInSeen = true;
+            if (_structMode)
+            {
+                _regenFailed = true; // run-ins move between subtrees: generate the whole tree again
+            }
+
+            // A run-in with no block to run into is a block box (see RunsIn).
+            if (!RunsIn(s))
+            {
+                d = d.Blockified();
+            }
         }
 
         if (d.Outside == OuterDisplay.Block && parentBox >= 0 && !v.IsOutOfFlow && kind == StyledNodeKind.Element)
@@ -431,15 +447,6 @@ public sealed partial class BoxTree
         {
             // The inline box this block split (CSS2 §9.2.1.1); layout moves the block by that box's relative offset (CSS2 §9.4.3).
             _splitOrigin[b] = parentBox;
-        }
-
-        if (d.IsRunIn)
-        {
-            _runInSeen = true;
-            if (_structMode)
-            {
-                _regenFailed = true; // run-ins move between subtrees: generate the whole tree again
-            }
         }
 
         if (level == BoxLevel.Block && !outOfFlow && placeParent >= 0 && (BoxKind)_kind[placeParent] == BoxKind.Container)
@@ -1296,13 +1303,17 @@ public sealed partial class BoxTree
             return false;
         }
 
-        WhiteSpaceCollapseKind mode = Styled.Styles[new StyleId(_style[b])].WhiteSpaceCollapse;
+        return IsCollapsibleWhiteSpace(Styled.TextOf(_node[b]), Styled.Styles[new StyleId(_style[b])].WhiteSpaceCollapse);
+    }
+
+    private static bool IsCollapsibleWhiteSpace(ReadOnlySpan<char> text, WhiteSpaceCollapseKind mode)
+    {
         if (mode is WhiteSpaceCollapseKind.Preserve or WhiteSpaceCollapseKind.PreserveSpaces or WhiteSpaceCollapseKind.BreakSpaces)
         {
             return false;
         }
 
-        foreach (char ch in Styled.TextOf(_node[b]))
+        foreach (char ch in text)
         {
             if (ch is '\n' or '\r')
             {
