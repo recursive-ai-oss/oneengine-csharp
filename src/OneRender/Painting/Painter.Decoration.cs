@@ -2691,8 +2691,10 @@ public sealed partial class Painter
             }
 
             EnclosedExtent(f, out RectF? extent);
+            // The light ring goes under the dark one and reaches into it, so the corners the rounded dark ring leaves open are light whatever
+            // lies below, as in Chrome (a selection highlight reaches a pixel past an inline box).
+            DrawOutlineRing(f, 2, edge + 1, 2, pal.FocusOuter, BorderStyle.Solid, radii, 2, null, extent);
             DrawOutlineRing(f, 1, edge, 2, ringColor, BorderStyle.Solid, radii, 2, null, extent);
-            DrawOutlineRing(f, 2, edge + 1, 1, pal.FocusOuter, BorderStyle.Solid, radii, 2, null, extent);
             return;
         }
 

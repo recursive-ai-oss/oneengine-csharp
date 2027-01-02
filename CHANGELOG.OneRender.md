@@ -20,6 +20,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (positioned boxes pulled above their containing block in columns)
 
 - An unbreakable positioned box whose top offset puts it before the column its containing block starts in is placed in the column where it starts.
+### Fixed (top scrollbar gutter of a vertical root)
+
+- Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).
+
+### Fixed (counter styles named by ::part() rules)
+
+- A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+### Fixed (uppercase Georgian)
+
+- `text-transform: uppercase` leaves Georgian Mkhedruli letters as written, as browsers do, instead of turning them into Mtavruli, in layout and in the accessibility facts.
+
+### Fixed (`:focus { display: none }`)
+
+- An element whose `:focus` style stops it from being rendered loses focus at the next frame, with `blur`.
+
+### Fixed (corners of the focus ring)
+
+- The light outer ring of an `auto` outline reaches under the dark one, so the corners of the ring no longer show what is painted below, such as a selection highlight.
+
+### Fixed (SVG documents in `object` and `embed`)
+
+- An `object` or `embed` that a frame host shows an SVG document in takes that document's natural size instead of 300 by 150. The size is read when the host calls `InvalidateFrame`.
+
+### Fixed (Shift+End at the end of a line)
+
+- Shift with a movement key from a caret that cannot move leaves it a caret, also where a script put it at another spelling of the same place. Before, the two spellings became a selection with no `selectstart`.
 
 ### Added (style images still loading)
 
@@ -237,7 +263,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (shape-outside)
 
-- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+- A float shape edge within two hundredths of a pixel of a sixteenth is taken to be there, so a shape drawn with curves places text where the same basic shape does; other edges stay where the shape puts them.
 
 ### Fixed (align-content on table parts)
 

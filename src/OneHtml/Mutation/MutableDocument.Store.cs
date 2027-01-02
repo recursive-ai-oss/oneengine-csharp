@@ -137,6 +137,9 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     // that has been removed, since removal does not unset it (HTML 4.2.5.3).
     private string? _contentLanguage;
 
+    // The transport's Content-Language, for a document a parser builds; before its first version.
+    internal void SetTransportLanguage(string? value) => _contentLanguage = RecursiveAI.OneHtml.Document.NormalizeContentLanguage(value);
+
     // The tree's columns, attribute rows and character pool are the store's; these are views of them.
     private readonly OneEngine.NodeStore _store;
 

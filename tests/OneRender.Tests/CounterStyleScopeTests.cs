@@ -29,6 +29,16 @@ public class CounterStyleScopeTests
         Assert.Equal(Render(expected), Render(document + Shadow(style, type)));
     }
 
+    // A name is looked up from the tree that wrote it (CSS Scoping 1 section 3.4): the document's ::part() rule names the document's style.
+    [Fact]
+    public void AStyleNamedByAPartRuleIsTheOneOfTheRulesTree()
+    {
+        string document = "<style>" + Foo + "div::part(list){list-style-type:foo}</style>";
+        string shadow = "<div><template shadowrootmode=open><style>@counter-style foo{system:cyclic;symbols:X Y}li{list-style-position:inside}</style><ol part=list><li></li><li></li></ol></template></div>";
+        string expected = "<ol><li style='list-style-type:\"A. \"'></li><li style='list-style-type:\"B. \"'></li></ol>";
+        Assert.Equal(Render(expected), Render(document + shadow));
+    }
+
     [Fact]
     public void ALivePageKeepsTheStylesOfAShadowTreeThroughChanges()
     {

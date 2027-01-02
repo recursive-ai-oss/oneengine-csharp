@@ -96,7 +96,7 @@ internal static partial class CanonicalValueText
             case "text-indent": return TextIndent(items);
             case "offset-rotate": return OffsetRotate(items);
             case "rotate": return Rotate(items);
-            case "clip-path": return ShapeAndBox(items, "border-box");
+            case "clip-path" or "offset-path": return ShapeAndBox(items, "border-box");
             case "shape-outside": return ShapeAndBox(items, "margin-box");
             case "scale": return Scale(items);
             case "opacity" or "shape-image-threshold" or "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity":

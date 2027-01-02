@@ -153,6 +153,13 @@ internal static class TransformMath
             qz = -qz;
         }
 
+        // A turn in the plane has no part about x or y. The roots above would give one of the size of the rounding error's root, enough to
+        // make a 2D result print as matrix3d().
+        if (row0[2] == 0 && row1[2] == 0 && row2[0] == 0 && row2[1] == 0 && row2[2] > 0)
+        {
+            qx = qy = 0;
+        }
+
         r.Quaternion[0] = qx;
         r.Quaternion[1] = qy;
         r.Quaternion[2] = qz;

@@ -428,6 +428,6 @@ internal static partial class ComputedValueText
         string[] h = [radii[0].ToCss(), radii[2].ToCss(), radii[4].ToCss(), radii[6].ToCss()];
         string[] vv = [radii[1].ToCss(), radii[3].ToCss(), radii[5].ToCss(), radii[7].ToCss()];
         string hs = SidesText(h), vs = SidesText(vv);
-        return hs == "0px" && vs == "0px" ? string.Empty : " round " + hs + (hs == vs ? string.Empty : " / " + vs);
+        return hs is "0px" or "0%" && vs is "0px" or "0%" ? string.Empty : " round " + hs + (hs == vs ? string.Empty : " / " + vs);
     }
 }

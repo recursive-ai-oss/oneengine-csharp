@@ -13,14 +13,14 @@ public sealed partial class MutableDocument
     private string? _xmlSource;
 
     /// <summary>
-    /// The exact text <see cref="ParseXml"/> was given, for a document it made from well-formed text; <see langword="null"/> for any other document
+    /// The exact text <see cref="ParseXml(string, string, MutableDocumentOptions?)"/> was given, for a document it made from well-formed text; <see langword="null"/> for any other document
     /// and for the error document. It is the lossless no-edit round trip of an XML document: the returned string is the input, character for character. Editing
     /// does not change it, so it describes the document as parsed, not as it stands.
     /// </summary>
     public string? XmlSource => _xmlSource;
 
     /// <summary>
-    /// The first well-formedness error when this document is the error document <see cref="ParseXml"/> made for text that was not well-formed;
+    /// The first well-formedness error when this document is the error document <see cref="ParseXml(string, string, MutableDocumentOptions?)"/> made for text that was not well-formed;
     /// <see langword="null"/> for every other document.
     /// </summary>
     public XmlParseError? XmlError => _xmlError;
@@ -41,9 +41,20 @@ public sealed partial class MutableDocument
     public static MutableDocument ParseXml(string xml, string contentType = "application/xml", MutableDocumentOptions? options = null) =>
         ParseXmlCore(xml, contentType, options, windowDocument: true);
 
+    /// <summary>As <see cref="ParseXml(string, string, MutableDocumentOptions?)"/>, for a document that arrived with a <c>Content-Language</c> header.</summary>
+    /// <param name="xml">The XML text.</param>
+    /// <param name="contentType">An XML media type.</param>
+    /// <param name="options">Limits for the document, or <see langword="null"/> for the defaults.</param>
+    /// <param name="contentLanguage">The header's value. It is the language of elements that no <c>lang</c> attribute gives one; a value that names several languages or none is ignored, as <see cref="ParseOptions.ContentLanguage"/> is.</param>
+    /// <exception cref="ArgumentNullException">The text or the content type is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="contentType"/> is not an XML media type.</exception>
+    /// <exception cref="DomException"><see cref="DomExceptionKind.LimitExceeded"/> as for the other overload.</exception>
+    public static MutableDocument ParseXml(string xml, string contentType, MutableDocumentOptions? options, string? contentLanguage) =>
+        ParseXmlCore(xml, contentType, options, windowDocument: true, contentLanguage);
+
     // A parsed document is the one a window browses to and has the global custom element registry (DOM 4.5 Document, HTML 4.13.4), like Parse does
     // for HTML; DOMParser.parseFromString makes documents without a browsing context, which have none.
-    internal static MutableDocument ParseXmlCore(string xml, string contentType, MutableDocumentOptions? options, bool windowDocument)
+    internal static MutableDocument ParseXmlCore(string xml, string contentType, MutableDocumentOptions? options, bool windowDocument, string? contentLanguage = null)
     {
         ArgumentNullException.ThrowIfNull(xml);
         ArgumentNullException.ThrowIfNull(contentType);
@@ -56,6 +67,7 @@ public sealed partial class MutableDocument
 
         options ??= new MutableDocumentOptions();
         MutableDocument d = NewXmlDocument(xml, ct, options, windowDocument);
+        d.SetTransportLanguage(contentLanguage);
         XmlParseError? error = XmlParser.Parse(d, xml);
         if (error is null)
         {
@@ -70,6 +82,7 @@ public sealed partial class MutableDocument
             e._ceDocMode = RegMode.Global;
         }
 
+        e.SetTransportLanguage(contentLanguage);
         e.SealFirstVersion();
         MutableNode root = e.XmlNewElement(ParserErrorNamespace, null, "parsererror");
         e.Root.AppendChild(root);

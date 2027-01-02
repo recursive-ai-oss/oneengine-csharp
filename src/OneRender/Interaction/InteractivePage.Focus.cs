@@ -544,6 +544,8 @@ public sealed partial class InteractivePage
 
         // The page's own state is final before the events run, so listeners that query the page see the new focus.
         _focused = target;
+        _focusUnchecked = !target.IsNull;
+        _focusFixupDue = false;
         // HTML §6.6.5: an element that loses the focus to blur() or the focus fixup stays where Tab goes on from.
         if (target.IsNull && reason == FocusReason.Script)
         {

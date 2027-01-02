@@ -24,7 +24,8 @@ internal static class TextTransforms
                 char c = source[i];
                 span[i] = k switch
                 {
-                    TextTransformKind.Uppercase => c == '\u00DF' ? c : char.ToUpperInvariant(c),
+                    // Georgian Mkhedruli stays as written, as in layout.
+                    TextTransformKind.Uppercase => c == '\u00DF' || c is >= '\u10D0' and <= '\u10FF' ? c : char.ToUpperInvariant(c),
                     TextTransformKind.Lowercase => char.ToLowerInvariant(c),
                     TextTransformKind.Capitalize => char.IsLetter(c) && !InWord(span, i) ? char.ToUpperInvariant(c) : c,
                     _ => c,
