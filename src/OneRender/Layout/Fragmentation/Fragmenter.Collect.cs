@@ -2009,6 +2009,16 @@ internal sealed partial class Fragmenter
             return;
         }
 
+        // What a break cuts out is empty room. A float that starts in it, below the box the break follows, starts the next fragmentainer,
+        // and what comes after keeps its place below the float's top.
+        for (int i = _flN - 1; !forced && _kind == FragmentationKind.Column && i >= 0 && i >= _flN - 16; i--)
+        {
+            if (_floats[i].Top > ye + Eps && _floats[i].Top < ys - Eps)
+            {
+                ys = _floats[i].Top;
+            }
+        }
+
         AddCandidate(ye, ys, in w, level, forced, isLine, bits);
     }
 

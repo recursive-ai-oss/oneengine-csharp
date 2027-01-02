@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (breaks below floats and before flex lines)
 
 - A column or page can end between a float and the formatting context root the float pushed down (CSS Fragmentation 3 section 4.1).
+- A box that clears floats pushed to the next column keeps its place below them, and the floats are not cut off (section 5.2).
 - A wrapped flex line that moves whole to the next column or page loses its items' top margins there (section 5.2).
 
 ### Fixed (relative offsets in vertical and positioned content across columns)
