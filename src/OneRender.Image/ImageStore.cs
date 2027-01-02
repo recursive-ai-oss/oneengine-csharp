@@ -355,6 +355,11 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             // A width or height of zero the file states stays zero; the size derived from the viewBox only serves as the ratio.
             width = stated.ZeroWidth ? 0 : width;
             height = stated.ZeroHeight ? 0 : height;
+            // Beside a width of zero and a viewBox a stated height does not count, as in Chrome: the ratio gives it from the width.
+            if (stated is { ZeroWidth: true, ZeroHeight: false, Width: > 0 })
+            {
+                height = 0;
+            }
         }
 
         if (kind == ReplacedKind.Embedded && (!(width > 0) && !(height > 0) || GetSvg(info.Handle) is { RatioOnly: true }))

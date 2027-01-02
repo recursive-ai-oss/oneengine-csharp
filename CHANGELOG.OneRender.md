@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (subgrids across a column or page break)
+
+- A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
 ### Fixed (focus and typing)
 
 - A `slot` with no box takes no focus and no tab stop, also when it has a `tabindex`.
@@ -21,6 +24,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (allocations while computing damage)
 
 - Damage computation keeps its working arrays per thread; another thread can no longer take them from a shared pool, which made a later frame allocate.
+
+### Fixed (SVG images with a zero width)
+
+- An SVG image that states a width of zero and has a `viewBox` takes its height from the ratio, whatever height it states: 0 by 0 where the width is not stretched, as in Chrome.
 
 ### Fixed (SVG images with a zero height)
 

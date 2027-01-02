@@ -48,6 +48,7 @@ internal sealed partial class Fragmenter
         _gutterN = 0;
         _gutterGap = gap;
         double fs = f.Top, y = border.Top + padding.Top, shift = 0;
+        bool raised = false;
         for (int i = 0, seen = 0; i + 1 < rows.Length && seen < MaxCutGutters; i++)
         {
             y += rows[i];
@@ -61,7 +62,7 @@ internal sealed partial class Fragmenter
                 // A gutter that an item spans stays when another starts right after it (cutting it would shorten the spanning item's
                 // rows): what starts there loses the part past the break and reaches up to it. A grid of automatic height keeps any
                 // spanned gutter, or it would end short of that item.
-                if (RaiseAfterSpannedGutter(tree, fFrag, y, y + gap, cut) || (autoHeight && Spanned(fFrag, y, y + gap)))
+                if (RaiseAfterSpannedGutter(tree, fFrag, y, y + gap, cut, !autoHeight, ref raised) || (autoHeight && Spanned(fFrag, y, y + gap)))
                 {
                 }
                 else if (PlainCutSkips(fFrag, y, y + gap))
@@ -79,7 +80,7 @@ internal sealed partial class Fragmenter
             y += gap;
         }
 
-        if (_gutterN == 0)
+        if (_gutterN == 0 && !raised)
         {
             return false;
         }
@@ -111,57 +112,117 @@ internal sealed partial class Fragmenter
         return true;
     }
 
-    // Where an item spans the gutter and others start right after it, moves those up. Items of subgrids, which share the grid's
-    // rows (Grid 2 section 9), count as its own. False, with nothing moved, when either is missing.
-    private bool RaiseAfterSpannedGutter(FragmentTree tree, int grid, double gutterStart, double gutterEnd, double cut)
+    private const int MaxHeldSubgrids = 64;
+    private readonly List<(int Frag, double GutterStart)> _heldSubgrids = [];
+
+    // Where an item spans the gutter and others start right after it, the gutter stays and those items move up into it, growing by the
+    // part cut. A subgrid of rows that spans it holds it too in a grid of a set height, whether or not anything starts after it; its
+    // own items, which share the grid's rows (Grid 2 section 9), are then treated the same way one level down. False, with nothing
+    // moved, where neither applies.
+    private bool RaiseAfterSpannedGutter(FragmentTree tree, int grid, double gutterStart, double gutterEnd, double cut, bool setHeight, ref bool raised)
     {
-        bool spanned = false, follows = false;
-        for (int pass = 0; pass < 2; pass++)
+        _heldSubgrids.Clear();
+        ScanGutter(grid, gutterStart, gutterEnd, setHeight, out bool spanned, out bool follows);
+        if (_heldSubgrids.Count == 0 && (!spanned || !follows))
         {
-            double top = 0; // of the container being walked, from the grid's top
-            int c = _t.FirstChildOf(grid);
-            while (c >= 0)
+            return false;
+        }
+
+        RaiseFollowers(tree, grid, gutterEnd, cut);
+        raised = true;
+        double gap = gutterEnd - gutterStart;
+        for (int i = 0; i < _heldSubgrids.Count; i++)
+        {
+            (int sub, double start) = _heldSubgrids[i];
+            ScanGutter(sub, start, start + gap, true, out spanned, out _);
+            if (spanned || HoldsSubgrid(sub))
             {
-                if ((FragmentKind)_t.KindOf(c) == FragmentKind.Box && InFlowBox(c))
-                {
-                    Rect r = _t.BorderBoxOf(c);
-                    Box child = _boxes.Make(_t.BoxOf(c));
-                    if (child.Context == FormattingContext.Grid && child.Values.GridTemplateRows.IsSubgrid)
-                    {
-                        if (_t.FirstChildOf(c) >= 0)
-                        {
-                            top += r.Y;
-                            c = _t.FirstChildOf(c);
-                            continue;
-                        }
-                    }
-                    else if (pass == 0)
-                    {
-                        spanned |= top + r.Y < gutterStart + Eps && top + r.Bottom > gutterEnd - Eps;
-                        follows |= Math.Abs(top + r.Y - gutterEnd) < 0.01;
-                    }
-                    else if (Math.Abs(top + r.Y - gutterEnd) < 0.01)
-                    {
-                        tree.SetBorderBox(new Fragment(tree, c), new Rect(r.X, r.Y - cut, r.Width, r.Height + cut));
-                    }
-                }
-
-                while (_t.NextSiblingOf(c) < 0 && _t.ParentOf(c) != grid)
-                {
-                    c = _t.ParentOf(c);
-                    top -= _t.BorderBoxOf(c).Y;
-                }
-
-                c = _t.NextSiblingOf(c);
+                RaiseFollowers(tree, sub, start + gap, cut);
+                continue;
             }
 
-            if (!spanned || !follows)
-            {
-                return false;
-            }
+            // Nothing in it spans the gutter: its rows lose the cut part as those of a grid with a gutter cut do, and it ends sooner.
+            double gapBefore = _gutterGap, endBefore = _gutterEnd[0], cutBefore = _gutterCut[0];
+            int countBefore = _gutterN;
+            Length own = _boxes.Make(tree.BoxOf(sub)).Values.RowGap;
+            double width = own.Kind == LengthKind.Px ? own.Value : gap;
+            double end = start + ((gap + width) / 2);
+            double at = start + gap - cut; // the break; one before the subgrid's own gutter starts is not one in it
+            double lost = at >= end - width - Eps ? Math.Clamp(end - at, 0, Math.Max(0, width)) : 0;
+            (_gutterGap, _gutterEnd[0], _gutterCut[0], _gutterN) = (width, end, lost, 1);
+            MoveAcrossGutters(tree, sub, true);
+            (_gutterGap, _gutterEnd[0], _gutterCut[0], _gutterN) = (gapBefore, endBefore, cutBefore, countBefore);
+            Rect r = tree.BorderBoxOf(sub);
+            tree.SetBorderBox(new Fragment(tree, sub), new Rect(r.X, r.Y, r.Width, Math.Max(0, r.Height - lost)));
         }
 
         return true;
+    }
+
+    // Which children of a grid's fragment lie across the gutter or start at its end; subgrids of rows across it are listed as held.
+    private void ScanGutter(int grid, double gutterStart, double gutterEnd, bool setHeight, out bool spanned, out bool follows)
+    {
+        spanned = follows = false;
+        for (int c = _t.FirstChildOf(grid); c >= 0; c = _t.NextSiblingOf(c))
+        {
+            if ((FragmentKind)_t.KindOf(c) != FragmentKind.Box || !InFlowBox(c))
+            {
+                continue;
+            }
+
+            Rect r = _t.BorderBoxOf(c);
+            follows |= Math.Abs(r.Y - gutterEnd) < 0.01;
+            if (r.Y >= gutterStart + Eps || r.Bottom <= gutterEnd - Eps)
+            {
+                continue;
+            }
+
+            if (setHeight && IsRowSubgrid(c))
+            {
+                if (_heldSubgrids.Count < MaxHeldSubgrids)
+                {
+                    _heldSubgrids.Add((c, gutterStart - r.Y));
+                }
+            }
+            else
+            {
+                spanned = true;
+            }
+        }
+    }
+
+    private bool IsRowSubgrid(int frag)
+    {
+        Box box = _boxes.Make(_t.BoxOf(frag));
+        return box.Context == FormattingContext.Grid && box.Values.GridTemplateRows.IsSubgrid;
+    }
+
+    private bool HoldsSubgrid(int grid)
+    {
+        foreach ((int frag, _) in _heldSubgrids)
+        {
+            if (_t.ParentOf(frag) == grid)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void RaiseFollowers(FragmentTree tree, int grid, double gutterEnd, double cut)
+    {
+        for (int c = _t.FirstChildOf(grid); c >= 0; c = _t.NextSiblingOf(c))
+        {
+            if ((FragmentKind)_t.KindOf(c) == FragmentKind.Box && InFlowBox(c))
+            {
+                Rect r = _t.BorderBoxOf(c);
+                if (Math.Abs(r.Y - gutterEnd) < 0.01)
+                {
+                    tree.SetBorderBox(new Fragment(tree, c), new Rect(r.X, r.Y - cut, r.Width, r.Height + cut));
+                }
+            }
+        }
     }
 
     private bool Spanned(int grid, double gutterStart, double gutterEnd)
