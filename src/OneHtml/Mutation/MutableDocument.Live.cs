@@ -768,6 +768,30 @@ public sealed partial class MutableDocument
         return list.Count == 1 ? list[0] : -2;
     }
 
+    internal IReadOnlyList<MutableNode> ElementsWithId(int scope, string id)
+    {
+        if (id.Length == 0 || !IdMapFor(RootOf(scope)).TryGetValue(id, out List<int>? list))
+        {
+            return [];
+        }
+
+        var below = new List<int>(list.Count);
+        foreach (int e in list)
+        {
+            for (int a = _parent[e]; a >= 0; a = _parent[a])
+            {
+                if (a == scope)
+                {
+                    below.Add(e);
+                    break;
+                }
+            }
+        }
+
+        below.Sort((a, b) => a == b ? 0 : PrecedesInTree(a, b) ? -1 : 1);
+        return below.ConvertAll(Make);
+    }
+
     internal int FirstElementWithId(int root, string id)
     {
         if (id.Length == 0 || !IdMapFor(root).TryGetValue(id, out List<int>? list))
