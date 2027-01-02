@@ -44,6 +44,11 @@ public sealed partial class Painter
             return false;
         }
 
+        if (isUrl && HasNoArea(image.Url!))
+        {
+            return false;
+        }
+
         bool isPaint = image.Kind == ImageSourceKind.Paint;
         if (isPaint && !TryPaintImage(f, image, aw, ah, in v, out info))
         {

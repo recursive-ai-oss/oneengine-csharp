@@ -34,6 +34,17 @@ public class SvgImageNoSizeTests
     }
 
     [Theory]
+    [InlineData("background:url(z.svg) no-repeat")]
+    [InlineData("background:url(z.svg);background-size:cover")]
+    [InlineData("border:20px solid transparent;border-image:url(z.svg) 10")]
+    public void NothingIsShownWhereOnlyTheDrawingCouldSizeIt(string style)
+    {
+        RgbaImage drawn = HtmlRender.ToImage("<!DOCTYPE html><body style='margin:0'><div style='width:100px;height:60px;" + style + "'></div>", new HtmlRenderOptions { Width = 120, Height = 80, BaseUrl = "http://a/", Resources = _ => Encoding.UTF8.GetBytes(Zero) });
+        int at = ((10 * drawn.Width) + 10) * 4;
+        Assert.True(drawn.Pixels[at + 1] > 192);
+    }
+
+    [Theory]
     [InlineData("<rect filter='url(#f)'/>")]
     [InlineData("<rect style='filter:url(#f)'/>")]
     public void AFeImageOfAShapeWithNoAreaIsAskedFor(string shape)
