@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (form owners, labels)
+
+- A control and the form the parser gave it, removed from the tree together, keep their tie.
+- A query on the live tree matches `:hover` and `:active` on the control of a hovered or activated `label`.
+- The click a `label` passes to its control carries the same `pointerId`, `pointerType` and `isPrimary`.
+
 ### Fixed (flex and grid values)
 
 - `flex-line-count: 0` is invalid, and a `calc()` that is not a number computes to 1.

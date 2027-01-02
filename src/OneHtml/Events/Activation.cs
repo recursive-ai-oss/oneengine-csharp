@@ -312,6 +312,14 @@ internal static class BuiltInActivation
             click.Detail = me.Detail;
         }
 
+        // The control hears of the same pointer the label did.
+        if (e is PointerEvent pointer)
+        {
+            click.PointerId = pointer.PointerId;
+            click.PointerType = pointer.PointerType;
+            click.IsPrimary = pointer.IsPrimary;
+        }
+
         EventDispatcher.Dispatch(control, click, hooks);
     }
 

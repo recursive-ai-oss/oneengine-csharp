@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
+### Fixed (focus and typing)
+
+- A `slot` with no box takes no focus and no tab stop, also when it has a `tabindex`.
+- `insertHTML` in a text field inserts the text of the markup.
+- A number field no longer takes a sign typed right before another sign.
 
 ### Fixed (keyword cross sizes)
 
