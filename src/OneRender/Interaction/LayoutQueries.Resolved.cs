@@ -280,7 +280,7 @@ public sealed partial class LayoutQueries
             double bw, bh;
             if (v.Position == PositionKind.Sticky)
             {
-                ScrollportContent(f, out bw, out bh);
+                ScrollportContent(f, horizontal, out bw, out bh);
                 if (self.IsAuto)
                 {
                     return "auto";
@@ -416,12 +416,13 @@ public sealed partial class LayoutQueries
         }
     }
 
-    // CSS Position 3 §3.5: a sticky box's percentages refer to its scrollport, the content box of the nearest ancestor that clips; the viewport when none does.
-    private void ScrollportContent(Fragment f, out double w, out double h)
+    // CSS Position 3 §3.4: a sticky box's percentages refer to its scrollport, the content box of the nearest ancestor that scrolls on the axis the inset
+    // is on (one that only clips that axis is passed over); the viewport when none does.
+    private void ScrollportContent(Fragment f, bool horizontal, out double w, out double h)
     {
         for (int c = _hits.ContainingOf(f.Index); c >= 0; c = _hits.ContainingOf(c))
         {
-            if (_hits.ClipsContent(c))
+            if (_hits.ClipsContent(c) && _fragments.BoxOf(c) is int box && box >= 0 && StickyPositioning.ScrollsAlong(in _boxes.Make(box).Values, vertical: !horizontal))
             {
                 ContentSize(c, out w, out h);
                 return;

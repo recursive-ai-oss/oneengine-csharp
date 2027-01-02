@@ -1900,6 +1900,9 @@ internal sealed partial class Fragmenter
 
     private GapFrame[] _gf = new GapFrame[16];
 
+    // Set for positioned boxes, whose content that overflows a box of a set height is broken like the rest.
+    private bool _gapCutsOverflow;
+
     // Everything of the parent's content (or of the listed children) that starts at or below ys moves down by d; boxes the gap cuts
     // through are searched in turn. A box with a fixed height does not grow by the gap: its content moves down inside it and may
     // overflow, and what follows the box stays where it was. Returns how far the end of the parent's content moved.
@@ -1928,6 +1931,11 @@ internal sealed partial class Fragmenter
                 // node was a box the gap cuts through: it grows by what its content moved, unless its height is fixed.
                 Rect r = _t.BorderBoxOf(node);
                 double grow = _gapForceGrow || GrowsWithContent(_boxes.Make(_t.BoxOf(node))) ? bottom : 0;
+                if (_gapCutsOverflow && Math.Abs(grow) <= Eps && bottom > Eps && _t.OverflowOf(node) is var over && over.Bottom > r.Height + Eps)
+                {
+                    _t.SetScrollableOverflow(new Fragment(_t, node), new Rect(over.X, over.Y, over.Width, over.Height + bottom));
+                }
+
                 if (Math.Abs(grow) > Eps)
                 {
                     NoteMove(node, grow);
@@ -1966,7 +1974,8 @@ internal sealed partial class Fragmenter
                 continue;
             }
 
-            if (cr.Bottom <= f.Ye + Eps || (FragmentKind)_t.KindOf(c) != FragmentKind.Box)
+            // Content that overflows a box of a set height is cut through like the rest.
+            if (Math.Max(cr.Bottom, _gapCutsOverflow ? cr.Y + _t.OverflowOf(c).Bottom : cr.Bottom) <= f.Ye + Eps || (FragmentKind)_t.KindOf(c) != FragmentKind.Box)
             {
                 continue;
             }

@@ -1109,7 +1109,13 @@ public sealed partial class HitTester
         {
             int f = _sortFrags[k];
             int z = (int)((_sortKeys[k] >> 32) - 0x80000000L);
-            int p = _tree.ParentOf(PlaneRootOf(f) is var plane and > 0 ? plane : f);
+            int root = PlaneRootOf(f) is var plane and > 0 ? plane : f;
+            int p = _tree.ParentOf(root);
+            if (p >= 0 && StickyPositioning.InlineHolderOf(_tree, root) is var held and >= 0)
+            {
+                p = held;
+            }
+
             int context = p < 0 ? f : _context[p];
             if (IsTopLayer(f))
             {
@@ -1279,8 +1285,11 @@ public sealed partial class HitTester
         _flags[i] = 0;
         _listOwner[i] = -1;
         FragmentKind kind = (FragmentKind)_tree.KindOf(i);
-        int owner = parent < 0 ? i : _owner[parent];
-        int context = parent < 0 ? i : _context[parent];
+        // A box held by a sticky inline box stacks and moves with it (see StickyPositioning.InlineHolderOf).
+        int holder = parent < 0 ? -1 : StickyPositioning.InlineHolderOf(_tree, i);
+        int from = holder >= 0 ? holder : parent;
+        int owner = parent < 0 ? i : _owner[from];
+        int context = parent < 0 ? i : _context[from];
         _owner[i] = owner;
         _context[i] = context;
         _containing[i] = parent;
@@ -1363,7 +1372,7 @@ public sealed partial class HitTester
         // Positioned boxes belong to the containing-block chain, not to the tree parent, for clips and scrolling (CSS2 §10.1).
         if (parent >= 0 && v.Position is PositionKind.Absolute or PositionKind.Fixed)
         {
-            _containing[i] = AnchorScroll.ContainingBlockOf(_tree, i, v.Position);
+            _containing[i] = holder >= 0 ? holder : AnchorScroll.ContainingBlockOf(_tree, i, v.Position);
             _effectParent[i] = _containing[i] < 0 ? -1 : (IsEffect(_containing[i]) ? _containing[i] : _effectParent[_containing[i]]);
         }
 

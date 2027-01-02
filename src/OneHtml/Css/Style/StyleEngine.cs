@@ -305,6 +305,8 @@ internal sealed class Exclusions
     public readonly List<(int Class, int NormalRank)> LayerCuts = [];
     public LayerTree? Tree;
     public readonly List<StyleRule> Rules = [];
+    // The !important declarations among those a revert-rule set aside.
+    public readonly List<Cand> ImportantReverts = [];
 
     public void Reset()
     {
@@ -314,6 +316,22 @@ internal sealed class Exclusions
         LayerCuts.Clear();
         Tree = null;
         Rules.Clear();
+        ImportantReverts.Clear();
+    }
+
+    // CSS Cascade 5 section 7.3: revert-layer rolls back to the earlier layers at both importances, so it lands again on an !important
+    // revert-rule of an earlier layer that had rolled back to it. Such a cycle leaves the property unset.
+    public bool ReturnsToImportantRevert(in Cand layer)
+    {
+        foreach (Cand c in ImportantReverts)
+        {
+            if (ClassOf(c.Tier) == ClassOf(layer.Tier) && NormalRank(c) < NormalRank(layer))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public int NormalRank(in Cand c)
@@ -2770,11 +2788,20 @@ internal sealed partial class StyleEngine
                     {
                         ex.Tree = Db.Layers;
                         ex.LayerCuts.Add((Exclusions.ClassOf(cur.Tier), ex.NormalRank(cur)));
+                        if (ex.ReturnsToImportantRevert(cur))
+                        {
+                            return null;
+                        }
                     }
 
                     break;
                 case CssWideKeyword.RevertRule:
                     ex.Rules.Add(cur.Rule!);
+                    if (cur.Tier >= 4 && cur.Tier != 2 && !cur.IsElementAttached)
+                    {
+                        ex.ImportantReverts.Add(cur);
+                    }
+
                     break;
                 default:
                     return cur;
