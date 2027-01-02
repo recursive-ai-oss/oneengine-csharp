@@ -978,6 +978,12 @@ public sealed partial class HtmlFrontEnd
                 return AdjustOption(element, style);
             }
 
+            // An option of a list box or a drop-down shows its label, which is its text: a br in it breaks no line.
+            if (IsHtmlTag(element, "br") && IsHtmlTag(element.Parent, "option") && !BaseSelectContents(SelectAbove(element)) && !_tree.Styles[style].Display.IsNone)
+            {
+                return DisplayNoneStyle(style);
+            }
+
             if (IsHtmlTag(element, "img"))
             {
                 return AdjustBrokenImage(element, style, parentStyle);
@@ -1556,7 +1562,7 @@ public sealed partial class HtmlFrontEnd
     // box for the fieldset. It keeps the style it inherited from its parent element.
     private void HoistRenderedLegend(StyleSource styles, LayoutNode element, int node)
     {
-        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") || !IsRenderedLegend(styles, element))
+        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.FlatParent, "fieldset") && !IsContents(styles, element.FlatParent) || !IsRenderedLegend(styles, element))
         {
             return;
         }
@@ -1801,10 +1807,17 @@ public sealed partial class HtmlFrontEnd
         ComputedValues v = table[style];
         v.Display = v.Display.Blockified();
         v.Control = ControlKind.Legend;
-        // HTML §15.3.13: the rendered legend, and no other legend child, uses the fit-content size when its width is auto.
-        if (v.Width.Kind == LengthKind.Auto)
+        // HTML §15.3.13: the rendered legend, and no other legend child, uses the fit-content inline size when its own is auto.
+        if (v.WritingMode == WritingModeKind.HorizontalTb)
         {
-            v.Width = new Length(LengthKind.FitContent, 0);
+            if (v.Width.Kind == LengthKind.Auto)
+            {
+                v.Width = new Length(LengthKind.FitContent, 0);
+            }
+        }
+        else if (v.Height.Kind == LengthKind.Auto)
+        {
+            v.Height = new Length(LengthKind.FitContent, 0);
         }
 
         return table.Derive(style, in v);
@@ -1837,10 +1850,11 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
-        LayoutNode fieldset = element.Parent;
-        while (!fieldset.IsNull && fieldset.Kind == NodeKind.Element && !IsHtmlTag(fieldset, "fieldset") && IsContents(styles, fieldset))
+        // The fieldset's children are those of the flat tree, where a slot is one more display: contents element.
+        LayoutNode fieldset = element.FlatParent;
+        while (!fieldset.IsNull && fieldset.Kind == NodeKind.Element && IsContents(styles, fieldset))
         {
-            fieldset = fieldset.Parent;
+            fieldset = fieldset.FlatParent;
         }
 
         if (fieldset.IsNull || !IsHtmlTag(fieldset, "fieldset"))
@@ -1849,7 +1863,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         // Preorder over the fieldset's flat children: only display: contents elements are entered.
-        LayoutNode n = fieldset.FirstChild;
+        LayoutNode n = fieldset.FlatFirstChild;
         while (!n.IsNull)
         {
             if (n.Kind == NodeKind.Element)
@@ -1860,23 +1874,23 @@ public sealed partial class HtmlFrontEnd
                     return n.Equals(element);
                 }
 
-                if (contents && !n.FirstChild.IsNull)
+                if (contents && !n.FlatFirstChild.IsNull)
                 {
-                    n = n.FirstChild;
+                    n = n.FlatFirstChild;
                     continue;
                 }
             }
 
-            while (n.NextSibling.IsNull)
+            while (n.FlatNextSibling.IsNull)
             {
-                n = n.Parent;
+                n = n.FlatParent;
                 if (n.Equals(fieldset))
                 {
                     return false;
                 }
             }
 
-            n = n.NextSibling;
+            n = n.FlatNextSibling;
         }
 
         return false;

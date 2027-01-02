@@ -121,6 +121,55 @@ internal sealed class GeneratedContent
     /// <summary>The counter styles the document's own <c>@counter-style</c> rules define; null when it has none.</summary>
     internal CounterStyles.UserSet? User => _user;
 
+    // The sets of the shadow trees asked about, by shadow root, while some shadow tree has counter styles of its own.
+    private readonly Dictionary<int, CounterStyles.UserSet?> _shadowSets = [];
+    private CounterStyles.UserSet? _active;
+
+    /// <summary>
+    /// The counter styles an element sees. Names are tree-scoped (CSS Counter Styles 3 section 3, CSS Scoping 1): an element in a shadow tree
+    /// sees that tree's rules and, behind them, those of the trees around it.
+    /// </summary>
+    internal CounterStyles.UserSet? UserFor(Node element)
+    {
+        if (element.IsNull || _styles is not { HasScopedCounterStyles: true })
+        {
+            return _user;
+        }
+
+        // The roots not yet known, innermost first. A loop, not recursion: shadow trees may nest without limit.
+        List<Node>? missing = null;
+        CounterStyles.UserSet? set = _user;
+        for (Node root = element.ContainingShadowRoot; !root.IsNull; root = root.Host.ContainingShadowRoot)
+        {
+            if (_shadowSets.TryGetValue(root.Index, out CounterStyles.UserSet? known))
+            {
+                set = known;
+                break;
+            }
+
+            (missing ??= []).Add(root);
+        }
+
+        for (int i = (missing?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            IReadOnlyList<CounterStyleRule> rules = _styles.GetCounterStyleRules(missing![i]);
+            bool same = rules.Count == (set?.Map.Count ?? 0);
+            for (int r = 0; same && r < rules.Count; r++)
+            {
+                same = set!.Map.TryGetValue(rules[r].Name, out CounterStyles.Style? held) && ReferenceEquals(held.Source, rules[r]);
+            }
+
+            if (!same)
+            {
+                set = CounterStyles.UserSet.From(_styles, missing[i], set);
+            }
+
+            _shadowSets[missing[i].Index] = set;
+        }
+
+        return set;
+    }
+
     public GeneratedContent()
     {
     }
@@ -430,7 +479,11 @@ internal sealed class GeneratedContent
     }
 
     // An element built again in a kept page is read from the cascade it is built from.
-    public void UseStyles(DocumentStyles styles) => _styles = styles;
+    public void UseStyles(DocumentStyles styles)
+    {
+        _styles = styles;
+        _shadowSets.Clear();
+    }
 
     /// <summary>Readies the evaluator for one build, switching on the features the document uses, and forgets the previous build.</summary>
     /// <param name="styles">The cascade.</param>
@@ -439,6 +492,8 @@ internal sealed class GeneratedContent
     public void Configure(DocumentStyles styles, ReferenceTable refs, SheetUse use)
     {
         _user = CounterStyles.UserSet.From(styles);
+        _active = _user;
+        _shadowSets.Clear();
 
         // Style attributes are not in the sheets; the front end sets ForceCounters for those.
         _refs = refs;
@@ -1191,9 +1246,10 @@ internal sealed class GeneratedContent
     {
         _quotes = quotes;
         _quoteLang = quotes == "auto" ? LanguageOfContext(owner) : string.Empty;
-        if (_user is not null && !owner.IsNull && (_user.NeedsMode || raw.Contains("disclosure", StringComparison.OrdinalIgnoreCase)))
+        _active = UserFor(owner);
+        if (_active is not null && !owner.IsNull && (_active.NeedsMode || raw.Contains("disclosure", StringComparison.OrdinalIgnoreCase)))
         {
-            _user.Mode = ModeOf(owner);
+            _active.Mode = ModeOf(owner);
         }
 
         if (!_parsed.TryGetValue(raw, out ContentList? cv))
@@ -1336,13 +1392,13 @@ internal sealed class GeneratedContent
                 if (ContentList.IsPageCounter(it.A))
                 {
                     // The page a box lands on is only known after pagination; counter(pages) is the previous pass's count.
-                    CounterStyles.Append(_sb, it.A.Equals("pages", StringComparison.OrdinalIgnoreCase) ? _refs.Pages : _refs.PageNumber, it.B, _user);
+                    CounterStyles.Append(_sb, it.A.Equals("pages", StringComparison.OrdinalIgnoreCase) ? _refs.Pages : _refs.PageNumber, it.B, _active);
                     break;
                 }
 
                 NoteRead(NameBit(it.A));
                 int k = Find(it.A);
-                CounterStyles.Append(_sb, k < 0 ? 0 : _stack[k].Value, it.B, _user);
+                CounterStyles.Append(_sb, k < 0 ? 0 : _stack[k].Value, it.B, _active);
                 break;
             }
 
@@ -1359,14 +1415,14 @@ internal sealed class GeneratedContent
                             _sb.Append(it.B);
                         }
 
-                        CounterStyles.Append(_sb, _stack[k].Value, it.C, _user);
+                        CounterStyles.Append(_sb, _stack[k].Value, it.C, _active);
                         any = true;
                     }
                 }
 
                 if (!any)
                 {
-                    CounterStyles.Append(_sb, 0, it.C, _user);
+                    CounterStyles.Append(_sb, 0, it.C, _active);
                 }
 
                 break;
@@ -1471,11 +1527,11 @@ internal sealed class GeneratedContent
                         _refs.NeedsPages = true;
                     }
 
-                    CounterStyles.Append(_sb, t.Page, it.C, _user);
+                    CounterStyles.Append(_sb, t.Page, it.C, _active);
                 }
                 else if (it.B.Equals("pages", StringComparison.OrdinalIgnoreCase))
                 {
-                    CounterStyles.Append(_sb, _refs.Pages, it.C, _user);
+                    CounterStyles.Append(_sb, _refs.Pages, it.C, _active);
                 }
                 else
                 {
@@ -1489,7 +1545,7 @@ internal sealed class GeneratedContent
                         }
                     }
 
-                    CounterStyles.Append(_sb, value, it.C, _user);
+                    CounterStyles.Append(_sb, value, it.C, _active);
                 }
 
                 break;
@@ -1507,7 +1563,7 @@ internal sealed class GeneratedContent
                             _sb.Append(it.C);
                         }
 
-                        CounterStyles.Append(_sb, value, it.D, _user);
+                        CounterStyles.Append(_sb, value, it.D, _active);
                         any = true;
                     }
                 }

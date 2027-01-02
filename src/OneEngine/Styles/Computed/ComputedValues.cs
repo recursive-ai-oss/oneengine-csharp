@@ -247,6 +247,10 @@ public partial struct ComputedValues
     // children that have no auto margin (HTML section 15.3.2, the align attribute on div, center and table cells). Inherited with text-align.
     internal bool TextAlignBlocks { get; set; }
 
+    // The direction of the block container around this element's children: its own, or for an inline box or display: contents the one
+    // around it. float and clear: inline-start and inline-end follow the containing block (CSS Logical 1 section 4).
+    internal bool BlockRtl { get; set; }
+
     /// <summary><c>text-indent</c> length or percentage.</summary>
     public Length TextIndent { get; internal set; }
 

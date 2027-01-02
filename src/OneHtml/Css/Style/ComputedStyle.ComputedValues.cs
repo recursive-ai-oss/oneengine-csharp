@@ -281,6 +281,162 @@ public sealed partial class ComputedStyle
         return string.Join(", ", layers);
     }
 
+    // CSS Values 4 section 10.12: the computed lengths of a property that takes no negative value. Lengths relative to the font or the
+    // viewport are absolute (section 6), and a negative one can only be what a calculation came to, which is clamped to zero.
+    private string NonNegativeSizes(string text)
+    {
+        StringBuilder? sb = null;
+        int copied = 0, depth = 0;
+        for (int i = 0; i < text.Length;)
+        {
+            char ch = text[i];
+            if (ch is ' ' or ',' or '(' or ')')
+            {
+                depth += ch == '(' ? 1 : ch == ')' ? -1 : 0;
+                i++;
+                continue;
+            }
+
+            int start = i;
+            while (i < text.Length && text[i] is not (' ' or ',' or '(' or ')'))
+            {
+                i++;
+            }
+
+            // A function's name and what stands inside a function stay as they are.
+            if (depth == 0 && (i == text.Length || text[i] != '(') && AbsoluteSize(text[start..i]) is { } size)
+            {
+                (sb ??= new StringBuilder()).Append(text, copied, start - copied).Append(size);
+                copied = i;
+            }
+        }
+
+        return sb is null ? text : sb.Append(text, copied, text.Length - copied).ToString();
+    }
+
+    // The word as a computed size of no less than zero, or null when it stays as written.
+    private string? AbsoluteSize(string word)
+    {
+        if (word.Length < 2 || !(char.IsAsciiDigit(word[^1]) || char.IsAsciiLetter(word[^1]) || word[^1] == '%') || !(char.IsAsciiDigit(word[0]) || word[0] is '-' or '+' or '.'))
+        {
+            return null;
+        }
+
+        if (word[0] == '-')
+        {
+            if (!(char.IsAsciiDigit(word[1]) || word[1] == '.'))
+            {
+                return null;
+            }
+
+            return word.EndsWith('%') ? "0%" : char.IsAsciiLetter(word[^1]) ? "0px" : "0";
+        }
+
+        if (word.EndsWith("px", StringComparison.Ordinal) || !char.IsAsciiLetter(word[^1]))
+        {
+            return null;
+        }
+
+        return CssQuantity.TryParse(CssTree.ParseComponentValueList(word).Values, QuantityKinds.Length, out CssQuantity q) && q.Calc is null
+            ? CssUnits.FormatNumber(q.Resolve(LengthContextFor(FontSizePx))) + "px"
+            : null;
+    }
+
+    // CSS Images 3 and 4, computed values and serialization: the size of a radial gradient is absolute and never negative, and the shape
+    // the sizes already say is left out; a conic gradient's starting angle is in degrees; an image-set resolution is in dppx.
+    private string GradientSizes(string text)
+    {
+        text = ImageSetResolutions(text);
+        for (int from = 0; (from = text.IndexOf("radial-gradient(", from, StringComparison.Ordinal)) >= 0;)
+        {
+            from += "radial-gradient(".Length;
+            int end = from, depth = 0;
+            while (end < text.Length && (depth > 0 || text[end] is not (',' or ')')))
+            {
+                depth += text[end] == '(' ? 1 : text[end] == ')' ? -1 : 0;
+                end++;
+            }
+
+            List<string> words = SplitSpaces(text[from..end]);
+            int sizes = 0;
+            while (sizes < words.Count && words[sizes] is not ("at" or "in"))
+            {
+                sizes++;
+            }
+
+            if (!words.Take(sizes).Any(w => w.Length > 0 && (char.IsAsciiDigit(w[0]) || w[0] is '-' or '+' or '.' || w.Contains('('))))
+            {
+                continue;
+            }
+
+            for (int i = sizes - 1; i >= 0; i--)
+            {
+                if (words[i] is "circle" or "ellipse")
+                {
+                    words.RemoveAt(i);
+                }
+                else if (AbsoluteSize(words[i]) is { } size)
+                {
+                    words[i] = size;
+                }
+            }
+
+            text = string.Concat(text.AsSpan(0, from), string.Join(' ', words), text.AsSpan(end));
+        }
+
+        for (int from = 0; (from = text.IndexOf("conic-gradient(from ", from, StringComparison.Ordinal)) >= 0;)
+        {
+            from += "conic-gradient(from ".Length;
+            int end = from;
+            while (end < text.Length && text[end] is not (' ' or ',' or ')' or '('))
+            {
+                end++;
+            }
+
+            if ((end == text.Length || text[end] != '(') && !text.AsSpan(from, end - from).EndsWith("deg", StringComparison.OrdinalIgnoreCase)
+                && CssQuantity.TryParse(CssTree.ParseComponentValueList(text[from..end]).Values, QuantityKinds.Angle, out CssQuantity angle) && angle.Calc is null)
+            {
+                text = string.Concat(text.AsSpan(0, from), CssUnits.FormatNumber(angle.Resolve(LengthContextFor(FontSizePx))) + "deg", text.AsSpan(end));
+            }
+        }
+
+        return text;
+    }
+
+    // CSS Images 4 section 2.4: `x` is an alias of `dppx`, which is how a computed resolution is written.
+    private static string ImageSetResolutions(string text)
+    {
+        int set = text.IndexOf("image-set(", StringComparison.Ordinal);
+        if (set < 0)
+        {
+            return text;
+        }
+
+        var sb = new StringBuilder(text.Length + 8);
+        sb.Append(text, 0, set);
+        char quote = '\0';
+        for (int i = set; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (quote != '\0')
+            {
+                quote = ch == quote && text[i - 1] != '\\' ? '\0' : quote;
+            }
+            else if (ch is '"' or '\'')
+            {
+                quote = ch;
+            }
+            else if (ch == 'x' && char.IsAsciiDigit(text[i - 1]) && (i + 1 == text.Length || text[i + 1] is ' ' or ',' or ')'))
+            {
+                sb.Append("dpp");
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
     // CSS Images 3 section 3.2: the centre of a radial or conic gradient computes to two offsets from the top left corner, and the
     // default centre is left out.
     private string GradientCentres(string text)

@@ -9,6 +9,7 @@ public class DeclarationValueTests
 {
     [Theory]
     [InlineData("--a: green; --a: red)")]
+    [InlineData("--a: green; --a: {)} x")]
     [InlineData("--a: green; --a: red]")]
     [InlineData("--a: green; --a: red !")]
     [InlineData("--a: green; --a: var(--b) !important !important")]
@@ -24,7 +25,7 @@ public class DeclarationValueTests
 
     [Theory]
     [InlineData("--a: (!;)", "(!;)")]
-    [InlineData("--a: {)} x", "{)} x")]
+    [InlineData("--a: {!} x", "{!} x")]
     [InlineData("--a: x !important", "x")]
     [InlineData("--a:", "")]
     public void The_same_tokens_inside_a_block_are_kept(string declaration, string value) =>

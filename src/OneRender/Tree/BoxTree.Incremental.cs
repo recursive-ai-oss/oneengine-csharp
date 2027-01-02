@@ -699,6 +699,9 @@ public sealed partial class BoxTree
 
                     structural |= !MakesNoBox(node);
                 }
+
+                // Whether a run-in joins the block after it turns on more of that block's style than what it generates itself.
+                structural |= _runInSeen && StartsFormattingContext(in st.Styles[st.OldStyleOf(node)]) != StartsFormattingContext(in st.Styles[st.StyleOf(node)]);
             }
         }
 

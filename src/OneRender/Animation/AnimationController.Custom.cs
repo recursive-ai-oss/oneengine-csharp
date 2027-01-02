@@ -457,10 +457,48 @@ internal sealed partial class AnimationController
         {
             // CSS Animations 2 section 3.5: a keyframe's own animation-composition wins, else the animation's item of the list applies.
             AnimationComposite composite = ParseComposite(block.Composition ?? resolved.Composition);
-            frames.Add(new CustomFrame(block.Offset, block.Timing is null ? null : StyleComputer.ParseEasing(block.Timing), composite, inst.CountsTree ? CountedValues(block.Values, inst) : block.Values));
+            List<KeyValuePair<string, string>> values = WithCallsResolved(block, resolved);
+            frames.Add(new CustomFrame(block.Offset, block.Timing is null ? null : StyleComputer.ParseEasing(block.Timing), composite, inst.CountsTree ? CountedValues(values, inst) : values));
         }
 
         inst.CustomTracks = CustomTracksOf(frames);
+    }
+
+    // A custom function call is evaluated from the tree of the @keyframes rule, which the element's resolved keyframes have done.
+    private static List<KeyValuePair<string, string>> WithCallsResolved(KeyframeCustomProperties.Block block, ResolvedKeyframes resolved)
+    {
+        List<KeyValuePair<string, string>> values = block.Values;
+        for (int i = 0; i < values.Count; i++)
+        {
+            (string name, string value) = values[i];
+            if (!value.Contains("--", StringComparison.Ordinal) || !DashedFunction.Contains(CssTree.ParseComponentValueList(value).Values))
+            {
+                continue;
+            }
+
+            foreach (ResolvedKeyframe frame in resolved.Keyframes)
+            {
+                if (frame.Offset != block.Offset)
+                {
+                    continue;
+                }
+
+                foreach (KeyframeValue made in frame.CustomValues)
+                {
+                    if (made.Property == name)
+                    {
+                        if (ReferenceEquals(values, block.Values))
+                        {
+                            values = [.. block.Values];
+                        }
+
+                        values[i] = new(name, made.Value);
+                    }
+                }
+            }
+        }
+
+        return values;
     }
 
     private static List<KeyValuePair<string, string>> CountedValues(IEnumerable<KeyValuePair<string, string>> values, AnimationInstance inst)

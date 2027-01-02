@@ -749,6 +749,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         HtmlPage page = BuildOnce(document, styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
         // Styles that already hold the sizes this layout measures (a page built again from the cascade it showed) need no second pass.
         int depth = -1;
+        bool passBefore = motion?.ContainerPass == true;
         for (int pass = 0; page.MayHaveContainers || !styles.Context.ContainerSizes.IsEmpty; pass++)
         {
             page.MeasureContainers(styles.Context.ContainerSizes);
@@ -761,6 +762,12 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             page.AddUnmatchedContainers(styles.Context.ContainerSizes);
             styles = styles.WithContext(styles.Context.WithContainerSizes(page.RememberedContainerSizes()), cancellationToken);
             page.Boxes.HoldScrollbars = pass >= ScrollbarHoldPass;
+            if (motion is not null)
+            {
+                // The further passes are part of the change the first one showed: transitions are decided from the style before it.
+                motion.ContainerPass = true;
+            }
+
             bool inPlace = !options.BuildAgainForContainers && page.CanSettleContainersInPlace(motion, previous) && page.TryRestyleForContainers(styles, firstLoad: true, now, cancellationToken);
             page.Boxes.HoldScrollbars = false;
             if (inPlace)
@@ -773,6 +780,11 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             next.TakeMeasurement(page);
             page = next;
             page.ContainerStyles = styles;
+        }
+
+        if (motion is not null)
+        {
+            motion.ContainerPass = passBefore;
         }
 
         // CSS Multicol 2: the column scroll markers of a multicol container are as many as the columns the layout made, which only the layout knows.
@@ -1002,6 +1014,11 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                         else if (node.HasBlock && node.NameEqualsIgnoreCase("font-palette-values"))
                         {
                             AddPaletteValues(node, catalog);
+                        }
+                        else if (node.HasBlock && stack.Count < MaxRuleDepth && node.NameEqualsIgnoreCase("starting-style"))
+                        {
+                            // CSS Transitions 2 section 3.2: rules that only define a name apply from @starting-style like anywhere else.
+                            stack.Push((node.Rules.GetEnumerator(), baseUrl, rank));
                         }
 
                         break;

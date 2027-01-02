@@ -739,6 +739,11 @@ internal sealed partial class AnimationController
         {
             a.LastStart = a.StartTime;
         }
+        else if (double.IsNaN(a.LastStart))
+        {
+            // Paused from the start: its events are due now, after whatever ended at an earlier time, not at the timeline's zero.
+            a.LastStart = Clock;
+        }
 
         double startAt = a.LastStart + a.Delay;
         if (s.Phase == EffectPhase.Idle)
