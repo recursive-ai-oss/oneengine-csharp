@@ -239,6 +239,144 @@ internal sealed partial class Fragmenter
         return true;
     }
 
+    // CSS Fragmentation 3 section 5.1: a float that must not break and does not fit is moved to the next fragmentainer whole. Inside a
+    // formatting context root that ends with the float, the root holds the float where it lands, so the root and the boxes around it
+    // grow by the distance, and what follows them moves down with them. The planner cannot do this itself: the float is no break point
+    // of the flow, and the root's other content may already end before it.
+    private bool TryPushWholeFloat(FragmentTree tree, in PlanInput inp)
+    {
+        if (_parallelDone >= MaxParallelFloats || inp.Wrap || inp.Nested || inp.Columns < 2 || _planN == 0)
+        {
+            return false;
+        }
+
+        PlanRecord plan = _plans[_planN - 1];
+        if (plan.Wrap || plan.Nested || plan.RowCount != 1 || plan.SpanCount != 0)
+        {
+            return false;
+        }
+
+        RowRecord row = _rows[plan.RowStart];
+        if (row.FkCount < 2 || !(row.H >= 1))
+        {
+            return false;
+        }
+
+        _t = tree;
+        UseBoxes(tree.Boxes);
+        int root = inp.Frag;
+        int sp = 0;
+        _pfNode[sp] = root;
+        _pfTop[sp++] = -inp.ContentTop;
+        int steps = 0;
+        while (sp > 0 && steps < 100_000)
+        {
+            sp--;
+            int node = _pfNode[sp];
+            double nodeTop = _pfTop[sp];
+            for (int c = tree.FirstChildOf(node); c >= 0; c = tree.NextSiblingOf(c))
+            {
+                steps++;
+                if ((FragmentKind)tree.KindOf(c) != FragmentKind.Box || tree.BoxOf(c) < 0)
+                {
+                    continue;
+                }
+
+                Box b = _boxes.Make(tree.BoxOf(c));
+                Rect r = tree.BorderBoxOf(c);
+                double top = nodeTop + r.Y;
+                if (b.Values.Floating != FloatKind.None && !IsAbsolute(b))
+                {
+                    // A float that is a child of the container is moved by the column walk itself.
+                    if (node != root && (AvoidInside(b.Values.BreakInside) || IsMono(c, b)) && TryPushWholeFloat(tree, in inp, in row, c, b, top, r.Height))
+                    {
+                        _parallelDone++;
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                if (b.Context is FormattingContext.Block or FormattingContext.FlowRoot && !IsAbsolute(b) && sp < MaxParallelDepth)
+                {
+                    if (sp == _pfNode.Length)
+                    {
+                        Array.Resize(ref _pfNode, sp * 2);
+                        Array.Resize(ref _pfTop, sp * 2);
+                    }
+
+                    _pfNode[sp] = c;
+                    _pfTop[sp++] = top;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryPushWholeFloat(FragmentTree tree, in PlanInput inp, in RowRecord row, int f, Box box, double top, double height)
+    {
+        double next = double.NaN;
+        for (int i = 1; i < row.FkCount; i++)
+        {
+            double at = _pYs[row.FkStart + i];
+            if (at > top + 0.5 && at < top + height - 0.5)
+            {
+                next = at;
+                break;
+            }
+        }
+
+        if (double.IsNaN(next) || height > row.H + Eps)
+        {
+            return false;
+        }
+
+        // The formatting context root around the float, which must end with it and be as tall as its content.
+        int holder = tree.ParentOf(f);
+        while (holder >= 0 && holder != inp.Frag && (tree.BoxOf(holder) < 0 || _boxes.Make(tree.BoxOf(holder)).Context != FormattingContext.FlowRoot))
+        {
+            holder = tree.ParentOf(holder);
+        }
+
+        if (holder < 0 || holder == inp.Frag)
+        {
+            return false;
+        }
+
+        double margin = box.Values.MarginBottom.Kind == LengthKind.Px ? box.Values.MarginBottom.Value : 0;
+        double holderEnd = StripTopOf(tree, holder, inp.Frag, -inp.ContentTop) + tree.BorderBoxOf(holder).Height;
+        double inner = tree.BorderOf(holder).Bottom + tree.PaddingOf(holder).Bottom;
+        if (Math.Abs(holderEnd - inner - (top + height + margin)) > 0.5)
+        {
+            return false;
+        }
+
+        for (int up = holder; up != inp.Frag; up = tree.ParentOf(up))
+        {
+            if (up < 0 || tree.BoxOf(up) < 0 || _boxes.Make(tree.BoxOf(up)).Values.Height.Kind != LengthKind.Auto)
+            {
+                return false;
+            }
+        }
+
+        double d = next - top;
+        Rect fr = tree.BorderBoxOf(f);
+        tree.SetBorderBox(new Fragment(tree, f), new Rect(fr.X, fr.Y + d, fr.Width, fr.Height));
+        for (int up = holder; up != inp.Frag; up = tree.ParentOf(up))
+        {
+            Rect ur = tree.BorderBoxOf(up);
+            tree.SetBorderBox(new Fragment(tree, up), new Rect(ur.X, ur.Y, ur.Width, ur.Height + d));
+            for (int s = tree.NextSiblingOf(up); s >= 0; s = tree.NextSiblingOf(s))
+            {
+                Rect sr = tree.BorderBoxOf(s);
+                tree.SetBorderBox(new Fragment(tree, s), new Rect(sr.X, sr.Y + d, sr.Width, sr.Height));
+            }
+        }
+
+        return true;
+    }
+
     private bool IsFloatOrAbs(int box)
     {
         Box b = _boxes.Make(box);

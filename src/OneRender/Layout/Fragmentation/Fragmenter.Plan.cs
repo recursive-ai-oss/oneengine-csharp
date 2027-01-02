@@ -206,7 +206,7 @@ internal sealed partial class Fragmenter
 
             if (!TryUnfold(tree, ref inp, ct))
             {
-                if (_kind == FragmentationKind.Column && TryParallelFloats(tree, in inp))
+                if (_kind == FragmentationKind.Column && (TryParallelFloats(tree, in inp) || TryPushWholeFloat(tree, in inp)))
                 {
                     // The strip changed: plan it again.
                     _planN = planMark;

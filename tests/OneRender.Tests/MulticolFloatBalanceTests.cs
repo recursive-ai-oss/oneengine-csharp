@@ -79,3 +79,25 @@ public class MulticolOverflowBalanceTests
         Assert.Equal((50, 0, 100), (rects[1].X, rects[1].Y, rects[1].Height));
     }
 }
+
+/// <summary>Fragmentation 3 section 5.1: a float that must not break moves to the next column, and the root that holds it goes along.</summary>
+public class MulticolPushedFloatTests
+{
+    [Fact]
+    public void TheFlowRootEndingWithThePushedFloatContinuesInItsColumn()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0;line-height:20px}</style><div style='columns:2;column-fill:auto;gap:0;width:100px;height:100px'>"
+            + "<div style='height:20px'></div><div id=r style='display:flow-root'><div><div style='float:left;width:20px;height:20px'></div></div><br><br>"
+            + "<div id=f style='float:left;break-inside:avoid;width:20px;height:100px'></div></div></div>", 800, 600);
+        Assert.Equal((50, 0, 100), At(p, "f"));
+        var rects = new Layout.Rect[8];
+        Assert.Equal(2, p.Layout.GetClientRects(Ix.Id(p, "r"), rects));
+        Assert.Equal((80, 100), (rects[0].Height, rects[1].Height));
+    }
+
+    private static (double, double, double) At(InteractivePage p, string id)
+    {
+        Layout.Rect r = p.Layout.GetBoundingClientRect(Ix.Id(p, id));
+        return (r.X, r.Y, r.Height);
+    }
+}

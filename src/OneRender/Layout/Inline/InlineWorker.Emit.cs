@@ -735,10 +735,12 @@ internal sealed partial class InlineWorker
                 // An annotation with nothing under it has no base to reach over from: on a first line it makes the line grow (as measured in
                 // Chrome 156, also below a margin).
                 double room = !textRow || (_lineFirst && HoldsNothing(baseRow)) ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
-                // Under rows hang from the content area's bottom edge. An atomic inline in the base that reaches lower carries them below it
-                // (as measured in Chrome 156 with top, middle and baseline aligned boxes).
+                // Under rows hang from the content area's bottom edge, also when an atomic inline in the base makes the base row taller.
+                // An atomic inline in the base that reaches below the text's content area, or that stands there with no text beside it,
+                // is what they hang from instead, and then they stay clear of the line that follows (as measured in Chrome 156).
                 double atomic = BaseAtomicBottom(colFrag, out double textEnd);
-                double under = atomic > 0 ? rowH - Math.Max(atomic, textEnd > 0 ? textEnd : ob.HL + ob.A) : ob.HB;
+                el.RubyUnderHeld = atomic > 0 && (textEnd <= 0 || atomic > FirstLineIn(baseRow) + ob.D + 0.001);
+                double under = el.RubyUnderHeld ? rowH - atomic : atomic > 0 ? rowH - (ob.HL + ob.A + ob.D) : ob.HB;
                 RubyOverlap(_out.Make(el.Frag), ob.HL, under, inset, room, ref el);
                 // An under annotation of boxes only ends where its lowest box does: the room its own text would take below is not counted.
                 double slack = Math.Min(el.RubyUnder, UnderAnnotationSlack(_out.Make(el.Frag)));
@@ -748,7 +750,7 @@ internal sealed partial class InlineWorker
             }
 
             double a = el.Base - el.Over, d = el.H - el.Base - el.Under;
-            if (!_lineLast && el.RubyUnder > 0)
+            if (!_lineLast && el.RubyUnder > 0 && !el.RubyUnderHeld)
             {
                 // Browsers let an under annotation reach into the line that follows: that line's text starts above the annotation's bottom
                 // edge by how far the font's content area is taller than its em (a Liberation Sans 20 px content area is 22 px, so 2 px;
