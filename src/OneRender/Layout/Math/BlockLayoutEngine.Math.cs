@@ -22,6 +22,7 @@ public sealed partial class BlockLayoutEngine
     private const double MathTokenRoom = 1e6;
 
     private int _mathDepth;
+    private readonly List<Box> _mathAbsolutes = [];
 
     private struct MathBox
     {
@@ -142,6 +143,7 @@ public sealed partial class BlockLayoutEngine
     {
         Fragment frag = new(_out, _frames[ni].Frag);
         double width = _frames[ni].ContentWidth;
+        int absolutes = _mathAbsolutes.Count;
         MathContent content = MathLayout(c, element, tag, frag, null);
         double height = content.Asc + content.Desc;
         if (height > 0 || content.W > 0)
@@ -160,6 +162,13 @@ public sealed partial class BlockLayoutEngine
 
         MathPlace(c, frag, content, offset, top, Math.Max(width, content.W), offset - left);
 
+        // Their static position is where the math element's content starts.
+        for (int i = absolutes; i < _mathAbsolutes.Count; i++)
+        {
+            QueueAbsolute(ni, _mathAbsolutes[i]);
+        }
+
+        _mathAbsolutes.RemoveRange(absolutes, _mathAbsolutes.Count - absolutes);
         ref Frame f = ref _frames[ni];
         f.Cursor = height;
         f.NextChild = -1;
@@ -245,9 +254,9 @@ public sealed partial class BlockLayoutEngine
         Fragment under = _out.Count == 0 ? default : _out.Root;
         FragmentMark mark = under.IsNull ? _out.MarkRoot() : _out.Mark(under);
         Fragment frag = _out.AddBox(under, c, default);
-        int absBefore = _absCount;
+        int absolutes = _mathAbsolutes.Count;
         double width = MathLayout(c, element, tag, frag, null).W;
-        _absCount = absBefore;
+        _mathAbsolutes.RemoveRange(absolutes, _mathAbsolutes.Count - absolutes);
         _out.Truncate(mark);
         _fragMade?.DropPlansFrom(mark.Count);
         return Math.Max(0, width);
@@ -262,8 +271,8 @@ public sealed partial class BlockLayoutEngine
         {
             if ((child.Flags & BoxTraits.OutOfFlow) != 0)
             {
-                // Placed with the other positioned boxes, from where the math box starts.
-                ((IAtomicInlineHost)this).QueueAbsolute(child, frag.Index, 0, 0, 0);
+                // Queued once the math element is placed, with the other positioned boxes.
+                _mathAbsolutes.Add(child);
             }
             else if (child.Kind == BoxKind.Container && !(child.IsAnonymous && IsBlankText(child)))
             {
