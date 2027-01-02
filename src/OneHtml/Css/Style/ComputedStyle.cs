@@ -421,7 +421,8 @@ public sealed partial class ComputedStyle
     // Whether a custom property holds text an attr() produced, and whether any does (CSS Values 5 section 8.7.2).
     internal bool IsTainted(string name) => _custom.Tainted?.Contains(name) == true;
 
-    internal bool HasTaint => _custom.Tainted is { Count: > 0 };
+    // Whether any custom property computed for the document so far holds attr() text, this element's or another's.
+    internal bool MayReadTaint => _custom.Tainted is { Count: > 0 } || Basis.MadeTaint;
 
     // Whether a value of this style, or of a custom property it has, came from an attr().
     internal bool ReadsAttributes

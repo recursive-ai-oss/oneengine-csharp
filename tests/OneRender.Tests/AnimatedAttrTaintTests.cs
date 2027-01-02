@@ -83,6 +83,37 @@ public class AnimatedAttrTaintTests
         Assert.Contains("https://example.test/a.png", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"), StringComparison.Ordinal);
     }
 
+    // Script keyframes that bring the tainted text along without naming it: an escaped var(), keywords that take the parent's value,
+    // and a grandparent's value.
+    [Theory]
+    [InlineData("var(\\2d\\2d t)")]
+    [InlineData("unset")]
+    [InlineData("revert")]
+    [InlineData("revert-layer")]
+    [InlineData("inherit")]
+    [InlineData("inh\\65rit")]
+    public void AScriptKeyframeCannotBringTaintedTextToAUrl(string keyframe)
+    {
+        foreach (string nesting in new[] { "<div id=top>{0}</div>", "<div id=top><div><div>{0}</div></div></div>" })
+        {
+            foreach (string registration in new[] { "", "@property --s{syntax:'<string>';inherits:true;initial-value:'x'}" })
+            {
+                string box = "<div id=box style=\"--s:'own'\"></div>";
+                InteractivePage p = InteractivePage.Create(
+                    Ix.Head.Replace("</style>", registration + "#top{--s:attr(data-u);--t:attr(data-u)}#box{background-image:image-set(var(--s))}</style>", StringComparison.Ordinal)
+                        + string.Format(System.Globalization.CultureInfo.InvariantCulture, nesting, box).Replace("<div id=top>", "<div id=top data-u=https://example.test/a.png>", StringComparison.Ordinal),
+                    new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+                p.Advance(0);
+                PageAnimation a = p.Animate(Ix.Id(p, "box"), [new AnimationKeyframe().Set("--s", keyframe), new AnimationKeyframe().Set("--s", keyframe)],
+                    new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+                a.Pause();
+                a.CurrentTime = 500;
+                Assert.DoesNotContain("example.test", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"), StringComparison.Ordinal);
+                a.Cancel();
+            }
+        }
+    }
+
     [Fact]
     public void ATransitionFromATaintedValueKeepsTheTaint()
     {
