@@ -337,6 +337,12 @@ public sealed partial class Painter
         k = -1;
         m = 0;
         ty = 0;
+        // A containing block is a tree ancestor, so with no clip up the tree there is none up the chain of them either.
+        if (!_underClip[entry])
+        {
+            return false;
+        }
+
         int target = entry, cb = ContainingBlockOf(entry);
         for (int steps = 0; cb > 0 && steps < MaxClipSteps; steps++, cb = ContainingBlockOf(cb))
         {

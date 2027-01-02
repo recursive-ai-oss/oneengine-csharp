@@ -556,6 +556,7 @@ public sealed partial class Painter
         Remap(ref _contentLater, ref _spareZ, delta, _mapSize);
         Remap(ref _bordersLater, ref _spareZ, delta, _mapSize);
         Remap(ref _blendInside, ref _spareZ, delta, _mapSize);
+        Remap(ref _underClip, ref _spareZ, delta, _mapSize);
         Remap(ref _spanStart, ref _spareI, delta, _mapSize);
         Remap(ref _spanCount, ref _spareI, delta, _mapSize);
         Remap(ref _olStart, ref _spareI, delta, _mapSize);

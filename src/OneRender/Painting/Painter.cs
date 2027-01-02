@@ -198,6 +198,9 @@ public sealed partial class Painter : IBoxMatrixSource
 
     // Compositing 1 §3: a stacking context is an isolated group, which only shows when a descendant blends (mix-blend-mode).
     private bool[] _blendInside = new bool[64];
+
+    // Whether a box above the fragment, fragment 0 aside, clips as one unit: what TryCullClipped needs to look further.
+    private bool[] _underClip = new bool[64];
     private int[] _ownerFor = new int[64];
     private int[] _contextFor = new int[64];
     // The first and last entry of each phase of each fragment that owns entries: _listOf names the fragment's place in them, -1 for
@@ -744,6 +747,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _contentLater = new bool[size];
         _bordersLater = new bool[size];
         _blendInside = new bool[size];
+        _underClip = new bool[size];
         _ownerFor = new int[size];
         _contextFor = new int[size];
         _listOf = new int[size];
@@ -993,6 +997,8 @@ public sealed partial class Painter : IBoxMatrixSource
             _barCount[i] = 0;
         }
 
+        // Fragment 0 clips to the viewport's scroll, which ClippedAway does not ask.
+        _underClip[i] = parent > 0 && (_underClip[parent] || (_flags[parent] & (FlagClips | FlagAtomic)) == (FlagClips | FlagAtomic));
         FragmentKind kind = (FragmentKind)_tree.KindOf(i);
         // Where the fragment paints from, which is its parent except for a box held by a sticky inline box.
         int paintParent = PaintParentOf(i);
