@@ -333,6 +333,7 @@ public sealed partial class BlockLayoutEngine
         };
         Fragment frag = _out.AddBox(parent, b, new Rect(0, 0, box.W, box.Asc + box.Desc));
         _out.SetBaseline(frag, box.Asc);
+        SetMathEdges(frag, in v);
         MathText(frag, textBox, face, size, glyphs, pl, box.Asc + shift, rtl);
         box.Frag = frag;
         return box;
@@ -433,12 +434,12 @@ public sealed partial class BlockLayoutEngine
             overlap = (non + ((double)r * ext) - units) / (count - 1);
             for (int i = 0; i < parts.Length; i++)
             {
-                if (i != parts.Length - 1 || parts[i].Extender)
+                if (i != 0 || parts[i].Extender)
                 {
                     overlap = Math.Min(overlap, parts[i].StartConnector);
                 }
 
-                if (i != 0 || parts[i].Extender)
+                if (i != parts.Length - 1 || parts[i].Extender)
                 {
                     overlap = Math.Min(overlap, parts[i].EndConnector);
                 }

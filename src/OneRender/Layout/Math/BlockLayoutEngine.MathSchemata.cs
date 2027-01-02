@@ -37,7 +37,7 @@ public sealed partial class BlockLayoutEngine
                 (rule / 2) + Constant(in v, compact ? MathConstant.FractionDenominatorGapMin : MathConstant.FractionDenomDisplayStyleGapMin) + den.InkAscent - axis);
             content.Asc = content.InkAsc = axis + (rule / 2);
             content.Desc = content.InkDesc = Math.Max(0, (rule / 2) - axis);
-            content.Rules.Add((0, -axis - (rule / 2), width, rule));
+            content.Rules.Add((0, -axis - (rule / 2), double.NaN, rule));
         }
         else
         {
@@ -52,6 +52,7 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
+        content.Centered = true;
         content.Add(num, (width - num.Width) / 2, -up);
         content.Add(den, (width - den.Width) / 2, down);
         content.W = width;
@@ -476,6 +477,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         content.W = max - min;
+        content.Centered = true;
     }
 
     private void MathPadded(Box c, Node element, List<Box> items, Fragment frag, MathStretch? stretch, MathContent content)

@@ -108,6 +108,11 @@ internal static partial class MathOperators
             return '\0';
         }
 
+        if (form == OperatorForm.Infix && content.Length == 1 && code == '/')
+        {
+            return 'B'; // as the reference browser and WPT's copy of the dictionary have it
+        }
+
         if (form == OperatorForm.Infix && code is 0x7C or 0x223C)
         {
             return '*';

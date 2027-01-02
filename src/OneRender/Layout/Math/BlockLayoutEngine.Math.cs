@@ -45,8 +45,9 @@ public sealed partial class BlockLayoutEngine
     {
         public double W, Asc, Desc, InkAsc, InkDesc, Italic;
         public double Accent = double.NaN;
+        public bool Centered; // in a content box of another width (fractions and limits)
         public readonly List<(MathBox Box, double X, double Shift)> Items = [];
-        public readonly List<(double X, double Top, double W, double H)> Rules = [];
+        public readonly List<(double X, double Top, double W, double H)> Rules = []; // a NaN width is the content box's
         public (Box Text, FontFace Face, double Size, MathGlyphs Glyphs, double X, double Shift)? Surd;
 
         public void Add(in MathBox box, double x, double shift)
@@ -177,6 +178,13 @@ public sealed partial class BlockLayoutEngine
         bool rtl = v.Direction == DirectionKind.Rtl;
         double mirror = rtl ? (2 * (left - inset)) + width : 0;
         double baseline = top + content.Asc;
+        if (content.Centered && width > content.W)
+        {
+            left += (width - content.W) / 2;
+            inset += (width - content.W) / 2;
+            mirror = rtl ? (2 * (left - inset)) + width : 0;
+        }
+
         foreach ((MathBox box, double x, double shift) in content.Items)
         {
             if (box.Frag.IsNull)
@@ -187,7 +195,8 @@ public sealed partial class BlockLayoutEngine
             double px = left + x + box.ML;
             if (rtl)
             {
-                px = mirror - px - box.W;
+                // The margins are physical: they do not change sides with the order.
+                px = mirror - (left + x) - box.Width + box.ML;
             }
 
             double py = baseline + shift - box.Asc;
@@ -216,9 +225,10 @@ public sealed partial class BlockLayoutEngine
         if (content.Rules.Count > 0)
         {
             _out.BeginGapRules(frag.Index);
-            foreach ((double x, double y, double w, double h) in content.Rules)
+            foreach ((double x, double y, double given, double h) in content.Rules)
             {
-                double px = left + x;
+                double w = double.IsNaN(given) ? width : given;
+                double px = double.IsNaN(given) ? left - inset : left + x;
                 if (rtl)
                 {
                     px = mirror - px - w;
@@ -235,7 +245,9 @@ public sealed partial class BlockLayoutEngine
         Fragment under = _out.Count == 0 ? default : _out.Root;
         FragmentMark mark = under.IsNull ? _out.MarkRoot() : _out.Mark(under);
         Fragment frag = _out.AddBox(under, c, default);
+        int absBefore = _absCount;
         double width = MathLayout(c, element, tag, frag, null).W;
+        _absCount = absBefore;
         _out.Truncate(mark);
         _fragMade?.DropPlansFrom(mark.Count);
         return Math.Max(0, width);
@@ -248,7 +260,12 @@ public sealed partial class BlockLayoutEngine
         var items = new List<Box>();
         for (Box child = c.FirstChild; !child.IsNull; child = child.NextSibling)
         {
-            if ((child.Flags & BoxTraits.OutOfFlow) == 0 && child.Kind == BoxKind.Container && !(child.IsAnonymous && IsBlankText(child)))
+            if ((child.Flags & BoxTraits.OutOfFlow) != 0)
+            {
+                // Placed with the other positioned boxes, from where the math box starts.
+                ((IAtomicInlineHost)this).QueueAbsolute(child, frag.Index, 0, 0, 0);
+            }
+            else if (child.Kind == BoxKind.Container && !(child.IsAnonymous && IsBlankText(child)))
             {
                 items.Add(child);
             }
@@ -354,8 +371,13 @@ public sealed partial class BlockLayoutEngine
         };
         _out.SetBorderBox(frag, new Rect(0, 0, box.W, box.Asc + box.Desc));
         _out.SetBaseline(frag, box.Asc);
+        SetMathEdges(frag, in v);
         return box;
     }
+
+    private void SetMathEdges(Fragment frag, in ComputedValues v) =>
+        _out.SetEdges(frag, new Insets(v.BorderTopWidth, v.BorderRightWidth, v.BorderBottomWidth, v.BorderLeftWidth),
+            new Insets(v.PaddingTop.Resolve(0), v.PaddingRight.Resolve(0), v.PaddingBottom.Resolve(0), v.PaddingLeft.Resolve(0)));
 
     // A length that gives a content box its size, less what box-sizing: border-box counts in it; otherwise the content's own.
     private static double MathSize(Length length, double inside, double own) =>
