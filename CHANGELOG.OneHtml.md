@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (focus-visible)
+
+- A focused `input` that a script makes a text field matches `:focus-visible` at once in queries on the live tree.
+
 ### Fixed (implicit scopes)
 
 - Moving a `style` element with an `@scope` that has no scope-start to another parent moves the scope with it in the restyled styles.
