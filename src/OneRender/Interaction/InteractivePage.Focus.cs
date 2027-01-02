@@ -337,10 +337,15 @@ public sealed partial class InteractivePage
         return _order.AsSpan(0, _orderCount).ToArray();
     }
 
-    private bool IsFocusableNode(Node n) => FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden, _userScrolls ??= UserScrolls);
+    private bool IsFocusableNode(Node n) => !IsBoxlessSlot(n) && FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden, _userScrolls ??= UserScrolls);
 
     // A press does not focus a box for being scrollable.
-    private bool IsClickFocusableNode(Node n) => FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden);
+    private bool IsClickFocusableNode(Node n) => !IsBoxlessSlot(n) && FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden);
+
+    // A slot is display: contents unless the page says otherwise, and then it takes no focus and no tab stop, also with a tabindex, as in the
+    // reference browser. It still owns the focus navigation scope of what is slotted into it.
+    private bool IsBoxlessSlot(Node n) =>
+        FocusRules.IsHtml(n, "slot") && _page.Styled.FindBySource(n.Index) is { IsNull: false } s && s.Values.Display.IsContents;
 
     private Func<Node, bool>? _userScrolls;
     private Func<Node, bool>? _isClickFocusableFn;

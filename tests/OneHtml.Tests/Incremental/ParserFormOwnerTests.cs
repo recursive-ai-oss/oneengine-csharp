@@ -39,4 +39,13 @@ public class ParserFormOwnerTests
         Assert.False(a.Checked);
         Assert.True(b.Checked);
     }
+
+    [Fact]
+    public void A_control_and_its_form_removed_together_keep_the_tie()
+    {
+        MutableDocument d = Parse("<div id=root><table><form id=f><tr><td><input id=i></td></tr></form></table></div>");
+        MutableNode root = d.Root.GetElementById("root"), form = d.Root.GetElementById("f"), input = d.Root.GetElementById("i");
+        root.Parent.RemoveChild(root);
+        Assert.Equal(form, input.FormOwner);
+    }
 }

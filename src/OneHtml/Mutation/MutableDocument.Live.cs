@@ -491,13 +491,14 @@ public sealed partial class MutableDocument
     {
         _liveState ??= new InteractionState();
         MutableNode focus = RecursiveAI.OneHtml.Events.Focus.FocusedElement(this);
+        Node hover = LiveHandle(_hover), active = LiveHandle(_active);
         _liveState.Set(
             focus.IsNull ? default : new Node(_liveDoc!, focus.Slot),
             _focusVisible,
-            LiveHandle(_hover),
-            default,
-            LiveHandle(_active),
-            default,
+            hover,
+            LabelControl.Of(hover),
+            active,
+            LabelControl.Of(active),
             LiveHandle(_target),
             LiveHandle(_targetCurrent));
         if (_targetCurrentSet is { Count: > 0 })
