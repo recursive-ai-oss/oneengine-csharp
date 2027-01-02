@@ -118,7 +118,10 @@ public static class ComputedStyleSerializer
                 return "normal";
             }
 
-            return sourceStyle is null || (property == "letter-spacing" && PastItsBound(node, in values, sourceStyle)) ? text : WrittenKeyword(property, text, sourceStyle);
+            // An outline that has a style shows its computed width, which an animation may have taken to zero; only an unused one shows what was written.
+            bool asComputed = sourceStyle is null || (property == "letter-spacing" && PastItsBound(node, in values, sourceStyle))
+                || (property == "outline-width" && (values.OutlineStyle != BorderStyleKind.None || values.OutlineAuto));
+            return asComputed ? text : WrittenKeyword(property, text, sourceStyle!);
         }
 
         RecursiveAI.OneHtml.Css.ComputedStyle? source = sourceStyle;

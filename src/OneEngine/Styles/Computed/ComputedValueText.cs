@@ -515,7 +515,9 @@ internal static partial class ComputedValueText
         }
 
         // The engine keeps the first image only; the computed value lists every one that was written (UI 4 §6.1).
-        if (CurrentSource is { } source && source.GetPropertyValue("cursor") is { Length: > 0 } written && written.Contains("url(", StringComparison.Ordinal))
+        if (CurrentSource is { } source && source.GetPropertyValue("cursor") is { Length: > 0 } written && written.Contains("url(", StringComparison.Ordinal)
+            // A single image whose hotspot was written as math is rebuilt below, from the numbers it computed to.
+            && !(written.StartsWith("url(", StringComparison.Ordinal) && written.LastIndexOf("url(", StringComparison.Ordinal) == 0 && written.IndexOf('(', 4) >= 0))
         {
             return AbsoluteUrls(written);
         }

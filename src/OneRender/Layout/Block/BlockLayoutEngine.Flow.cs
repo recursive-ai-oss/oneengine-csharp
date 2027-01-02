@@ -7,6 +7,10 @@ namespace OneRender.Layout;
 
 public sealed partial class BlockLayoutEngine
 {
+    // CSS Sizing 3 section 5.2.1: in an intrinsic size contribution the percentage of a padding or margin resolves against zero, which
+    // leaves the fixed terms of a calculation such as calc(10% + 20px).
+    private static double AgainstZeroWhenIndefinite(Length l, double basis) => l.Kind == LengthKind.Calc && double.IsNaN(basis) ? 0 : basis;
+
     private static double Pad(Length l, double basis)
     {
         if (l.Kind is not (LengthKind.Px or LengthKind.Percent or LengthKind.Calc))
@@ -14,7 +18,7 @@ public sealed partial class BlockLayoutEngine
             return 0;
         }
 
-        double v = l.Resolve(basis);
+        double v = l.Resolve(AgainstZeroWhenIndefinite(l, basis));
         return double.IsNaN(v) || v < 0 ? 0 : v;
     }
 
@@ -25,7 +29,7 @@ public sealed partial class BlockLayoutEngine
             return 0;
         }
 
-        double v = l.Resolve(basis);
+        double v = l.Resolve(AgainstZeroWhenIndefinite(l, basis));
         return double.IsNaN(v) ? 0 : v;
     }
 

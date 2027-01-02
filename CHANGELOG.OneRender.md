@@ -4,6 +4,26 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (a zero baseline shift)
+
+- `baseline-shift: 0px` no longer undoes `vertical-align: middle`, `text-top` or `text-bottom`.
+
+### Fixed (calculated padding in intrinsic sizes)
+
+- A padding such as `calc(10% + 20px)` adds its fixed part to intrinsic size contributions; only the percentage counts as zero.
+
+### Fixed (logical properties in keyframes)
+
+- An animation whose keyframes use logical properties follows a later change of `writing-mode` or `direction`.
+
+### Fixed (outline widths animated to zero)
+
+- The resolved `outline-width` of a styled outline is `0px` when an animation takes it there, not the declared width.
+
+### Fixed (math in cursor hotspots)
+
+- A `cursor` image hotspot written with math functions is accepted and computes to numbers.
+
 ### Fixed (positioned boxes in boxes cut into columns)
 
 - A positioned box inside an absolutely positioned box that columns cut paints after all the pieces of that box, not between them (CSS 2 Appendix E).

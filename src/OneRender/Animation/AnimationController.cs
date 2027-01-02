@@ -1067,8 +1067,10 @@ internal sealed partial class AnimationController : IStyleHolder
             return;
         }
         // CSS Variables 1 section 3: var() in a keyframe is resolved against the element's computed values, so a running animation follows them.
-        // A page built again may have new rules, which nothing on the element shows.
-        bool keyframesMayDiffer = KeyframesMayHaveChanged || previous is not null || (hasBefore && (before.FontSize != baseValues.FontSize || before.Zoom != baseValues.Zoom || !ReferenceEquals(beforeCustom, tree.CustomOf(i))));
+        // A page built again may have new rules, which nothing on the element shows. The writing mode and direction decide which physical
+        // properties a logical one in a keyframe stands for (CSS Logical 1 section 4).
+        bool keyframesMayDiffer = KeyframesMayHaveChanged || previous is not null || (hasBefore && (before.FontSize != baseValues.FontSize || before.Zoom != baseValues.Zoom || before.WritingMode != baseValues.WritingMode || before.Direction != baseValues.Direction
+            || !ReferenceEquals(beforeCustom, tree.CustomOf(i))));
         UpdateAnimations(tree, e, i, in baseValues, now, keyframesMayDiffer);
         foreach (TransitionInstance t in e.Transitions)
         {
