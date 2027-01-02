@@ -31,7 +31,7 @@ internal static class SvgResolvedImages
         }
 
         var pictures = new RgbaImage?[count];
-        List<(int Start, int Length)> hrefs = SvgImageRefs.Hrefs(markup);
+        List<(int Start, int Length, ImageRequestKind Kind)> hrefs = SvgImageRefs.Hrefs(markup);
         StringBuilder? sb = null;
         int copied = 0, budget = MaxEmbeddedChars;
         for (int i = 0; i < count; i++)
@@ -49,7 +49,7 @@ internal static class SvgResolvedImages
             }
 
             budget -= url.Length;
-            (int start, int length) = hrefs[i];
+            (int start, int length, _) = hrefs[i];
             (sb ??= new StringBuilder(markup.Length + url.Length)).Append(markup, copied, start - copied).Append(url);
             copied = start + length;
         }

@@ -9,11 +9,11 @@ public sealed partial class Painter
     // What the image source answered for each address the list was painted with. An image that arrives or is replaced can sit behind a box
     // that did not change (a background, a list marker), which a patch of the changed boxes would miss.
     private const int MaxAsked = 4096;
-    private readonly Dictionary<(string Address, bool Stored), ImageInfo> _asked = [];
+    private readonly Dictionary<(string Address, bool Stored, ImageRequestKind Kind), ImageInfo> _asked = [];
     private bool _askedOverflow;
 
     // The addresses something other than a replaced box's own picture asked for. Where those were drawn is not recorded.
-    private readonly HashSet<(string Address, bool Stored)> _askedElsewhere = [];
+    private readonly HashSet<(string Address, bool Stored, ImageRequestKind Kind)> _askedElsewhere = [];
 
     // The addresses that changed in the call that is running.
     private readonly HashSet<string> _arrived = new(System.StringComparer.Ordinal);
@@ -21,21 +21,30 @@ public sealed partial class Painter
     // What the host said is still loading: an image address (File null), or an SVG file a clip path or mask names, of the tree that asked.
     // An answer that changes to "not pending" is an arrival even when the lookup's answer stays "nothing", as for a load that failed.
     // Cleared with the list of what was asked, and no longer than it.
-    private readonly HashSet<(string Address, StyledTree? File)> _pending = [];
+    private readonly HashSet<(string Address, StyledTree? File, ImageRequestKind Kind)> _pending = [];
 
     // Whether an image that was not supplied is on its way; noted so that the change is seen.
+    // What the lookups made while a box's layers are painted are for.
+    private ImageRequestKind _requestKind;
+
     private bool NotePendingImage(string address) =>
-        _images is not null && !ResourceAddress.IsDangling(address, null) && _images.IsImagePending(address) && NotePending(address, null);
+        _images is not null && !ResourceAddress.IsDangling(address, null) && IsPending(_images, address, _requestKind) && NotePending(address, null, _requestKind);
+
+    private static bool IsPending(IImageSource images, string address, ImageRequestKind kind) =>
+        kind == ImageRequestKind.Default ? images.IsImagePending(address) : images.IsImagePending(address, kind);
+
+    private static bool Lookup(IImageSource images, string address, bool stored, ImageRequestKind kind, out ImageInfo info) =>
+        kind == ImageRequestKind.Default ? images.TryGetImage(address, stored, out info) : images.TryGetImage(address, stored, kind, out info);
 
     // The same for the SVG file a url(file.svg#id) names, after a lookup that found none.
-    private bool NotePendingSvg(StyledTree? tree, string url) =>
-        tree?.PendingSvgFile?.Invoke(url) is { } address && NotePending(address, tree);
+    private bool NotePendingSvg(StyledTree? tree, string url, ImageRequestKind kind = ImageRequestKind.Default) =>
+        tree?.PendingSvgFile?.Invoke(url, kind) is { } address && NotePending(address, tree, kind);
 
-    private bool NotePending(string address, StyledTree? file)
+    private bool NotePending(string address, StyledTree? file, ImageRequestKind kind)
     {
-        if (_pending.Count < MaxAsked || _pending.Contains((address, file)))
+        if (_pending.Count < MaxAsked || _pending.Contains((address, file, kind)))
         {
-            _pending.Add((address, file));
+            _pending.Add((address, file, kind));
         }
         else
         {
@@ -47,9 +56,11 @@ public sealed partial class Painter
 
     private bool PendingMoved(IImageSource? images)
     {
-        foreach ((string address, StyledTree? file) in _pending)
+        foreach ((string address, StyledTree? file, ImageRequestKind kind) in _pending)
         {
-            if (!(file is null ? images?.IsImagePending(address) == true : file.Lookups?.IsSvgPending(address) == true))
+            bool still = file is null ? images is not null && IsPending(images, address, kind)
+                : file.Lookups is { } lookups && (kind == ImageRequestKind.Default ? lookups.IsSvgPending(address) : lookups.IsSvgPending(address, kind));
+            if (!still)
             {
                 return true;
             }
@@ -74,12 +85,12 @@ public sealed partial class Painter
             return;
         }
 
-        if (_asked.Count < MaxAsked || _asked.ContainsKey((address, stored)))
+        if (_asked.Count < MaxAsked || _asked.ContainsKey((address, stored, _requestKind)))
         {
-            _asked[(address, stored)] = answer;
+            _asked[(address, stored, _requestKind)] = answer;
             if (!ownPicture)
             {
-                _askedElsewhere.Add((address, stored));
+                _askedElsewhere.Add((address, stored, _requestKind));
             }
         }
         else
@@ -90,7 +101,7 @@ public sealed partial class Painter
 
     // The frames an animated image moved between, old handle to new, for the call that is running.
     private readonly Dictionary<int, ImageHandle> _frameSwaps = [];
-    private readonly List<((string Address, bool Stored) Key, ImageInfo Info)> _frameAsked = [];
+    private readonly List<((string Address, bool Stored, ImageRequestKind Kind) Key, ImageInfo Info)> _frameAsked = [];
 
     /// <summary>
     /// Writes the new frame of each animated image over the old one in the retained list (CSS Images 3 §5: the picture's size stays, so nothing else does). Each
@@ -106,10 +117,10 @@ public sealed partial class Painter
 
         _frameSwaps.Clear();
         _frameAsked.Clear();
-        foreach (KeyValuePair<(string Address, bool Stored), ImageInfo> asked in _asked)
+        foreach (KeyValuePair<(string Address, bool Stored, ImageRequestKind Kind), ImageInfo> asked in _asked)
         {
             // Something that arrived or changed its size is not a frame: ImagesMoved judges it.
-            if (images.TryGetImage(asked.Key.Address, asked.Key.Stored, out ImageInfo now) && !now.Equals(asked.Value)
+            if (Lookup(images, asked.Key.Address, asked.Key.Stored, asked.Key.Kind, out ImageInfo now) && !now.Equals(asked.Value)
                 && now.Equals(asked.Value with { Handle = now.Handle }))
             {
                 _frameSwaps[asked.Value.Handle.Value] = now.Handle;
@@ -122,7 +133,7 @@ public sealed partial class Painter
             return true;
         }
 
-        foreach (((string Address, bool Stored) key, ImageInfo info) in _frameAsked)
+        foreach (((string Address, bool Stored, ImageRequestKind Kind) key, ImageInfo info) in _frameAsked)
         {
             _asked[key] = info;
         }
@@ -238,10 +249,10 @@ public sealed partial class Painter
 
         _frameAsked.Clear();
         _arrived.Clear();
-        foreach (KeyValuePair<(string Address, bool Stored), ImageInfo> asked in _asked)
+        foreach (KeyValuePair<(string Address, bool Stored, ImageRequestKind Kind), ImageInfo> asked in _asked)
         {
             ImageInfo now = default;
-            if (images is null || !images.TryGetImage(asked.Key.Address, asked.Key.Stored, out now))
+            if (images is null || !Lookup(images, asked.Key.Address, asked.Key.Stored, asked.Key.Kind, out now))
             {
                 now = default;
             }
@@ -265,7 +276,7 @@ public sealed partial class Painter
             return true;
         }
 
-        foreach (((string Address, bool Stored) key, ImageInfo info) in _frameAsked)
+        foreach (((string Address, bool Stored, ImageRequestKind Kind) key, ImageInfo info) in _frameAsked)
         {
             _asked[key] = info;
         }
@@ -298,10 +309,10 @@ public sealed partial class Painter
             return true;
         }
 
-        foreach (KeyValuePair<(string Address, bool Stored), ImageInfo> asked in _asked)
+        foreach (KeyValuePair<(string Address, bool Stored, ImageRequestKind Kind), ImageInfo> asked in _asked)
         {
             ImageInfo now = default;
-            if (images is null || !images.TryGetImage(asked.Key.Address, asked.Key.Stored, out now))
+            if (images is null || !Lookup(images, asked.Key.Address, asked.Key.Stored, asked.Key.Kind, out now))
             {
                 now = default;
             }

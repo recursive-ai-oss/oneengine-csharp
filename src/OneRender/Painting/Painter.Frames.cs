@@ -85,7 +85,7 @@ public sealed partial class Painter
     private sealed class FrameStamp
     {
         public readonly WeakReference<InteractivePage?> Page = new(null);
-        public readonly List<(string Address, bool Stored, ImageInfo Answer)> Images = [];
+        public readonly List<(string Address, bool Stored, ImageRequestKind Kind, ImageInfo Answer)> Images = [];
         public bool Holds;
         public int Element;
         public long Version;
@@ -136,9 +136,9 @@ public sealed partial class Painter
         stamp.Version = live!.VisualVersion;
         stamp.Content = g.Content;
         stamp.Radii = g.ContentRadii;
-        foreach (KeyValuePair<(string Address, bool Stored), ImageInfo> asked in child._asked)
+        foreach (KeyValuePair<(string Address, bool Stored, ImageRequestKind Kind), ImageInfo> asked in child._asked)
         {
-            stamp.Images.Add((asked.Key.Address, asked.Key.Stored, asked.Value));
+            stamp.Images.Add((asked.Key.Address, asked.Key.Stored, asked.Key.Kind, asked.Value));
         }
     }
 
@@ -164,10 +164,10 @@ public sealed partial class Painter
         }
 
         IImageSource? images = child!.Options.Images;
-        foreach ((string address, bool stored, ImageInfo answer) in stamp.Images)
+        foreach ((string address, bool stored, ImageRequestKind kind, ImageInfo answer) in stamp.Images)
         {
             ImageInfo now = default;
-            if (images is null || !images.TryGetImage(address, stored, out now))
+            if (images is null || !Lookup(images, address, stored, kind, out now))
             {
                 now = default;
             }

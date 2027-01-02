@@ -42,4 +42,18 @@ public class VerticalFixedBoxTests
             Assert.Equal(Inner(fresh), Inner(p));
         }
     }
+
+    // CSS Writing Modes 4 section 7.5: the lines of vertical-lr text are turned like vertical-rl ones, which makes an inline-level box a
+    // flow of its own; a positioned box inside it still keeps the page's axes.
+    [Theory]
+    [InlineData("fixed", "inline-block")]
+    [InlineData("absolute", "inline-block")]
+    [InlineData("fixed", "inline-flex")]
+    public void InsideAnInlineLevelBoxOfVerticalLrLinesItKeepsThePagesAxes(string position, string display)
+    {
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 };
+        string html = "<!DOCTYPE html><style>html{writing-mode:vertical-lr}</style><span style=font-size:40px>Big</span>"
+            + "<div style=display:" + display + ">text <div id=i style='position:" + position + ";left:100px;top:50px;width:40px;height:20px'></div></div>";
+        Assert.Equal(new Rect(100, 50, 40, 20), Inner(InteractivePage.Create(html, options)));
+    }
 }

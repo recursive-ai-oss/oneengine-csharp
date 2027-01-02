@@ -9,15 +9,21 @@ public sealed partial class HtmlFrontEnd
 {
     // Each image a style asked the host for (list-style-image, content) with the answer the boxes were made from. These leave no node
     // behind when the image is missing, so a changed answer means building the page again.
-    private Dictionary<string, StyleImageAnswer>? _styleImages;
+    private Dictionary<(string Address, ImageRequestKind Kind), StyleImageAnswer>? _styleImages;
     private bool _styleImagesDisagree;
 
     private readonly record struct StyleImageAnswer(bool Supplied, double Width, double Height, bool Sized, double NaturalWidth, double NaturalHeight, double Ratio);
 
-    private StyleImageAnswer AskStyleImage(string address, IResourceResolver? resolver)
+    private StyleImageAnswer AskStyleImage(string address, IResourceResolver? resolver, ImageRequestKind kind)
     {
         Painting.ImageInfo info = default;
-        bool supplied = Images is not null && Images.TryGetImage(address, out info);
+        bool supplied = Images is not null && TryGetImage(Images, address, kind, out info);
+        // A resolver is not told what a file is for, and one that loads to answer would request a mask as any picture.
+        if (kind != ImageRequestKind.Default && Images is not null)
+        {
+            resolver = null;
+        }
+
         double width = 0, height = 0, ratio = 0;
         bool sized = resolver is not null && resolver.TryGetNaturalSize(ReplacedKind.Image, address, out width, out height);
         if (sized && !resolver!.TryGetNaturalRatio(ReplacedKind.Image, address, out ratio))
@@ -28,11 +34,14 @@ public sealed partial class HtmlFrontEnd
         return new StyleImageAnswer(supplied, supplied ? info.Width : 0, supplied ? info.Height : 0, sized, sized ? width : 0, sized ? height : 0, ratio);
     }
 
-    private void NoteStyleImage(string address)
+    private static bool TryGetImage(Painting.IImageSource images, string address, ImageRequestKind kind, out Painting.ImageInfo info) =>
+        kind == ImageRequestKind.Default ? images.TryGetImage(address, out info) : images.TryGetImage(address, false, kind, out info);
+
+    private void NoteStyleImage(string address, ImageRequestKind kind = ImageRequestKind.Default)
     {
-        StyleImageAnswer answer = AskStyleImage(address, _tree.Lookups);
-        _styleImages ??= new Dictionary<string, StyleImageAnswer>(StringComparer.Ordinal);
-        if (!_styleImages.TryAdd(address, answer) && !_styleImages[address].Equals(answer))
+        StyleImageAnswer answer = AskStyleImage(address, _tree.Lookups, kind);
+        _styleImages ??= [];
+        if (!_styleImages.TryAdd((address, kind), answer) && !_styleImages[(address, kind)].Equals(answer))
         {
             // Boxes made earlier saw another answer than this one.
             _styleImagesDisagree = true;
@@ -52,9 +61,9 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
-        foreach (KeyValuePair<string, StyleImageAnswer> asked in _styleImages)
+        foreach (KeyValuePair<(string Address, ImageRequestKind Kind), StyleImageAnswer> asked in _styleImages)
         {
-            if (!AskStyleImage(asked.Key, resolver).Equals(asked.Value))
+            if (!AskStyleImage(asked.Key.Address, resolver, asked.Key.Kind).Equals(asked.Value))
             {
                 return true;
             }

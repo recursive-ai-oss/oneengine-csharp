@@ -13,7 +13,7 @@ public sealed partial class Painter
     /// The natural size of a cross-fade (section 2.6.1): the average of the natural sizes of its image arguments weighted by their
     /// percentages (normalized over those arguments); colors and images without a size take no part. False when no argument has a size.
     /// </summary>
-    internal static bool CrossFadeNaturalSize(ImageSpec fade, IImageSource? images, bool storedOrientation, out double width, out double height)
+    internal static bool CrossFadeNaturalSize(ImageSpec fade, IImageSource? images, bool storedOrientation, ImageRequestKind kind, out double width, out double height)
     {
         width = height = 0;
         double weight = 0;
@@ -24,7 +24,7 @@ public sealed partial class Painter
 
         foreach (CrossFadeItem item in items)
         {
-            if (item.Image is not { Kind: ImageSourceKind.Url } img || item.Percent <= 0 || !images.TryGetImage(img.Url!, storedOrientation, out ImageInfo info) || !(info.Width > 0) || !(info.Height > 0))
+            if (item.Image is not { Kind: ImageSourceKind.Url } img || item.Percent <= 0 || !Lookup(images, img.Url!, storedOrientation, kind, out ImageInfo info) || !(info.Width > 0) || !(info.Height > 0))
             {
                 continue;
             }

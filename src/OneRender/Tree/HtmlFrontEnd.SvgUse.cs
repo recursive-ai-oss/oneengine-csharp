@@ -34,11 +34,11 @@ public sealed partial class HtmlFrontEnd
 
     // Copies of the current cascade, by source node index; cleared whenever the cascade or the document changes.
     private readonly Dictionary<(int Node, bool Dark), string?> _svgCopies = new();
-    private readonly Dictionary<string, Document?> _spriteFiles = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Address, ImageRequestKind Kind), Document?> _spriteFiles = [];
     private int _spriteChars;
 
     // The files asked for that the host did not have, and the styled nodes of the svgs waiting for them.
-    private readonly HashSet<string> _spriteMissing = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Address, ImageRequestKind Kind)> _spriteMissing = [];
     private readonly HashSet<int> _spriteWaiters = [];
 
     // The svg image elements whose size is their picture's and whose picture had not arrived, with the svg that waits.
@@ -874,40 +874,44 @@ public sealed partial class HtmlFrontEnd
         return null;
     }
 
-    private Document? SpriteFile(IResourceResolver resolver, string address, int waiter)
+    private Document? SpriteFile(IResourceResolver resolver, string address, int waiter, ImageRequestKind kind = ImageRequestKind.Default)
     {
-        if (_spriteFiles.TryGetValue(address, out Document? known))
+        (string, ImageRequestKind) key = (address, kind);
+        if (_spriteFiles.TryGetValue(key, out Document? known))
         {
             return known;
         }
 
         // Files that are missing count too, so that a page cannot have the host asked without end.
-        if (!_spriteMissing.Contains(address) && _spriteFiles.Count + _spriteMissing.Count >= MaxSpriteFiles)
+        if (!_spriteMissing.Contains(key) && _spriteFiles.Count + _spriteMissing.Count >= MaxSpriteFiles)
         {
             _tree.Diagnostics.Add(DiagnosticKind.LimitExceeded, "inline svg: the document names too many SVG files; the rest are not read");
             return null;
         }
 
-        if (!resolver.TryGetSvg(address, out string? source) || source is null)
+        if (!TryGetSvgFile(resolver, address, kind, out string? source) || source is null)
         {
-            _spriteMissing.Add(address);
+            _spriteMissing.Add(key);
             _spriteWaiters.Add(waiter);
             return null;
         }
 
-        _spriteMissing.Remove(address);
+        _spriteMissing.Remove(key);
         if (source.Length > MaxSpriteFileChars || source.Length > MaxSpriteCharsPerDocument - _spriteChars)
         {
             _tree.Diagnostics.Add(DiagnosticKind.LimitExceeded, "inline svg: a referenced SVG file is over the size limit and is not read");
-            return _spriteFiles[address] = null;
+            return _spriteFiles[key] = null;
         }
 
         _spriteChars += source.Length;
         // An XML file whose root is some other element is read inside an svg element, so that its svg elements are read as such.
         bool foreign = source.StartsWith("<html", StringComparison.Ordinal) || source.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase)
             || (!source.Contains("<svg", StringComparison.Ordinal) && source.TrimStart().StartsWith('<'));
-        return _spriteFiles[address] = Document.Parse("<!DOCTYPE html><body>" + (foreign ? "<svg>" : "") + source);
+        return _spriteFiles[key] = Document.Parse("<!DOCTYPE html><body>" + (foreign ? "<svg>" : "") + source);
     }
+
+    private static bool TryGetSvgFile(IResourceResolver resolver, string address, ImageRequestKind kind, out string? source) =>
+        kind == ImageRequestKind.Default ? resolver.TryGetSvg(address, out source) : resolver.TryGetSvg(address, kind, out source);
 
     /// <summary>
     /// Asks again for the SVG files that were not there when a <c>use</c> named them, and marks the svgs that waited when one is there now.
@@ -937,9 +941,9 @@ public sealed partial class HtmlFrontEnd
         }
 
         bool files = false;
-        foreach (string address in _spriteMissing)
+        foreach ((string address, ImageRequestKind kind) in _spriteMissing)
         {
-            files |= resolver.TryGetSvg(address, out string? source) && source is not null;
+            files |= TryGetSvgFile(resolver, address, kind, out string? source) && source is not null;
         }
 
         if (files)
