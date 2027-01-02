@@ -13,10 +13,9 @@ internal sealed partial class StyleEngine
     private void SubstitutedKeywords(Node el, CascadeScratch s, ComputedStyle? parent)
     {
         s.KeywordCustom = null;
-        for (int i = 0; i < s.Touched.Count; i++)
+        for (int i = 0; s.MaySubstitute && i < s.Touched.Count; i++)
         {
-            int id = s.Touched[i];
-            s.Best[id] = Keyworded(el, s, parent, s.Best[id]);
+            Keyworded(el, s, parent, ref s.Best[s.Touched[i]]);
         }
 
         List<string>? names = null;
@@ -43,12 +42,14 @@ internal sealed partial class StyleEngine
                 s.RememberWinners = false;
             }
 
-            s.Custom[name] = Keyworded(el, s, parent, s.Custom[name]);
+            Cand cand = s.Custom[name];
+            Keyworded(el, s, parent, ref cand);
+            s.Custom[name] = cand;
         }
     }
 
-    // The candidate as its keyword, when its value substitutes to one; else the candidate unchanged.
-    private Cand Keyworded(Node el, CascadeScratch s, ComputedStyle? parent, Cand c)
+    // Makes the candidate its keyword, when its value substitutes to one. In place: this is asked of every property with a var().
+    private void Keyworded(Node el, CascadeScratch s, ComputedStyle? parent, ref Cand c)
     {
         StyleValue v = c.V!;
         // initial, inherit and unset in an ordinary property's value are acted on where it is substituted; looking for them here as well would
@@ -56,7 +57,7 @@ internal sealed partial class StyleEngine
         bool reads = v.CustomName is not null ? v.MaySubstituteKeyword : v.Pending && v.MaySubstituteRollback;
         if (v.Keyword != CssWideKeyword.None || !(v.NeedsAttrs || reads))
         {
-            return c;
+            return;
         }
 
         CssWideKeyword? keyword = reads
@@ -65,9 +66,8 @@ internal sealed partial class StyleEngine
         if (keyword is { } found)
         {
             c.V = WithKeyword(v, found);
+            s.MayRollBack |= IsRollback(found);
         }
-
-        return c;
     }
 
     // The custom properties as the winners stand, before any of them rolls back: enough to tell whether a var() takes its fallback.
