@@ -66,6 +66,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - With `HostRunsScripts`, timelines are sampled by frames and not by the first build, and a script reads a newly declared one as inactive until then.
 - A timeline set or cleared by a script stays when `animation-timeline` changes.
 - `AnimationKeyframe.IsAttachmentRangeEmpty` tells an offset that is not a number from one that is not placed yet.
+### Fixed (float in math layout)
+
+- `float` and `clear` have no effect on the children of MathML elements with a math `display` (MathML Core).
+
 ### Fixed (element image sources)
 
 - `IImageSource.TryGetElementSource` is asked for `input type=image`, `embed` and `object` as for `img`.
