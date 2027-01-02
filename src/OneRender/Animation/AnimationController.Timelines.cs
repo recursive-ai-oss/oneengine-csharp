@@ -546,7 +546,7 @@ internal sealed partial class AnimationController
     {
         TimelineRef named = NamedTimeline(style, index);
         ProgressBinding? binding = a.Progress;
-        if (named.Kind == TimelineRefKind.Auto && binding?.TimelineFromScript != true)
+        if (binding is null ? named.Kind == TimelineRefKind.Auto || a.TimelineSetByScript : named.Kind == TimelineRefKind.Auto && !binding.TimelineFromScript)
         {
             return;
         }

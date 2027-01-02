@@ -750,6 +750,39 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal("100px", Width(page));
     }
 
+    // CSS Animations 2 section 2: a timeline a script set, the document's included, stays when animation-timeline changes.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AScriptsTimelineOutlastsAStyleChange(bool documentTimeline)
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "#s{scroll-timeline:--x}main{timeline-scope:--x}#t{animation:grow 1000s linear;animation-timeline:--x}</style><div id=s><div id=t></div><div style='height:190px'></div></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 20);
+        page.Advance(32);
+        Assert.Equal("120px", Width(page));
+        PageAnimation animation = page.GetAnimations()[0];
+        if (documentTimeline)
+        {
+            animation.Timeline = page.DocumentTimeline;
+        }
+        else
+        {
+            animation.ClearTimeline();
+        }
+
+        page.Advance(48);
+        Assert.Equal("120px", Width(page));
+        MutableNode t = document.DocumentElement.FirstChild.NextSibling.FirstChild.FirstChild;
+        t.SetAttribute("style", "animation-timeline:--other");
+        page.Advance(64);
+        page.Advance(80);
+        Assert.Equal("120px", Width(page));
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();

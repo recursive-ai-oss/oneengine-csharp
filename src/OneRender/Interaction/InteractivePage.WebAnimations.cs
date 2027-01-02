@@ -746,6 +746,8 @@ public sealed partial class InteractivePage
             throw new ArgumentException("The timeline belongs to another page.", nameof(timeline));
         }
 
+        // CSS Animations 2 section 2: from here animation-timeline no longer applies to the animation.
+        a.TimelineSetByScript = true;
         if (ReferenceEquals(timeline, TimelineOf(core)))
         {
             return;
