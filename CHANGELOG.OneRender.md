@@ -11,6 +11,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (counter styles named by ::part() rules)
 
 - A list in a shadow tree whose `list-style-type` is set by an outer `::part()` rule, or inherited from outside, uses the `@counter-style` of the tree that wrote the name (CSS Scoping 1 section 3.4).
+### Fixed (corners of the focus ring)
+
+- The light outer ring of an `auto` outline reaches under the dark one, so the corners of the ring no longer show what is painted below, such as a selection highlight.
+
 ### Fixed (SVG documents in `object` and `embed`)
 
 - An `object` or `embed` that a frame host shows an SVG document in takes that document's natural size instead of 300 by 150. The size is read when the host calls `InvalidateFrame`.

@@ -69,6 +69,18 @@ public class OutlineAndBaseAppearanceTests
     }
 
     [Fact]
+    public void TheCornersOfAnAutoOutlineDoNotShowWhatLiesUnderThem()
+    {
+        // The shadow reaches a pixel past the box, under the ring, as a selection highlight does past an inline box.
+        const string Box = "<div style='margin:20px;width:100px;height:50px;outline:auto";
+        byte[] plain = Pixels(Box + "'></div>"), under = Pixels(Box + ";box-shadow:0 0 0 1px yellow'></div>");
+        foreach ((int x, int y) in new[] { (19, 19), (120, 19), (19, 70), (120, 70) })
+        {
+            Assert.Equal(At(plain, x, y), At(under, x, y));
+        }
+    }
+
+    [Fact]
     public void BaseAppearanceFieldsAreBorderBoxPlainBoxes()
     {
         InteractivePage p = Ix.Page("<input id=a value=x style='appearance:base;width:150px'><textarea id=b style='appearance:base;width:150px;height:40px'>v</textarea><button id=c style='appearance:base'>go</button>", 400, 200);
