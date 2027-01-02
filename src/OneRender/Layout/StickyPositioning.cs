@@ -164,6 +164,41 @@ public static class StickyPositioning
         return -1;
     }
 
+    // CSS Position 3 §2.1: an inline box is the containing block of an absolutely positioned box inside it, which layout hangs on the
+    // line and not under the inline box's fragment. For a sticky inline box the positioned one must move and stack with it, so this is
+    // the first fragment of the nearest sticky inline box between the two, or -1.
+    internal static int InlineHolderOf(FragmentTree tree, int fragment)
+    {
+        if ((FragmentKind)tree.KindOf(fragment) != FragmentKind.Box)
+        {
+            return -1;
+        }
+
+        var boxes = tree.Boxes;
+        int box = tree.BoxOf(fragment);
+        if (boxes.Make(box).Values.Position != OneRender.Style.PositionKind.Absolute)
+        {
+            return -1;
+        }
+
+        for (int b = boxes.ParentOf(box); b >= 0; b = boxes.ParentOf(b))
+        {
+            var above = boxes.Make(b);
+            if (above.Kind != OneRender.Tree.BoxKind.Inline)
+            {
+                break;
+            }
+
+            if (above.Values.Position == OneRender.Style.PositionKind.Sticky)
+            {
+                int holder = tree.FirstFragmentOfBox(b);
+                return holder < fragment ? holder : -1;
+            }
+        }
+
+        return -1;
+    }
+
     // The margin box stays inside the containing block (the "position box" of §3.4).
     private static double Clamp(double d, double start, double end, double marginStart, double marginEnd, double cbStart, double cbEnd)
     {

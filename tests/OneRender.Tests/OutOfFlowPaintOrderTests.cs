@@ -74,6 +74,28 @@ public class OutOfFlowPaintOrderTests
         Assert.Equal((255, 255), At(35, 35));
     }
 
+    // The inline box is the containing block, so the absolute box moves with it when it sticks, and lies over what came before.
+    [Theory]
+    [InlineData("<div class=a></div>")]
+    [InlineData("<i><div class=a></div></i>")]
+    public void AnAbsoluteBoxInAStickyInlineSticksWithIt(string held)
+    {
+        var page = Ix.Page("<!doctype html><style>body{margin:0;font:20px/20px sans-serif}b{display:inline-block;width:20px;height:20px;background:green;vertical-align:top}"
+            + ".a{position:absolute;width:20px;height:20px;background:blue;top:0;left:40px}span{position:sticky;top:10px}</style>"
+            + "<div id=s style='width:100px;height:100px;overflow:hidden;position:relative'><div style='position:absolute;left:0;top:110px;width:80px;height:20px;background:red'></div>"
+            + "<div style='height:300px'><div style='height:50px'></div><div style='height:200px'><span><b></b>" + held + "</span></div></div></div>", 100, 100);
+        page.ScrollTo(page.Page.Document.GetElementById("s"), new ScrollToOptions { Top = 100 });
+        var list = new DisplayList();
+        page.Page.Paint(list);
+        byte[] pixels = DisplayListRasterizer.Render(list, 100, 100).Pixels;
+        (int, int, int) At(int x, int y) => (pixels[((y * 100) + x) * 4], pixels[(((y * 100) + x) * 4) + 1], pixels[(((y * 100) + x) * 4) + 2]);
+
+        Assert.Equal((0, 128, 0), At(10, 20));
+        Assert.Equal((0, 0, 255), At(50, 20));
+        Assert.Equal((255, 0, 0), At(30, 20));
+        Assert.Equal("a", page.ElementFromPoint(50, 20).GetAttribute("class"));
+    }
+
     private static (int, int, int) Pixel(string body)
     {
         InteractivePage page = Ix.Page(Style + body, 100, 100);

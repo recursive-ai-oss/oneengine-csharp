@@ -983,8 +983,10 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         FragmentKind kind = (FragmentKind)_tree.KindOf(i);
-        int owner = parent < 0 ? i : _ownerFor[parent];
-        int context = parent < 0 ? i : _contextFor[parent];
+        // Where the fragment paints from, which is its parent except for a box held by a sticky inline box.
+        int paintParent = PaintParentOf(i);
+        int owner = parent < 0 ? i : _ownerFor[paintParent];
+        int context = parent < 0 ? i : _contextFor[paintParent];
         _ownerFor[i] = owner;
         _contextFor[i] = context;
         _baseY[i] = parent < 0 ? _absY[i] : _baseY[parent];
@@ -995,9 +997,9 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         _scrollerFor[i] = parent < 0 ? -1 : ((_flags[parent] & FlagScroller) != 0 ? parent : _scrollerFor[parent]);
-        _stickyAbove[i] = parent < 0 || (_flags[parent] & FlagScroller) != 0
+        _stickyAbove[i] = parent < 0 || (_flags[paintParent] & FlagScroller) != 0
             ? -1
-            : ((_flags[parent] & FlagSticky) != 0 ? parent : _stickyAbove[parent]);
+            : ((_flags[paintParent] & FlagSticky) != 0 ? paintParent : _stickyAbove[paintParent]);
 
         // CSS Anchor Positioning 1 §6.6: a box hidden by position-visibility, and everything in it, takes no part in painting.
         _hid[i] = (byte)((parent >= 0 && _hid[parent] != 0) || (_tree.AnyHidden && (_tree.TraitsOf(i) & (byte)FragmentTraits.Hidden) != 0) ? 1 : 0);
@@ -1560,8 +1562,14 @@ public sealed partial class Painter : IBoxMatrixSource
     // The stacking context a deferred fragment paints in: its parent's context.
     private int ContextOf(int f)
     {
-        int p = _tree.ParentOf(f);
+        int p = PaintParentOf(f);
         return p < 0 ? f : _contextFor[p];
+    }
+
+    private int PaintParentOf(int f)
+    {
+        int p = _tree.ParentOf(f);
+        return p >= 0 && StickyPositioning.InlineHolderOf(_tree, f) is var holder and >= 0 ? holder : p;
     }
 
     // ------------------------------------------------------------------ canvas
