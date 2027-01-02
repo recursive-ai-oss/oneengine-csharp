@@ -308,7 +308,9 @@ internal sealed class TextEditSession
                 // HTML §4.10.5.1.12: a number field takes only what can still grow into a valid floating-point number: a sign at the
                 // start or after the exponent mark, one dot before any exponent mark, one exponent mark after a digit or dot.
                 ReadOnlySpan<char> before = Editor.Text[..Math.Min(Editor.Start, Editor.Length)];
-                if (!NumberCharFits(before, _scratch.AsSpan(0, n), c))
+                // A sign put right before another sign would leave two in a row.
+                bool doubled = c is '+' or '-' && Editor.End < Editor.Length && Editor.Text[Editor.End] is '+' or '-';
+                if (doubled || !NumberCharFits(before, _scratch.AsSpan(0, n), c))
                 {
                     continue;
                 }

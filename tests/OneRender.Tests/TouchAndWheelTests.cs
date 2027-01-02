@@ -73,6 +73,27 @@ public class TouchAndWheelTests
         return (string.Join(' ', log), p.Scroll.ViewportY);
     }
 
+    // Chrome (black box): the finger is taken for a pan, after its pointermove, also where nothing can scroll.
+    [Theory]
+    [InlineData(0, -60)]
+    [InlineData(20, 20)]
+    [InlineData(0, 60)]
+    public void OneMovePastTheSlopWhereNothingScrollsIsHeardAndThenCanceled(double dx, double dy)
+    {
+        InteractivePage p = Ix.Page("<div style='height:100px'></div>", 300, 200);
+        var log = new List<string>();
+        foreach (string type in new[] { "pointermove", "touchmove", "pointercancel", "pointerup", "touchend" })
+        {
+            p.Events.AddEventListener(EventTarget.Window, type, e => log.Add(e.Type));
+        }
+
+        p.HandlePointer(Touch(PointerAction.Down, 100, 150, 0));
+        p.HandlePointer(Touch(PointerAction.Move, 100 + dx, 150 + dy, 8));
+        p.HandlePointer(Touch(PointerAction.Up, 100 + dx, 150 + dy, 16));
+
+        Assert.Equal("pointermove touchmove pointercancel touchend", string.Join(' ', log));
+    }
+
     // Chrome (black box): no touchmove inside the slop, and the one that leaves it is heard first and can be canceled.
     [Fact]
     public void TheTouchMoveThatLeavesTheSlopComesBeforeThePan()

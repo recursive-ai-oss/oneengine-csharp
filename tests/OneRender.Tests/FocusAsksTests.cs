@@ -44,4 +44,37 @@ public class FocusAsksTests
         p.HandleKey(Ix.Key(" ", down: false));
         Assert.Equal(clicks, seen);
     }
+
+    [Fact]
+    public void ASlotWithoutABoxIsNoTabStopAndStillOwnsWhatIsSlotted()
+    {
+        InteractivePage p = Ix.Page("<div><template shadowrootmode=open><slot tabindex=0></slot><slot name=n tabindex=0 style='display:block'></slot></template>" +
+            "<input id=a><input id=b slot=n></div><input id=c>");
+        Assert.Equal(["a", "slot", "b", "c"], p.GetTabOrder().Select(Ix.IdOf).ToList());
+    }
+
+    [Fact]
+    public void InsertHtmlInATextFieldInsertsItsTextWithinMaxlength()
+    {
+        InteractivePage p = Ix.Page("<input id=t maxlength=5>");
+        p.Focus(Ix.Id(p, "t"));
+        Assert.True(p.ExecCommand("insertHTML", "<b>ab</b>cd\U0001F468efg"));
+        Assert.Equal("abcd", p.GetValue(Ix.Id(p, "t")));
+    }
+
+    [Theory]
+    [InlineData("-")]
+    [InlineData("+")]
+    public void ASignIsNotTypedBeforeTheSignOfAnExponent(string sign)
+    {
+        InteractivePage p = Ix.Page("<input id=n type=number>");
+        p.Focus(Ix.Id(p, "n"));
+        foreach (string key in new[] { "1", "e", "+", "1", "ArrowLeft", "ArrowLeft", sign })
+        {
+            p.HandleKey(Ix.Key(key));
+            p.HandleKey(Ix.Key(key, down: false));
+        }
+
+        Assert.Equal("1e+1", p.GetValue(Ix.Id(p, "n")));
+    }
 }
