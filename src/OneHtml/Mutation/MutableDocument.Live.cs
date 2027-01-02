@@ -36,6 +36,7 @@ public sealed partial class MutableDocument
 
     private MutableNode _hover;
     private MutableNode _active;
+    private bool _activeAlone;
     private MutableNode _target;
     private MutableNode _targetCurrent;
     private List<MutableNode>? _targetCurrentSet;
@@ -72,8 +73,23 @@ public sealed partial class MutableDocument
         set
         {
             _active = CheckOwn(value);
+            _activeAlone = false;
             ForwardChain(ref _activeChain, _active, OneEngine.ElementState.Active);
         }
+    }
+
+    /// <summary>
+    /// Sets <see cref="ActiveElement"/> for an element held active by a key, such as a button while Space is down: as in browsers, it matches
+    /// <c>:active</c> and its ancestors do not. This holds for queries on the live tree until <see cref="ActiveElement"/> is set again;
+    /// the styles a cascade computes still take the ancestors for active.
+    /// </summary>
+    /// <param name="element">The element, or the null node for none.</param>
+    /// <exception cref="DomException">The node belongs to another document.</exception>
+    public void SetKeyActiveElement(MutableNode element)
+    {
+        _active = CheckOwn(element);
+        _activeAlone = true;
+        ForwardChain(ref _activeChain, _active, OneEngine.ElementState.Active, alone: true);
     }
 
     /// <summary>The element the URL fragment names; it matches <c>:target</c> and its ancestors <c>:target-within</c>. Default the null node. Set by the host.</summary>
@@ -399,6 +415,8 @@ public sealed partial class MutableDocument
             _liveSeenEpoch = _liveEpoch;
         }
 
+        d.ContentLanguage = _contentLanguage;
+
         return d;
     }
 
@@ -526,6 +544,7 @@ public sealed partial class MutableDocument
         }
 
         _liveState.SetForm(form);
+        _liveState.ActiveAlone = _activeAlone;
         SelectorMatchOptions o = _liveOptions ??= new SelectorMatchOptions { State = _liveState };
         o.ScopeOverride = scope;
         o.Custom = _probe ??= new DocumentProbe(this);
@@ -766,6 +785,30 @@ public sealed partial class MutableDocument
         }
 
         return list.Count == 1 ? list[0] : -2;
+    }
+
+    internal IReadOnlyList<MutableNode> ElementsWithId(int scope, string id)
+    {
+        if (id.Length == 0 || !IdMapFor(RootOf(scope)).TryGetValue(id, out List<int>? list))
+        {
+            return [];
+        }
+
+        var below = new List<int>(list.Count);
+        foreach (int e in list)
+        {
+            for (int a = _parent[e]; a >= 0; a = _parent[a])
+            {
+                if (a == scope)
+                {
+                    below.Add(e);
+                    break;
+                }
+            }
+        }
+
+        below.Sort((a, b) => a == b ? 0 : PrecedesInTree(a, b) ? -1 : 1);
+        return below.ConvertAll(Make);
     }
 
     internal int FirstElementWithId(int root, string id)

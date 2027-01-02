@@ -939,6 +939,33 @@ internal sealed partial class Fragmenter
         return false;
     }
 
+    // Whether a monolithic box among the descendants starts at the offset, from the top of the box that holds first and its
+    // siblings, and is taller than the column there (CSS Break 4 section 4.1). Only the boxes around that offset are asked, 256 at most.
+    private bool HoldsMonolithicAt(int first, double at, double height)
+    {
+        int left = 256;
+        for (int c = first; c >= 0 && --left > 0;)
+        {
+            Rect r = _t.BorderBoxOf(c);
+            if (r.Y > at + Eps || r.Y + r.Height <= at + Eps || (FragmentKind)_t.KindOf(c) != FragmentKind.Box || _t.BoxOf(c) < 0)
+            {
+                c = _t.NextSiblingOf(c);
+                continue;
+            }
+
+            Box box = _boxes.Make(_t.BoxOf(c));
+            if (box.Values.Floating == FloatKind.None && r.Y >= at - Eps && r.Height > height + Eps && IsMono(c, box))
+            {
+                return true;
+            }
+
+            at -= r.Y;
+            c = _t.FirstChildOf(c);
+        }
+
+        return false;
+    }
+
     private int _reachBudget;
 
     // The lowest bottom edge, from the top of fragment c, of the absolutely positioned boxes in it. The nodes walked are shared by the
@@ -1451,7 +1478,8 @@ internal sealed partial class Fragmenter
                 // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes
                 // around it with it, as far as they reach.
                 double cutAt = YeV(k, in p) - YsV(k, in p) + TV(k, in p);
-                if (cutAt > ColumnHeightOf(k) + Eps && MonolithicOverflowAt(YsV(k, in p), ColumnHeightOf(k)))
+                if (cutAt > ColumnHeightOf(k) + Eps
+                    && (MonolithicOverflowAt(YsV(k, in p), ColumnHeightOf(k)) || HoldsMonolithicAt(firstChild, YsV(k, in p) - cTop, ColumnHeightOf(k))))
                 {
                     botCol = Math.Max(botCol, Math.Min(cutAt, cBot - YsV(k, in p) + TV(k, in p)) - p.AccBottom);
                 }
@@ -1634,6 +1662,11 @@ internal sealed partial class Fragmenter
             }
         }
 
+        if (HeldByViewport(_boxes.Make(_t.BoxOf(c))))
+        {
+            return false;
+        }
+
         for (int fi = pi; fi >= 1; fi--)
         {
             if (_af[fi].Src < 0)
@@ -1649,6 +1682,28 @@ internal sealed partial class Fragmenter
         }
 
         return false;
+    }
+
+    // CSS Position 3 section 2.1: a fixed box that no ancestor contains is held by the viewport, outside the columns, so a positioned
+    // box around it that the columns cut does not cut it. The nearest 256 ancestors are asked; past them it counts as contained.
+    private static bool HeldByViewport(Box box)
+    {
+        if (box.Values.Position != PositionKind.Fixed)
+        {
+            return false;
+        }
+
+        int left = 256;
+        for (Box a = box.Parent; !a.IsNull; a = a.Parent)
+        {
+            ref readonly ComputedValues v = ref a.Values;
+            if (v.CreatesTransformContext || v.CreatesFilterContainingBlock || v.CreatesFilterContainingBlockOnInline || v.HasLayoutOrPaintContainment || --left < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The root of a vertical flow is cut along its block axis, which the box's physical insets reach from either side, so an absolutely

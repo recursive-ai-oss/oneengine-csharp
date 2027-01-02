@@ -1862,10 +1862,13 @@ internal sealed partial class StyleEngine
         }
 
         ComputedStyle style = CascadeRules(el, parent, options, staticMatches, overrides, knownMode, false);
-        return HasBaseSelectAppearance(el, style) ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, true) : style;
+        string? legacy = LegacyJustificationInstead(parent, style);
+        bool baseSelect = HasBaseSelectAppearance(el, style) || IsBaseSelectOption(el, parent, options);
+        return baseSelect || legacy is not null
+            ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, baseSelect, legacy) : style;
     }
 
-    private ComputedStyle CascadeRules(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode, bool baseSelect)
+    private ComputedStyle CascadeRules(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode, bool baseSelect, string? legacy = null)
     {
         CascadeScratch s = GetScratch();
         if (++s.Epoch == int.MaxValue)
@@ -1890,7 +1893,7 @@ internal sealed partial class StyleEngine
         }
 
         MatchRules(el, options, s, staticMatches);
-        if (overrides is null && !baseSelect && !s.NoAuthor && options is not { InstanceRootPlusOne: > 0 })
+        if (overrides is null && !baseSelect && legacy is null && !s.NoAuthor && options is not { InstanceRootPlusOne: > 0 })
         {
             Matched?.Invoke(el, s.Matched);
         }
@@ -1910,6 +1913,15 @@ internal sealed partial class StyleEngine
             AddBaseSelectRules(el, options, s.Sources);
         }
 
+        if (legacy is not null)
+        {
+            // Added only where `legacy` won, which it then replaces whatever declared it: an important user-agent declaration outranks all.
+            s.Sources.Add((InlineRule("justify-items: " + legacy + " !important", DeclarationKind.Sheet)!, 0));
+        }
+
+        // A cascade with declarations that depend on more than the rules: nothing of it is shared or remembered by them.
+        bool second = baseSelect || legacy is not null;
+
         if (s.NoAuthor)
         {
             s.Sources.RemoveAll(static source => source.Rule.Origin == StyleOrigin.Author);
@@ -1928,7 +1940,7 @@ internal sealed partial class StyleEngine
 
         // An element whose parent style and rules are those of one cascaded before has its style. Not where the answer reads the element or
         // its tree, such as for a rule that counts for another tree (see Remember for the rest). The root is one of a kind.
-        bool shares = _known is not null && parent is not null && options is not { InstanceRootPlusOne: > 0 } && overrides is null && knownMode < 0 && !baseSelect && !s.MixedRanks && !s.Scoped;
+        bool shares = _known is not null && parent is not null && options is not { InstanceRootPlusOne: > 0 } && overrides is null && knownMode < 0 && !second && !s.MixedRanks && !s.Scoped;
         int flags = 0, hash = 0;
         if (shares)
         {
@@ -1944,7 +1956,7 @@ internal sealed partial class StyleEngine
 
         // 1. Offer every declaration to its property. The custom ones are left out when the rules that declare them have been cascaded before.
         // Remembered winners are found again by the rules alone, so not where one rule counts for another tree than the element's.
-        FindWinners(s, overrides is null && !baseSelect && !s.MixedRanks && !s.Scoped);
+        FindWinners(s, overrides is null && !second && !s.MixedRanks && !s.Scoped);
         bool known = s.Winners is not null;
         int offered = 0;
         foreach ((StyleRule rule, long spec) in s.Sources)
@@ -1991,7 +2003,7 @@ internal sealed partial class StyleEngine
         {
             // The logical declarations were merged under the wrong mode: cascade the element again.
             int before = _styles.Published;
-            ComputedStyle again = CascadeRules(el, parent, options, staticMatches, overrides, substituted, baseSelect);
+            ComputedStyle again = CascadeRules(el, parent, options, staticMatches, overrides, substituted, baseSelect, legacy);
             if (shares && _styles.Published != before)
             {
                 Remember(hash, parent!, s, flags, again);
@@ -2084,10 +2096,10 @@ internal sealed partial class StyleEngine
     // that is completely gathered, and nothing writes PseudoIndex or ScopedPseudoRules afterwards, so the table is built once.
     private sealed class KindRules
     {
-        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.DetailsContentFirstLine + 1];
+        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.PickerBackdrop + 1];
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
-        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.DetailsContentFirstLine + 1];
+        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.PickerBackdrop + 1];
 
         /// <summary>Whether any rule can give an element a <c>::scroll-button()</c> box.</summary>
         public bool ScrollButtonBoxes;

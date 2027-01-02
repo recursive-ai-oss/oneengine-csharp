@@ -221,7 +221,7 @@ public sealed partial class DisplayList
                 }
 
             case ItemKind.SvgImage:
-                rec.A = StoreString(source._strings[rec.A - 1]);
+                rec.A = KeepString(source._strings[rec.A - 1]!);
                 if (rec.E > 0)
                 {
                     Grow(ref _handles, _handleCount + rec.E);
@@ -232,9 +232,9 @@ public sealed partial class DisplayList
 
                 break;
             case ItemKind.BeginTag:
-                rec.B = rec.B == 0 ? 0 : StoreString(source._strings[rec.B - 1]);
-                rec.C = rec.C == 0 ? 0 : StoreString(source._strings[rec.C - 1]);
-                rec.D = rec.D == 0 ? 0 : StoreString(source._strings[rec.D - 1]);
+                rec.B = rec.B == 0 ? 0 : KeepString(source._strings[rec.B - 1]!);
+                rec.C = rec.C == 0 ? 0 : KeepString(source._strings[rec.C - 1]!);
+                rec.D = rec.D == 0 ? 0 : KeepString(source._strings[rec.D - 1]!);
                 break;
             case ItemKind.PushFilter:
                 {
@@ -245,7 +245,7 @@ public sealed partial class DisplayList
                         int at = rec.Num + 2 + (k * FilterStride);
                         if ((FilterOpKind)(int)_num[at] == FilterOpKind.Url)
                         {
-                            _num[at + 1] = StoreString(source._strings[(int)_num[at + 1] - 1]);
+                            _num[at + 1] = KeepString(source._strings[(int)_num[at + 1] - 1]!);
                         }
                     }
 

@@ -36,6 +36,59 @@ public class XmlDocumentTests
     }
 
     [Fact]
+    public void TheStepParserCreatesCustomElementsForTheirTokens()
+    {
+        var parser = new XmlDocumentParser(
+            "<h:html xmlns:h='http://www.w3.org/1999/xhtml' xmlns='http://www.w3.org/1999/xhtml'><div is='x-early' id='e'/><script/><div is='x-div' id='d'/><x-own id='o' a='1'/><h:x-own id='p'/></h:html>",
+            "application/xhtml+xml");
+        MutableDocument d = parser.Document;
+        _ = d.CustomElements;
+        Assert.True(parser.ParseToNextScript(out _));
+        var early = new Mutation.CustomElementTests.Def("x-early", "div");
+        var div = new Mutation.CustomElementTests.Def("x-div", "div");
+        var own = new Mutation.CustomElementTests.Def("x-own", observed: ["a"]);
+        d.CustomElements.Define(early);
+        d.CustomElements.Define(div);
+        d.CustomElements.Define(own);
+        Assert.False(parser.ParseToNextScript(out _));
+        Assert.Null(parser.Error);
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("e")));
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("d")));
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("o")));
+        Assert.Equal(CustomElementState.Custom, d.CeStateOf(d.GetElementById("p")));
+        Assert.Equal("h", d.GetElementById("p").Prefix);
+        Assert.Equal("1", d.GetElementById("o").GetAttribute("a"));
+    }
+
+    [Fact]
+    public void TheStepParserGoesOnIntoARootThatAScriptAdopted()
+    {
+        var parser = new XmlDocumentParser(
+            "<html xmlns='http://www.w3.org/1999/xhtml'><body><script/><div id='a'>PASS<!--c--><![CDATA[d]]><?p q?></div></body></html>",
+            "application/xhtml+xml");
+        Assert.True(parser.ParseToNextScript(out _));
+        MutableDocument other = MutableDocument.CreateHtmlDocument(null);
+        MutableNode root = other.Root.LastChild.AppendChild(parser.Document.DocumentElement);
+        Assert.False(parser.ParseToNextScript(out _));
+        Assert.Null(parser.Error);
+        Assert.Equal("PASSd", other.GetElementById("a").TextContent);
+        Assert.Same(other, root.Document);
+        Assert.True(parser.Document.DocumentElement.IsNull);
+    }
+
+    [Fact]
+    public void TheStepParserGivesACustomElementWithARegistryAttributeNone()
+    {
+        var parser = new XmlDocumentParser(
+            "<html xmlns='http://www.w3.org/1999/xhtml'><body><x-one customelementregistry='' id='a'><x-two id='b'/></x-one></body></html>", "application/xhtml+xml");
+        MutableDocument d = parser.Document;
+        _ = d.CustomElements;
+        Assert.False(parser.ParseToNextScript(out _));
+        Assert.Null(d.GetElementById("a").CustomElementRegistry);
+        Assert.Null(d.GetElementById("b").CustomElementRegistry);
+    }
+
+    [Fact]
     public void TheStepParserReportsWhereItStopped()
     {
         var parser = new XmlDocumentParser("<a><script/></b>");

@@ -687,6 +687,117 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.True(At("0%") <= At("100%") + 1e-6);
     }
 
+    // Scroll-driven Animations 1 section 3: a scroll container with nothing to scroll still has the ranges of a view in it.
+    [Fact]
+    public void AViewTimelineRunsInAContainerWithNothingToScroll()
+    {
+        using var page = Page("#t{position:relative;top:25px;height:50px;width:auto;view-timeline:--x}#s{overflow:hidden}" +
+            "#u{animation:grow linear;animation-timeline:--x;height:1px;position:absolute;top:0}body{timeline-scope:--x}",
+            "<div id=s><div id=t></div></div><div id=u></div>");
+        Assert.Equal("150px", Width(page, "u"));
+    }
+
+    // A foreignObject is a subject by its own rectangle, turned as the svg turns it.
+    [Fact]
+    public void AForeignObjectIsTheSubjectOfAViewTimeline()
+    {
+        using var page = Page("@keyframes w{from{stroke-width:1px}to{stroke-width:3px}}#t{animation:w linear both;animation-timeline:view()}svg{display:block}",
+            "<div id=s><div style='height:200px'></div><svg width=100 height=100><foreignObject id=t x=50 width=100 height=5 transform='rotate(90,50,0)'><div></div></foreignObject></svg><div style='height:400px'></div></div>");
+        Scroll(page, 200);
+        PageTimeline timeline = page.GetAnimations()[0].Timeline!;
+        // The turned rectangle is 50px tall: it covers the 100px port from 100 to 250.
+        Assert.Equal(100 * 100 / 150.0, timeline.CurrentTime, 3);
+    }
+
+    // Scroll-driven Animations 1 section 2.3.5: a timeline declared on ::file-selector-button reports the input as its source.
+    [Fact]
+    public void ATimelineOfTheFileButtonHasTheInputAsItsSource()
+    {
+        using var page = Page("input::file-selector-button{scroll-timeline:--x}body{timeline-scope:--x}#t{animation:grow linear;animation-timeline:--x}",
+            "<div id=t></div><input id=f type=file>");
+        Assert.Equal("input", page.GetAnimations()[0].Timeline!.Source.LocalName);
+    }
+
+    // The viewport's block axis follows the body's writing mode until containment stops it, on the timeline a script holds too.
+    [Fact]
+    public void AHeldViewportTimelineFollowsTheViewportsWritingMode()
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "html{overflow-x:clip;overflow-y:scroll}body{writing-mode:vertical-rl}#t{animation:grow linear;animation-timeline:scroll(nearest block)}</style>" +
+            "<div id=t></div><div style='width:10px;height:2000px'></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        PageTimeline held = page.GetAnimations()[0].Timeline!;
+        Assert.Equal(double.NaN, held.CurrentTime);
+        document.DocumentElement.FirstChild.NextSibling.SetAttribute("style", "contain:style");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.Equal(0, held.CurrentTime);
+    }
+
+    // HTML's event loop samples the timelines in a frame (Scroll-driven Animations 1 section 5.1): a script sees them inactive until then.
+    [Fact]
+    public void AScriptHostsTimelinesAreSampledByItsFrames()
+    {
+        using var page = InteractivePage.Create("<!DOCTYPE html>" + Head + "#t{animation:grow linear;animation-timeline:scroll()}</style><div id=s><div id=t></div><div style='height:190px'></div></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0, HostRunsScripts = true });
+        Assert.Equal("50px", Width(page));
+        PageTimeline timeline = page.GetAnimations()[0].Timeline!;
+        Assert.Equal(double.NaN, timeline.CurrentTime);
+        Assert.True(page.NextAnimationFrameTime <= page.AnimationTime);
+        page.Advance(16);
+        Assert.Equal(0, timeline.CurrentTime);
+        Assert.Equal("100px", Width(page));
+    }
+
+    // CSS Animations 2 section 2: a timeline a script set, the document's included, stays when animation-timeline changes.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AScriptsTimelineOutlastsAStyleChange(bool documentTimeline)
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "#s{scroll-timeline:--x}main{timeline-scope:--x}#t{animation:grow 1000s linear;animation-timeline:--x}</style><div id=s><div id=t></div><div style='height:190px'></div></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 20);
+        page.Advance(32);
+        Assert.Equal("120px", Width(page));
+        PageAnimation animation = page.GetAnimations()[0];
+        if (documentTimeline)
+        {
+            animation.Timeline = page.DocumentTimeline;
+        }
+        else
+        {
+            animation.ClearTimeline();
+        }
+
+        page.Advance(48);
+        Assert.Equal(120, double.Parse(Width(page)[..^2], System.Globalization.CultureInfo.InvariantCulture), 1.0);
+        MutableNode t = document.DocumentElement.FirstChild.NextSibling.FirstChild.FirstChild;
+        t.SetAttribute("style", "animation-timeline:--other");
+        page.Advance(64);
+        page.Advance(80);
+        Assert.Equal(120, double.Parse(Width(page)[..^2], System.Globalization.CultureInfo.InvariantCulture), 1.0);
+    }
+
+    // A range of no length puts its keyframes nowhere, which is told apart from a place that is not known yet.
+    [Theory]
+    [InlineData("contain 50% contain 50%", true)]
+    [InlineData("contain 0% contain 100%", false)]
+    public void KeyframesOfAnEmptyAttachmentRangeSaySo(string range, bool empty)
+    {
+        using var page = Page($"@keyframes r{{cover 0%{{width:10px}}cover 100%{{width:20px}}}}#t{{height:50px;animation:r linear both;animation-timeline:view();animation-range:{range}}}",
+            "<div id=s><div style='height:200px'></div><div id=t></div><div style='height:400px'></div></div>");
+        Scroll(page, 150);
+        AnimationKeyframe frame = page.GetAnimations()[0].GetKeyframes().First(k => k.TimelineOffset is not null);
+        Assert.Equal(empty, frame.IsAttachmentRangeEmpty);
+        Assert.Equal(empty, double.IsNaN(frame.ComputedOffset));
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();

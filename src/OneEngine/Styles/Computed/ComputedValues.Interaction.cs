@@ -35,10 +35,10 @@ public enum ForcedColorAdjustKind : byte
 public partial struct ComputedValues
 {
     /// <summary>The computed <c>user-select</c> (CSS UI 4 §6.1): the specified keyword; <see cref="UserSelectKind.Auto"/> unless declared. Not inherited. The used value is <c>LayoutQueries.GetUsedUserSelect</c>.</summary>
-    public UserSelectKind UserSelect => (UserSelectKind)Ext.UserSelect;
+    public readonly UserSelectKind UserSelect => (UserSelectKind)Ext.UserSelect;
 
     /// <summary>The computed <c>forced-color-adjust</c> (CSS Color Adjust 1 §3.1). Inherited; <see cref="ForcedColorAdjustKind.Auto"/> unless declared.</summary>
-    public ForcedColorAdjustKind ForcedColorAdjust => (ForcedColorAdjustKind)Ext.ForcedColorAdjust;
+    public readonly ForcedColorAdjustKind ForcedColorAdjust => (ForcedColorAdjustKind)Ext.ForcedColorAdjust;
 
     /// <summary>The computed <c>app-region</c>. Not inherited; <see cref="AppRegionKind.None"/> unless declared. <c>LayoutQueries.GetAppRegion</c> answers it for a point.</summary>
     public readonly AppRegionKind AppRegion => (AppRegionKind)Ext.AppRegion;

@@ -204,6 +204,21 @@ public enum PseudoElementKind : byte
 
     /// <summary><c>::details-content::first-line</c>, the first line of the content box of a <c>details</c> element. Like <see cref="DetailsContentBefore"/>.</summary>
     DetailsContentFirstLine = 49,
+
+    /// <summary><c>::picker(select)::before</c>, the <c>::before</c> box of a select's picker. It inherits from the <see cref="Picker"/> style; null for any other element.</summary>
+    PickerBefore = 50,
+
+    /// <summary><c>::picker(select)::after</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerAfter = 51,
+
+    /// <summary><c>::picker(select)::first-letter</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerFirstLetter = 52,
+
+    /// <summary><c>::picker(select)::first-line</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerFirstLine = 53,
+
+    /// <summary><c>::picker(select)::backdrop</c>. Like <see cref="PickerBefore"/>.</summary>
+    PickerBackdrop = 54,
 }
 
 /// <summary>Why a restyle recomputed every style instead of only those a change could reach.</summary>
@@ -818,6 +833,8 @@ public sealed partial class DocumentStyles
                     ? GetPseudoStyle(element, kind == PseudoElementKind.BeforeMarker ? PseudoElementKind.Before : PseudoElementKind.After)
                     : kind is >= PseudoElementKind.DetailsContentBefore and <= PseudoElementKind.DetailsContentFirstLine
                         ? GetPseudoStyle(element, PseudoElementKind.DetailsContent) ?? StyleOf(element.Index)
+                    : kind is >= PseudoElementKind.PickerBefore and <= PseudoElementKind.PickerBackdrop
+                        ? GetPseudoStyle(element, PseudoElementKind.Picker) ?? StyleOf(element.Index)
                     : kind is PseudoElementKind.ColumnScrollMarker or PseudoElementKind.ColumnScrollMarkerGroup
                         ? GetPseudoStyle(element, PseudoElementKind.Column) ?? StyleOf(element.Index)
                         : StyleOf(element.Index);
@@ -4511,7 +4528,7 @@ public sealed partial class DocumentStyles
                 && !(linkHints && a.Kind[idx] == (byte)NodeKind.Element && new Node(_doc, idx).LocalName is "a" or "area"))
             {
                 old = _fallback!.StyleOf(idx);
-                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) ? null : _engine.Reparent(old, parent, _match);
+                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) || StyleEngine.TakesFromParentByLegacy(old, parent) ? null : _engine.Reparent(old, parent, _match);
             }
 
             RestyleWork.Cascaded++;
@@ -4558,6 +4575,18 @@ public sealed partial class DocumentStyles
             if (MatchesVisitedApart(idx))
             {
                 (same, forced) = (false, true);
+            }
+
+            if ((!same || affected.Contains(idx)) && StyleEngine.RestylesContents(new Node(_doc, idx), old, fresh))
+            {
+                foreach (int inner in DescendantElements(idx))
+                {
+                    affected.Add(inner);
+                    if (queued.Add(inner))
+                    {
+                        queue.Enqueue(inner, flat ? FlatDepth(inner) : Depth(a, inner));
+                    }
+                }
             }
 
             if (same)
@@ -4617,6 +4646,23 @@ public sealed partial class DocumentStyles
 
         NodeSetPool.Return(queued);
         return customOnly;
+    }
+
+    private IEnumerable<int> DescendantElements(int root)
+    {
+        var walk = new Stack<Node>();
+        walk.Push(new Node(_doc, root));
+        while (walk.Count > 0)
+        {
+            for (Node c = walk.Pop().FirstChild; !c.IsNull; c = c.NextSibling)
+            {
+                if (c.IsElement)
+                {
+                    walk.Push(c);
+                    yield return c.Index;
+                }
+            }
+        }
     }
 
     // Whether the element is a visited link or lies in one. The second cascade, with :visited matching, may then match other rules for it

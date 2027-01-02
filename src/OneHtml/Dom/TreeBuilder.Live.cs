@@ -25,7 +25,7 @@ internal enum LiveStatus
 // original, and tells the parsers that know the node (NodesAdopted). The parser goes on into the copy (HTML 13.2.6
 // holds elements, not places), and makes what goes into it in that node's document (13.2.6.1, "create an element for a
 // token"). So every operation on a node is asked of DocOf(its mirror), which is the parser's own document nearly always.
-internal sealed partial class TreeBuilder
+internal sealed partial class TreeBuilder : MutableDocument.IAdoptionListener
 {
     private readonly MutableDocument? _doc;
     private ulong[] _liveKeys = [];
@@ -39,6 +39,9 @@ internal sealed partial class TreeBuilder
     // The script element about to be made in the working document, and where its text starts in the page source.
     private int _scriptElement = -1;
     private SourcePosition _scriptPosition;
+    private int _openScript = -1;
+    private char[] _scriptText = [];
+    private int _scriptTextLength;
     private bool _metaEncodingTentative;
 
     // HTML 13.2.6.1 "pending text": consecutive characters are held here and go into the tree as one insertion or one
@@ -127,7 +130,7 @@ internal sealed partial class TreeBuilder
     /// <paramref name="from"/> is about to free the nodes it gave to <paramref name="to"/>: the parser's handles follow them. True when the
     /// parser knew one of them.
     /// </summary>
-    internal bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs)
+    public bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs)
     {
         bool known = false;
         foreach ((int old, int made) in pairs)
@@ -194,6 +197,7 @@ internal sealed partial class TreeBuilder
                     slot = doc.ParserCreateElement((ElementNamespace)_a.Ns[id], AtomIn(doc, _a.Name[id]), (ushort)(_a.Flags[id] & (F.IntegrationPoint | F.DuplicateAttribute)));
                     SetKey(id, doc, slot);
                     int start = _a.AttrStart[id];
+                    doc.ParserReserveAttributes(slot, _a.AttrCount[id]);
                     for (int i = 0; i < _a.AttrCount[id]; i++)
                     {
                         int row = start + i;
@@ -399,6 +403,11 @@ internal sealed partial class TreeBuilder
         MutableDocument doc = DocOf(_textRunParent);
         int ps = RealOf(_textRunParent);
         ReadOnlySpan<char> data = _textRun.AsSpan(0, length);
+        if (_textRunParent == _openScript)
+        {
+            NoteScriptText(data);
+        }
+
         int prev = TextBefore(doc, ps, _textRunBefore);
         if (prev >= 0)
         {
@@ -412,6 +421,34 @@ internal sealed partial class TreeBuilder
         if (_textRun.Length > KeptTextCapacity)
         {
             _textRun = [];
+        }
+    }
+
+    private void NoteScriptText(ReadOnlySpan<char> data)
+    {
+        int length = checked(_scriptTextLength + data.Length);
+        if (length > _scriptText.Length)
+        {
+            Array.Resize(ref _scriptText, (int)Math.Max(length, Math.Min(2L * _scriptText.Length, Array.MaxLength)));
+        }
+
+        data.CopyTo(_scriptText.AsSpan(_scriptTextLength));
+        _scriptTextLength = length;
+    }
+
+    // The script the parser just closed: when something else changed its text meanwhile, the element keeps what the parser gave it.
+    private void EndScriptText(int id)
+    {
+        if (id != _openScript)
+        {
+            return;
+        }
+
+        _openScript = -1;
+        DocOf(id).ParserNoteScriptText(RealOf(id), _scriptText.AsSpan(0, _scriptTextLength));
+        if (_scriptText.Length > KeptTextCapacity)
+        {
+            _scriptText = [];
         }
     }
 
@@ -501,6 +538,7 @@ internal sealed partial class TreeBuilder
             {
                 int id = _scriptReady;
                 _scriptReady = -1;
+                EndScriptText(id);
                 script = DocOf(id).Make(RealOf(id));
                 return LiveStatus.ScriptReady;
             }

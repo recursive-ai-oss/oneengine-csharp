@@ -197,6 +197,78 @@ public class DomEvent
 
     internal PathItem[] PathArray => _path;
 
+    // Whether anything Adopted would move is a node of the document.
+    internal bool Holds(MutableDocument document)
+    {
+        bool In(EventTargetRef t) => t.IsNode && t.Node.Document == document;
+
+        if (In(Target) || In(CurrentTarget) || In(RelatedTarget) || In(ActivationTarget) || In(OriginalTarget))
+        {
+            return true;
+        }
+
+        for (int i = 0; i < _pathCount; i++)
+        {
+            ref PathItem item = ref _path[i];
+            if (In(item.Invocation) || In(item.ShadowAdjusted) || In(item.Related))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < _touchPaths.Length; i++)
+        {
+            if (In(_touchPaths[i]))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < TouchTargetCount; i++)
+        {
+            if (In(GetTouchTarget(i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal void CollectHeld(ref MutableDocument.HeldRoots held)
+    {
+        static void Add(ref MutableDocument.HeldRoots held, EventTargetRef t)
+        {
+            if (t.IsNode)
+            {
+                held.Add(t.Node);
+            }
+        }
+
+        Add(ref held, Target);
+        Add(ref held, CurrentTarget);
+        Add(ref held, RelatedTarget);
+        Add(ref held, ActivationTarget);
+        Add(ref held, OriginalTarget);
+        for (int i = 0; i < _pathCount; i++)
+        {
+            ref PathItem item = ref _path[i];
+            Add(ref held, item.Invocation);
+            Add(ref held, item.ShadowAdjusted);
+            Add(ref held, item.Related);
+        }
+
+        foreach (EventTargetRef t in _touchPaths)
+        {
+            Add(ref held, t);
+        }
+
+        for (int i = 0; i < TouchTargetCount; i++)
+        {
+            Add(ref held, GetTouchTarget(i));
+        }
+    }
+
     // DOM "adopt" keeps a node's identity; here it gets a new handle, so what a dispatch holds is moved to the new one.
     internal void Adopted(Dictionary<MutableNode, MutableNode> moved)
     {

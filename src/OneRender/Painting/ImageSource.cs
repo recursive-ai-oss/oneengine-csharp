@@ -53,11 +53,11 @@ public interface IImageSource
     }
 
     /// <summary>
-    /// Names the image an <c>img</c> element shows now, when the host has chosen one (HTML §4.8.4.3, "update the image data": the current
-    /// request after <c>srcset</c>, <c>sizes</c> and <c>&lt;picture&gt;</c> selection). Asked when the page is built for each <c>img</c>, and for
+    /// Names the image an <c>img</c>, <c>input type=image</c>, <c>object</c> or <c>embed</c> element shows now, when the host has chosen one (HTML §4.8.4.3, "update the image data": the current
+    /// request after <c>srcset</c>, <c>sizes</c> and <c>&lt;picture&gt;</c> selection). Asked when the page is built for each <c>img</c>, image button, <c>object</c> and <c>embed</c>, and for
     /// each SVG <c>image</c> element whose width or height is <c>auto</c> (which takes the natural size of what it shows).
     /// </summary>
-    /// <param name="element">The <c>img</c> or SVG <c>image</c> element of the document.</param>
+    /// <param name="element">The element of the document: an HTML <c>img</c>, <c>input</c>, <c>object</c> or <c>embed</c>, or an SVG <c>image</c>. Answer false for one the host chooses nothing for.</param>
     /// <param name="address">The address to look up through <see cref="TryGetImage(string, out ImageInfo)"/> instead of the <c>src</c> attribute. The <see cref="ImageInfo.Width"/> and <see cref="ImageInfo.Height"/> that lookup returns are the natural size, so a host that chose a <c>2x</c> candidate returns the density-corrected size (HTML §4.8.4.3, "density-corrected natural width").</param>
     /// <returns>False (the default) to read the <c>src</c> attribute. True with an empty <paramref name="address"/> says the element shows no image yet, such as a lazy image not fetched or one still loading: it has no natural size (0 by 0, or what its style and size attributes say) and paints nothing. A size of 0 by 0 from <see cref="TryGetImage(string, out ImageInfo)"/> or the resource resolver instead means a loaded image with no size of its own, which is 300 by 150. Answer this way while an image is on its way (HTML rendering §15.4.2): when it arrives, an element whose size is given is only painted again, whereas one first shown as missing, with its alt text, has to be laid out.</returns>
     bool TryGetElementSource(Node element, out string address)

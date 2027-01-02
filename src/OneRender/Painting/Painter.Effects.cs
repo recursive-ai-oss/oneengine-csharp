@@ -55,7 +55,7 @@ public sealed partial class Painter
         bool participates = _planeRoot[f] > 0 && _planeRoot[f] != f;
         if (v.CreatesTransformContext || participates || (parent >= 0 && _boxes.Make(_tree.BoxOf(parent)).Values.Perspective > 0))
         {
-            bool has = ComputeBoxMatrix(f, in v, out Matrix4x4 m);
+            bool has = ComputeBoxMatrix(f, in v, out Matrix4x4 m, out Matrix4x4? own);
             // Too deep inside projections the list drops this matrix's perspective (see DisplayList.PushTransform3D), so it is planar there too.
             bool planar = !(m.M14 != 0f || m.M24 != 0f) || _list.DropsPerspective;
             if (has && (!MatrixFitsList(in m, planar) || (planar && !(m.M44 > 0f))))
@@ -71,7 +71,7 @@ public sealed partial class Painter
             if (has && ScopeRoom(1))
             {
                 ItemId tid = Id2(f, PartTransform, 0);
-                bool nothing = ShowsNothing(f, in v, participates);
+                bool nothing = ShowsNothing(f, in v, participates, own);
                 // An animated box that shows nothing for now (a scale of zero, a turned back face) keeps its items and is drawn where no view reaches,
                 // so that the host patches it back into view by its matrix alone, with no scope to take out.
                 if (nothing && v.AnimatesTransform && m.M14 == 0f && m.M24 == 0f)
@@ -106,9 +106,11 @@ public sealed partial class Painter
         return fx;
     }
 
-    private bool ShowsNothing(int f, in ComputedValues v, bool participates)
+    // computed is the box's own matrix when the caller already has it.
+    private bool ShowsNothing(int f, in ComputedValues v, bool participates, Matrix4x4? computed = null)
     {
-        if (v.HasTransform && ComputeRawBoxMatrix(f, in v, out Matrix4x4 own) && own.GetDeterminant() == 0f)
+        Matrix4x4 own = computed.GetValueOrDefault();
+        if (v.HasTransform && (computed is not null || ComputeRawBoxMatrix(f, in v, out own)) && own.GetDeterminant() == 0f)
         {
             return true;
         }
@@ -150,9 +152,13 @@ public sealed partial class Painter
     // The matrix the box is drawn through, in root space, flattened onto its containing plane (Transforms 2 §4): for a participant in a 3D
     // rendering context the accumulated matrix, since participants are drawn beside each other and not inside their ancestors' scopes;
     // otherwise the box's own transform followed by its parent's perspective. False when the box has neither.
-    private bool ComputeBoxMatrix(int f, in ComputedValues v, out Matrix4x4 m)
+    private bool ComputeBoxMatrix(int f, in ComputedValues v, out Matrix4x4 m) => ComputeBoxMatrix(f, in v, out m, out _);
+
+    // own is the box's own matrix, when computing m went through it.
+    private bool ComputeBoxMatrix(int f, in ComputedValues v, out Matrix4x4 m, out Matrix4x4? own)
     {
         bool has;
+        own = null;
         if (_planeRoot[f] > 0 && _planeRoot[f] != f)
         {
             has = ThreeDimensional.Accumulated(this, f, out m);
@@ -160,6 +166,7 @@ public sealed partial class Painter
         else
         {
             has = ComputeRawBoxMatrix(f, in v, out m);
+            own = has ? m : null;
             int p = ThreeDimensional.ParentOf(this, f);
             if (p >= 0 && ((IBoxMatrixSource)this).ChildPerspective(p, out Matrix4x4 perspective))
             {

@@ -52,7 +52,9 @@ public sealed partial class HtmlFrontEnd
 
     // The element whose first-line and first-letter rules a box takes: its own, or for the content box of a details element that element's
     // ::details-content rules.
-    private (Node Node, PseudoElementKind Letter, PseudoElementKind Line) LineOwnerOf(StyleSource styles, int i) => IsDetailsContent(i)
+    private (Node Node, PseudoElementKind Letter, PseudoElementKind Line) LineOwnerOf(StyleSource styles, int i) => _tree.PseudoOf(i) == PseudoElementKind.Picker
+        ? (NodeOfStyled(styles, _tree.ParentOf(i)), PseudoElementKind.PickerFirstLetter, PseudoElementKind.PickerFirstLine)
+        : IsDetailsContent(i)
         ? (NodeOfStyled(styles, _tree.ParentOf(i)), PseudoElementKind.DetailsContentFirstLetter, PseudoElementKind.DetailsContentFirstLine)
         : (NodeOfStyled(styles, i), PseudoElementKind.FirstLetter, PseudoElementKind.FirstLine);
 
@@ -85,7 +87,7 @@ public sealed partial class HtmlFrontEnd
         {
             (Node node, _, PseudoElementKind lineKind) = LineOwnerOf(styles, container);
             ref readonly ComputedValues ov = ref _tree.Styles[_tree.StyleOf(container)];
-            if (node.IsNull || !IsBlockContainer(in ov) || _tree.ReplacedOf(container) != ReplacedKind.None || Classify(node) != ControlKind.None)
+            if (node.IsNull || !IsBlockContainer(in ov) || _tree.ReplacedOf(container) != ReplacedKind.None || (Classify(node) != ControlKind.None && lineKind != PseudoElementKind.PickerFirstLine))
             {
                 return;
             }

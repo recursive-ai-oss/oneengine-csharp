@@ -704,17 +704,7 @@ public sealed partial class MutableDocument
         CheckElementName(localName);
         // The registry the parser gives the element: that of the node it is created for (HTML 13.2.6.1 step "looking up a custom element registry
         // given targetParent"), the document's when there is none; null, and kept null, for an HTML element with a customelementregistry attribute.
-        RegSel sel = DocSel;
-        if (parentGiven)
-        {
-            int p = Check(registryParent);
-            sel = _kind[p] switch
-            {
-                (byte)NodeKind.Element or (byte)NodeKind.ShadowRoot => CeContextSel(p),
-                (byte)NodeKind.Document => DocSel,
-                _ => RegSel.Null,
-            };
-        }
+        RegSel sel = parentGiven ? CeContextSelOrDefault(registryParent) : DocSel;
 
         bool keepNull = false;
         if (ns == ElementNamespace.Html)
@@ -741,6 +731,44 @@ public sealed partial class MutableDocument
             }
         }
 
+        return CeCreateForToken(name, ns, isValue, sel, keepNull, forFragment, element =>
+        {
+            foreach (MutableAttr a in attributes)
+            {
+                SetParserAttrValue(element.Slot, a.Namespace, a.LocalName, a.Value);
+            }
+        });
+    }
+
+    // The XML parser's "create an element for the token" for an HTML element, whose attributes the caller appends.
+    internal MutableNode CeCreateForXmlToken(string localName, string? prefix, string? isValue, MutableNode parent, bool nullRegistry, Action<MutableNode> append)
+    {
+        CheckElementName(localName);
+        return CeCreateForToken(localName, ElementNamespace.Html, isValue, nullRegistry ? RegSel.Null : CeContextSelOrDefault(parent), nullRegistry, false, element =>
+        {
+            // DOM "create an element": the prefix is set once the element is constructed.
+            if (prefix is not null)
+            {
+                SetElementNamespace(element.Slot, XmlNames.Html, prefix);
+            }
+
+            append(element);
+        });
+    }
+
+    private RegSel CeContextSelOrDefault(MutableNode parent)
+    {
+        int p = Check(parent);
+        return _kind[p] switch
+        {
+            (byte)NodeKind.Element or (byte)NodeKind.ShadowRoot => CeContextSel(p),
+            (byte)NodeKind.Document => DocSel,
+            _ => RegSel.Null,
+        };
+    }
+
+    private MutableNode CeCreateForToken(string name, ElementNamespace ns, string? isValue, RegSel sel, bool keepNull, bool forFragment, Action<MutableNode> append)
+    {
         CustomElementRegistry? reg = _ceRegistry;
         CustomElementDefinition? def = CeLookup(CeRegistryOfSel(sel), ns, name, isValue);
         bool willExecute = def is not null && !forFragment;
@@ -761,10 +789,7 @@ public sealed partial class MutableDocument
             }
 
             result = Make(s);
-            foreach (MutableAttr a in attributes)
-            {
-                SetParserAttrValue(result.Slot, a.Namespace, a.LocalName, a.Value);
-            }
+            append(result);
         }
         catch
         {
@@ -1469,12 +1494,14 @@ public sealed partial class MutableDocument
 
         List<MutableNode> q = _ceStack[^1];
         _ceStack.RemoveAt(_ceStack.Count - 1);
+        (_ceInvoking ??= []).Add(q);
         try
         {
             CeInvoke(q);
         }
         finally
         {
+            _ceInvoking.RemoveAt(_ceInvoking.Count - 1);
             q.Clear();
             _cePool!.Push(q);
         }
@@ -1495,12 +1522,14 @@ public sealed partial class MutableDocument
             return;
         }
 
+        (_ceInvoking ??= []).Add(q);
         try
         {
             CeInvoke(q);
         }
         finally
         {
+            _ceInvoking.RemoveAt(_ceInvoking.Count - 1);
             q.Clear();
             _ceBackupFlag = false;
         }
@@ -1893,7 +1922,8 @@ public sealed partial class MutableDocument
                 // HTML 4.10.18.3: the first element with the id decides, and it owns the control only when it is a form.
                 if (n != root && AttrValueOf(n, "id") == fa && CeTreeRoot(n) == root)
                 {
-                    return CeIsHtml(n, "form") ? n : -1;
+                    MutableNode named = RecursiveAI.OneHtml.Events.BuiltInActivation.FollowReferenceTargets(Make(n));
+                    return !named.IsNull && CeIsHtml(named.Slot, "form") ? named.Slot : -1;
                 }
             }
 

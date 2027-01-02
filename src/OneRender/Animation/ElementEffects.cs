@@ -154,6 +154,9 @@ internal sealed class AnimationInstance : TimedAnimation
     public string Name = string.Empty;
     public int ListIndex;
 
+    /// <summary>A script set or cleared the timeline: <c>animation-timeline</c> no longer applies.</summary>
+    public bool TimelineSetByScript;
+
     /// <summary>The effects of the element the style sheet gave the animation to; null for a script animation.</summary>
     public ElementEffects? Home;
 

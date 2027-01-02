@@ -27,6 +27,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (attribute names with capitals)
 
 - `Node.GetAttribute` and `HasAttribute` on an HTML element lowercase the name asked for and compare it as written, as DOM `getAttribute` does: an attribute set with capitals through a namespace setter is not found. CSS `attr()` follows.
+### Added (keyboard activation)
+
+- `MutableDocument.SetKeyActiveElement` marks an element held active by a key: it matches `:active` in queries on the live tree and its ancestors do not.
+
+### Fixed (justify-items legacy)
+
+- `justify-items: legacy` computes to the parent's value when that holds `legacy` beside `left`, `right` or `center`, and `left legacy` is written back as `legacy left`.
+### Added (timeline shorthands)
+
+- `scroll-timeline` and `view-timeline` expand to their longhands; `view-timeline` includes `view-timeline-inset`.
+### Added (parser script text)
+
+- `MutableNode.ParserScriptText`: what the parser put into a `script` element that something else changed before its end tag, for a host that enforces Trusted Types.
+
+### Fixed (content-language)
+
+- Removing the `content-language` meta keeps the language it set, and a mutable document keeps the transport's `Content-Language`.
+
+### Fixed (declarative shadow root serialization)
+
+- `shadowrootreferencetarget` is written before `shadowrootcustomelementregistry`.
+
+### Fixed (reference targets in activation)
+
+- Reset and submit buttons, labels and form-associated custom elements reach the form or control a shadow host's reference target names.
+
 ### Fixed (computed grid values)
 
 - A grid line number from a math function is rounded, and a span is at least 1.
@@ -51,6 +77,30 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (rollback cycles)
 
 - `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
+### Added (elements by id)
+
+- `MutableNode.GetElementsById` gives every element below a node that has an id, in tree order.
+
+### Fixed (SVG names in selectors)
+
+- In an HTML document a type selector finds an SVG element with capitals in its name (`feImage`, `foreignObject`) however the selector writes it, as browsers do.
+
+### Fixed (XML parser after adoption)
+
+- The step-wise XML parser goes on into elements that a script adopted into another document while they were open.
+
+### Fixed (custom elements from the XML parser)
+
+- The step-wise XML parser creates HTML custom elements and elements with `is` by "create an element for a token", so customized built-ins upgrade.
+
+### Fixed (options of a select with base appearance)
+
+- The cascade gives the options of a select whose contents have the base appearance their user-agent rules (flex rows, size, hover, active and disabled colours), so computed style reports them.
+### Fixed (customizable select)
+
+- `:hover` and `:active` on what an open picker shows do not match the select or its ancestors.
+- A `multiple` select of size 1 is not a list box for `:open` or the base appearance defaults.
+- `::picker(select)` takes `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()` (new `PseudoElementKind` values), and `ShadowDom.TryGetKeptPopoverInvoker` reads the invoker a host keeps.
 
 ### Fixed (substitution syntax, container conditions)
 

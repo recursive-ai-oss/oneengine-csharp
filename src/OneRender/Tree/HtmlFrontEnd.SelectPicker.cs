@@ -51,6 +51,19 @@ public sealed partial class HtmlFrontEnd
         return default;
     }
 
+    private static bool HasOption(Node select)
+    {
+        for (Node c = select.FlatFirstChild; !c.IsNull; c = c.FlatNextSibling)
+        {
+            if (c.IsElement && (IsHtmlTag(c, "option") || HasOption(c)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static Node ButtonOfSelect(Node select)
     {
         for (Node c = select.FlatFirstChild; !c.IsNull; c = c.FlatNextSibling)
@@ -153,98 +166,21 @@ public sealed partial class HtmlFrontEnd
         return _tree.Styles.Derive(style, in v);
     }
 
-    // The options, option groups and legends inside such a select.
-    private StyleId AdjustBaseSelectPart(Node element, StyleId style, StyleId parentStyle)
-    {
-        if (_current.IsNull)
-        {
-            return style;
-        }
-
-        ComputedStyle source = _current.GetStyle(element);
-        StyleTable table = _tree.Styles;
-        ComputedValues v = table[style];
-        if (v.Display.IsNone || !IsHtmlTag(element, "option") || IsHtmlTag(element.Parent, "selectedcontent"))
-        {
-            return style;
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "display"))
-        {
-            v.Display = new DisplayType(OuterDisplay.Block, InnerDisplay.Flex);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "min-width") && !AppearanceDisabling.IsAuthorDeclared(source, "min-inline-size"))
-        {
-            v.MinWidth = Length.FromPx(24 * v.Zoom);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "min-height") && !AppearanceDisabling.IsAuthorDeclared(source, "min-block-size"))
-        {
-            v.MinHeight = Length.FromPx(Math.Max(24 * v.Zoom, FormMetrics.UsedLineHeight(table.Fonts, in v)));
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "padding-left"))
-        {
-            v.PaddingLeft = Length.FromPx(v.FontSize / 2);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "padding-right"))
-        {
-            v.PaddingRight = Length.FromPx(v.FontSize / 2);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "padding-bottom"))
-        {
-            v.PaddingBottom = Length.Zero;
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "align-items"))
-        {
-            v.AlignItems = AlignKind.Center;
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "row-gap"))
-        {
-            v.RowGap = Length.FromPx(v.FontSize / 2);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "column-gap"))
-        {
-            v.ColumnGap = Length.FromPx(v.FontSize / 2);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "white-space") && !AppearanceDisabling.IsAuthorDeclared(source, "text-wrap-mode"))
-        {
-            v.TextWrapMode = TextWrapModeKind.NoWrap;
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "font-weight") && IsHtmlTag(element.Parent, "optgroup"))
-        {
-            v.FontWeight = 400;
-        }
-
-        if (element.Matches(DisabledSelector) && !AppearanceDisabling.IsAuthorDeclared(source, "color"))
-        {
-            // Half of the color around it, in place of the native control's gray. A disabled select has done that already for all of it.
-            ColorValue around = table[parentStyle].Color;
-            float alpha = SelectAbove(element).HasAttribute("disabled") ? around.A : around.A * 0.5f;
-            v.Color = new ColorValue(around.R, around.G, around.B, alpha);
-        }
-
-        return table.Derive(style, in v);
-    }
-
     // Called once for a select with base appearance, before its children are built: where they go.
     private void OpenSelectContents(Node element, int idx)
     {
         int picker = -1;
-        if (!IsListbox(element) && Form is not null && Form.IsOpen(element))
+        bool open = !IsListbox(element) && Form is not null && Form.IsOpen(element);
+        // A closed picker keeps its box when an author rule gives it a display, which outweighs the one that hides a closed popover, and when
+        // its display has a discrete transition, hidden then, so that closing it can run one.
+        bool authorShown = !open && !IsListbox(element) && HasBasePicker(element) && _current.GetPseudoStyle(element, PseudoElementKind.Picker) is { } closed
+            && AppearanceDisabling.IsAuthorDeclared(closed, "display");
+        if (open || authorShown || (!IsListbox(element) && HasBasePicker(element) && LeavesByTransition(element)))
         {
             if (HasBasePicker(element) && _current.GetPseudoStyle(element, PseudoElementKind.Picker) is { } rules)
             {
-                StyleId sid = PickerStyle(rules, _tree.StyleOf(idx));
-                if (!_tree.Styles[sid].Display.IsNone)
+                StyleId sid = PickerStyle(rules, _tree.StyleOf(idx), open);
+                if (!open || !_tree.Styles[sid].Display.IsNone)
                 {
                     picker = _tree.NewNode(StyledNodeKind.Element, idx, sid, -1);
                     if (picker >= 0)
@@ -252,6 +188,11 @@ public sealed partial class HtmlFrontEnd
                         _tree.SetComputedSource(picker, rules);
                         _tree.SetPseudo(picker, PseudoElementKind.Picker);
                         _pickerOwners[picker] = idx;
+                        AddPickerPseudo(element, picker, PseudoElementKind.PickerBefore, 0);
+                        if (open)
+                        {
+                            AddBackdrop(_current, element, picker, idx, PseudoElementKind.PickerBackdrop);
+                        }
                     }
                 }
             }
@@ -266,14 +207,27 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The picker is in the top layer, above the rest of the page, as a showing popover is (CSS Position 4).
-    private StyleId PickerStyle(ComputedStyle rules, StyleId select)
+    private bool LeavesByTransition(Node element) =>
+        _current.GetPseudoStyle(element, PseudoElementKind.Picker)?.GetPropertyValue("transition-behavior")?.Contains("allow-discrete", StringComparison.Ordinal) == true;
+
+    private StyleId PickerStyle(ComputedStyle rules, StyleId select, bool open)
     {
         StyleId sid = Resolve(rules, select, true, false);
         ComputedValues v = _tree.Styles[sid];
-        v.Control = ControlKind.SelectPopup;
-        v.TopLayerOrder = TopLayerRank.Popup;
-        v.ZIndexAuto = false;
-        v.ZIndex = int.MaxValue;
+        // Closed, it is in the top layer only while a transition takes it out.
+        bool stays = !open && AppearanceDisabling.IsAuthorDeclared(rules, "display");
+        if (!stays)
+        {
+            v.Control = ControlKind.SelectPopup;
+            v.TopLayerOrder = TopLayerRank.Popup;
+            v.ZIndexAuto = false;
+            v.ZIndex = int.MaxValue;
+            if (!open)
+            {
+                v.Display = DisplayType.None;
+            }
+        }
+
         return _tree.Styles.Derive(sid, in v);
     }
 
@@ -282,6 +236,45 @@ public sealed partial class HtmlFrontEnd
         if (!_current.IsNull && _current.GetPseudoStyle(owner, part) is { } rules)
         {
             CreatePseudoNode(StyledNodeKind.Element, rules, ownerIdx, owner, depth, _current, part);
+        }
+    }
+
+    private void AddPickerPseudo(Node select, int picker, PseudoElementKind part, int depth)
+    {
+        if (!_current.IsNull && _current.GetPseudoStyle(select, part) is { } rules)
+        {
+            CreatePseudoNode(part == PseudoElementKind.PickerBefore ? StyledNodeKind.Before : StyledNodeKind.After, rules, picker, select, depth, _current, part);
+        }
+    }
+
+    // A picker shown in the flow while closed comes after the select's ::before and button, not where it was made for its contents to go into.
+    private void OrderShownPicker(int picker)
+    {
+        if (picker < 0 || _tree.PseudoOf(picker) != PseudoElementKind.Picker || _tree.Styles[_tree.StyleOf(picker)].TopLayerOrder != 0)
+        {
+            return;
+        }
+
+        for (int anchor = picker; _tree.NextSiblingOf(picker) >= 0;)
+        {
+            int last = picker;
+            while (_tree.NextSiblingOf(last) >= 0)
+            {
+                last = _tree.NextSiblingOf(last);
+            }
+
+            _tree.MoveBefore(last, anchor);
+            anchor = last;
+        }
+    }
+
+    // Called once the select's children are built: what comes last in its picker.
+    private void EndSelectPicker(StyleSource styles, Node select, int picker, int depth)
+    {
+        if (picker >= 0 && _tree.PseudoOf(picker) == PseudoElementKind.Picker)
+        {
+            AddPickerPseudo(select, picker, PseudoElementKind.PickerAfter, depth);
+            AddFirstLetter(styles, select, picker, PseudoElementKind.PickerFirstLetter, PseudoElementKind.PickerFirstLine);
         }
     }
 

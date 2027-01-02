@@ -31,6 +31,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (negative margins beside a float)
 
 - A block formatting context root whose negative margins take more than the room beside a float goes below the float, as browsers place it.
+### Fixed (unbreakable boxes and fixed boxes in columns)
+
+- Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).
+- When the widows rule cannot be met, a column or page breaks after the fewest lines that keep the orphans rule, so the most lines follow (CSS Fragmentation 3 section 4.4).
+- A float that reaches past its block is no longer left in one column when another multi-column container follows.
+- The blocks around an unbreakable box that starts a column and is taller than it reach to its end (CSS Fragmentation 3 section 4.1).
+- A fixed box inside a positioned box that the columns cut is no longer cut with it (CSS Positioned Layout 3 section 2.1).
 ### Fixed (breaks below floats and before flex lines)
 
 - A column or page can end between a float and the formatting context root the float pushed down (CSS Fragmentation 3 section 4.1).
@@ -68,6 +75,43 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (tables in flex containers and grids)
 
 - A table with percentage columns inside a flex item or a grid item no longer makes the item, or a float around it, as wide as the room there is.
+### Fixed (color schemes in frames)
+
+- A frame keeps the embedding page's preferred color scheme when neither its element, the root nor a meta element names one.
+- A change of `meta name=color-scheme` reaches the page of a mutable document, and the frames in it.
+
+### Added (drawing over a video)
+
+- `InteractivePage.SetVideoOverlay(video, list)` paints a host's display list over a video's picture, under its controls, clipped to the content box, as items of the page's own list. Captions drawn so blend with the picture as page content does.
+
+### Fixed (scroll and view timelines)
+
+- A view timeline stays active in a scroll container with nothing to scroll.
+- A `foreignObject` is a view timeline subject by its own rectangle in the svg.
+- Timelines declared on `::file-selector-button` work, and a scroll timeline there reports the input as its source.
+- A nearest `scroll()` timeline follows its source when the writing mode changes.
+- With `HostRunsScripts`, timelines are sampled by frames and not by the first build, and a script reads a newly declared one as inactive until then.
+- A timeline set or cleared by a script stays when `animation-timeline` changes.
+- `AnimationKeyframe.IsAttachmentRangeEmpty` tells an offset that is not a number from one that is not placed yet.
+### Fixed (float in math layout)
+
+- `float` and `clear` have no effect on the children of MathML elements with a math `display` (MathML Core).
+
+### Fixed (element image sources)
+
+- `IImageSource.TryGetElementSource` is asked for `input type=image`, `embed` and `object` as for `img`.
+### Changed (writing an inline svg again)
+
+- An inline svg that changes is written again with only the changed elements worked out anew; the tags of the others are taken over from the last writing. The markup is the same.
+
+- The picker of a select with base appearance opens and closes on mousedown, and a press dragged to an option picks it on release.
+- `<select multiple size=1>` with base appearance opens a picker whose options toggle.
+- A picker with interactive content besides its options takes the focus on its first and is tabbed through like a dialog.
+- `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
+- A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
+- A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
+- Opening a picker scrolls the focused option into view, and Page Up and Page Down page by what is in sight. A mouse picks an option on mouseup, before the click; a canceled one picks nothing. Rules of `:open` that change the picker's appearance close it.
+- A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 ### Fixed (margins of row flex items across breaks)
 
 - A column or page break that falls inside the top margin of a row flex item no longer cuts the margin off, so the item keeps its place.
@@ -155,6 +199,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A table caption aligns its content with `align-content`.
 - A table cell with `align-content: baseline` lines up on the row baseline, as with `vertical-align: baseline`.
+### Fixed (SVG images of no size)
+
+- An SVG image whose root states a width and a height of zero loads, with that natural size; a size given by the page shows what it holds.
+### Fixed (customizable select)
+
+- The picker of a select with base appearance opens and closes on mousedown, and a press dragged to an option picks it on release.
+- `<select multiple size=1>` with base appearance opens a picker whose options toggle.
+- A picker with interactive content besides its options takes the focus on its first and is tabbed through like a dialog.
+- `::picker(select)` has its `::before`, `::after`, `::first-letter`, `::first-line`, `::backdrop` and `::highlight()`; painting a highlight over text directly in a picker no longer throws.
+- A closed picker runs a discrete `display` transition, and is shown where an author rule gives it a display.
+- A change to `::picker-icon` rules rebuilds the icon, and an empty select keeps the gap before it.
+- A popover whose host keeps its invoker is anchored to it, also without a `popovertarget` button.
 
 ### Fixed (container conditions on resize)
 

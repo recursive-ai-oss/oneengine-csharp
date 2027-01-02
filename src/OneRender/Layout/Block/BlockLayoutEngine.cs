@@ -429,6 +429,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         _out.Clear();
         _out.Reserve(boxes.Count);
         _fragMade?.ClearPlans();
+        _fragMade?.ForgetFloats();
         if (boxes.Root.IsNull)
         {
             return;

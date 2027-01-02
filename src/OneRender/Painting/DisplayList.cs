@@ -1184,6 +1184,12 @@ public sealed partial class DisplayList
         }
 
         H((ulong)s.Length);
+        return KeepString(s);
+    }
+
+    // Stores a string of an item whose hash already covers it, or was taken with it from another list.
+    private int KeepString(string s)
+    {
         Grow(ref _strings, _stringCount + 1);
         _strings[_stringCount++] = s;
         return _stringCount;

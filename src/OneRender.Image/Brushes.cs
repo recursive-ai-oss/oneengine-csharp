@@ -291,8 +291,21 @@ internal sealed class ImageSamplerBrush : Brush
         _ky = tile.Height / _fh;
     }
 
+    // Samples a pixel-for-pixel placement too: what tests compare the copy against.
+    internal bool AlwaysSample { get; set; }
+
+    // Pixel centers land on source pixel centers: the image is at its own size, upright, on whole pixels.
+    private bool OnPixels => !_tiled && _ia == 1 && _id == 1 && _ib == 0 && _ic == 0 && double.IsInteger(_ie) && double.IsInteger(_if)
+        && Math.Abs(_ie) < 1 << 24 && Math.Abs(_if) < 1 << 24;
+
     public override void FillRow(int x, int y, Span<float> rgba)
     {
+        if (OnPixels && !AlwaysSample)
+        {
+            CopyRow((long)x + _ox + (long)_ie, (long)y + _oy + (long)_if, rgba);
+            return;
+        }
+
         int count = rgba.Length / 4;
         double py = y + _oy + 0.5;
         for (int i = 0; i < count; i++)
@@ -329,6 +342,36 @@ internal sealed class ImageSamplerBrush : Brush
                 int iy = Math.Clamp((int)Math.Floor(v - 1e-6), _sy, _sy + _sh - 1);
                 int p = ((iy * _image.Width) + ix) * 4;
                 (Texel(p) / Vector128.Create(255f)).CopyTo(o);
+            }
+        }
+    }
+
+    // What sampling gives on whole pixels, one source pixel for each: the same values bit for bit, edges repeated alike.
+    private void CopyRow(long column, long row, Span<float> rgba)
+    {
+        int iy = (int)Math.Clamp(row, _sy, _sy + _sh - 1);
+        ReadOnlySpan<uint> line = MemoryMarshal.Cast<byte, uint>(_image.Pixels.AsSpan(iy * _image.Width * 4, _image.Width * 4));
+        Span<Vector128<float>> pixels = MemoryMarshal.Cast<float, Vector128<float>>(rgba);
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            uint packed = line[(int)Math.Clamp(column + i, _sx, _sx + _sw - 1)];
+            Vector128<byte> bytes = Vector128.CreateScalarUnsafe(packed).AsByte();
+            Vector128<float> t = Vector128.ConvertToSingle(Vector128.WidenLower(Vector128.WidenLower(bytes)).AsInt32()) / Vector128.Create(255f);
+            uint alpha = packed >> 24;
+            if (!_smooth || alpha == 255)
+            {
+                pixels[i] = t;
+            }
+            else if (alpha == 0)
+            {
+                pixels[i] = default;
+            }
+            else
+            {
+                // Bilinear premultiplies and divides again, which does not give every channel back exactly.
+                float a = t.GetElement(3);
+                Vector128<float> sum = t.WithElement(3, 1f) * a;
+                pixels[i] = Vector128.Min(sum / Vector128.Create(a), Vector128<float>.One).WithElement(3, a);
             }
         }
     }

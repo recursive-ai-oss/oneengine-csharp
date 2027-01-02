@@ -317,7 +317,9 @@ public sealed partial class MutableDocument
     private readonly List<int> _ccPath = [];
     private static readonly List<ulong> s_noKeys = [];
     private readonly HashSet<ulong> _clSeen = [];
-    private readonly Dictionary<int, bool> _clMemo = [];
+    // Whether a slot is connected, as found by the classification under way: its number and the answer, so that nothing is cleared between two.
+    private int[] _clMemo = [];
+    private int _clPass;
     private readonly HashSet<ulong> _clClcSeen = [];
     private readonly List<ulong> _clSurvivors = [];
     private readonly List<InsertedNode> _clInserted = [];
@@ -357,7 +359,7 @@ public sealed partial class MutableDocument
     }
     private readonly Stack<int> _shStack = new();
 
-    private bool ConnectedKey(ulong key, Dictionary<int, bool> memo)
+    private bool ConnectedKey(ulong key)
     {
         if (!Alive(key))
         {
@@ -365,9 +367,10 @@ public sealed partial class MutableDocument
         }
 
         int slot = (int)(uint)key;
-        if (memo.TryGetValue(slot, out bool known))
+        int[] memo = _clMemo;
+        if (memo[slot] >> 1 == _clPass)
         {
-            return known;
+            return (memo[slot] & 1) != 0;
         }
 
         // Walk up until a node whose answer is known, then record the answer for the whole path, so a long chain costs one walk, not one per node.
@@ -383,9 +386,9 @@ public sealed partial class MutableDocument
                 break;
             }
 
-            if (memo.TryGetValue(x, out bool m))
+            if (memo[x] >> 1 == _clPass)
             {
-                result = m;
+                result = (memo[x] & 1) != 0;
                 break;
             }
 
@@ -408,13 +411,13 @@ public sealed partial class MutableDocument
 
         foreach (int s in path)
         {
-            memo[s] = result;
+            memo[s] = (_clPass << 1) | (result ? 1 : 0);
         }
 
         return result;
     }
 
-    private static bool IsSurvivor(IBaseline p, MutableDocument d, ulong key, Dictionary<int, bool> memo) => key != 0 && p.Attached(key) && d.ConnectedKey(key, memo);
+    private static bool IsSurvivor(IBaseline p, MutableDocument d, ulong key) => key != 0 && p.Attached(key) && d.ConnectedKey(key);
 
     private bool IsHtmlLink(int s) => _kind[s] == (byte)NodeKind.Element && _name[s] == _atomLink && _ns[s] == (byte)ElementNamespace.Html;
 
@@ -522,7 +525,20 @@ public sealed partial class MutableDocument
     private DocumentChanges Classify(IBaseline p, IReadOnlyList<ulong> candidates, long from, long to)
     {
         HashSet<ulong> seen = _clSeen;
-        Dictionary<int, bool> memo = _clMemo;
+        if (_clMemo.Length < _count)
+        {
+            _clMemo = new int[_kind.Length];
+        }
+        else if (_clPass == int.MaxValue >> 1)
+        {
+            Array.Clear(_clMemo);
+            _clPass = 0;
+        }
+
+        _clPass++;
+
+        // A commit lists each touched node once; what is gathered over several commits may repeat one.
+        bool repeats = p is not TxnBaseline;
         HashSet<ulong> clcSeen = _clClcSeen;
         List<InsertedNode> inserted = _clInserted;
         List<RemovedNode> removed = _clRemoved;
@@ -536,7 +552,6 @@ public sealed partial class MutableDocument
 
         // A call that threw part way would have left its work lists dirty.
         seen.Clear();
-        memo.Clear();
         clcSeen.Clear();
         survivors.Clear();
         inserted.Clear();
@@ -550,7 +565,7 @@ public sealed partial class MutableDocument
 
         void AddClc(ulong parentKey)
         {
-            if (parentKey != 0 && IsSurvivor(p, this, parentKey, memo) && clcSeen.Add(parentKey))
+            if (parentKey != 0 && IsSurvivor(p, this, parentKey) && clcSeen.Add(parentKey))
             {
                 clc.Add(HandleOf(parentKey));
             }
@@ -559,7 +574,7 @@ public sealed partial class MutableDocument
         for (int ci = 0; ci < candidates.Count; ci++)
         {
             ulong key = candidates[ci];
-            if (key == 0 || !seen.Add(key))
+            if (key == 0 || (repeats && !seen.Add(key)))
             {
                 continue;
             }
@@ -567,7 +582,7 @@ public sealed partial class MutableDocument
             int slot = (int)(uint)key;
             bool alive = Alive(key);
             bool baseAtt = p.Attached(key);
-            bool nowAtt = alive && ConnectedKey(key, memo);
+            bool nowAtt = alive && ConnectedKey(key);
             if (!baseAtt && !nowAtt)
             {
                 continue;
@@ -576,7 +591,7 @@ public sealed partial class MutableDocument
             if (baseAtt && !nowAtt)
             {
                 ulong bp = p.Parent(key);
-                if (bp != 0 && !ConnectedKey(bp, memo))
+                if (bp != 0 && !ConnectedKey(bp))
                 {
                     // Not a removal root (it left a subtree that is itself gone), but a sheet that was attached in the baseline is still lost.
                     if (sheets && SubtreeHasSheet(p, key))
@@ -783,12 +798,6 @@ public sealed partial class MutableDocument
         }
 
         Reset(seen);
-        memo.Clear();
-        if (memo.EnsureCapacity(0) > 4096)
-        {
-            memo.TrimExcess();
-        }
-
         Reset(clcSeen);
         survivors.Clear();
         return new DocumentChanges(from, to, TakeAll(inserted), TakeAll(removed), TakeAll(moved), TakeAll(attributes), TakeAll(classes), TakeAll(inline), TakeAll(text), TakeAll(clc), impact, false);

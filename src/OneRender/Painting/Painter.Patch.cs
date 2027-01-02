@@ -218,6 +218,7 @@ public sealed partial class Painter
 
         if (fr.PreClips > 0)
         {
+            _preClipped[f] = 1;
             for (int a = _tree.ParentOf(f); a >= 0 && (_jflags[a] & JBelow) == 0; a = _tree.ParentOf(a))
             {
                 _jflags[a] |= JBelow;
@@ -373,7 +374,8 @@ public sealed partial class Painter
             return false;
         }
 
-        if (!CulledStayAway(fragments, delta, layoutRan))
+        // With the two trees paired, the check waits until the records stand at the new numbers (Patch).
+        if (!mapped && !CulledStayAway(fragments, delta, layoutRan))
         {
             return Fail();
         }
@@ -551,6 +553,7 @@ public sealed partial class Painter
         }
 
         _ordBoxCount = 0;
+        BeginUnits();
         _patchSaid = Diagnostics.Items.Count;
         int reporters = mapped ? CountReporters() : 0;
         if (mapped && !MapFragments(delta!, in options))
@@ -558,6 +561,11 @@ public sealed partial class Painter
             // The records may be partly at their new places: nothing else may build on them.
             _shiftBroken = true;
             return false;
+        }
+
+        if (mapped && !CulledStayAway(_tree, delta, layoutRan, paired: true))
+        {
+            return Fail();
         }
 
         if (layoutRan && delta!.ShiftCount > 0 && !ShiftItems(delta, retained.Damage))
@@ -626,6 +634,11 @@ public sealed partial class Painter
             {
                 int i = delta.IndexAt(k);
                 byte dflags = delta.FlagsAt(k);
+                if (InUnit(i))
+                {
+                    continue;
+                }
+
                 if (i == 0 && !_canvasRect.Equals(CanvasRect(_vw, _vh)))
                 {
                     // The canvas background spans the root's border box and overflow and is painted outside any fragment's span.
@@ -644,10 +657,15 @@ public sealed partial class Painter
                     continue;
                 }
 
-                if ((dflags & LayoutDelta.BoxChanged) != 0 && ((_flags[i] & (FlagScroller | FlagSticky | FlagAnchor | FlagAtomic)) != 0 || (_jflags[i] & (JUnpatchable | JSpecial | JBelow | JDecoration | JOutline)) != 0))
+                if ((dflags & LayoutDelta.BoxChanged) != 0 && ((_flags[i] & (FlagScroller | FlagSticky | FlagAnchor)) != 0 || ((_flags[i] & FlagAtomic) != 0 && !IsUnscopedLeaf(i)) || (_jflags[i] & (JUnpatchable | JSpecial | JBelow | JDecoration | JOutline)) != 0))
                 {
                     // What the last paint recorded about the box (scroll entries, effects) belongs to the box that was replaced.
-                    return Fail();
+                    if (!RepaintContextOf(i))
+                    {
+                        return Fail();
+                    }
+
+                    continue;
                 }
 
                 if (dflags == LayoutDelta.OverflowOnly)
@@ -789,11 +807,23 @@ public sealed partial class Painter
             {
                 int x = _chain[--sp];
                 _rDone[x] = _rStamp;
+                if (InUnit(x))
+                {
+                    continue;
+                }
+
                 int said = Diagnostics.Items.Count;
+                byte flags = _flags[x];
+                long phase = _phaseOf[x];
                 if (!Reclassify(x) || Diagnostics.Items.Count != said)
                 {
-                    LastReclassifyFragment = x;
-                    return Fail();
+                    _flags[x] = flags;
+                    _phaseOf[x] = phase;
+                    if (Diagnostics.Items.Count != said || !RepaintContextOf(x))
+                    {
+                        LastReclassifyFragment = x;
+                        return Fail();
+                    }
                 }
             }
         }
@@ -805,10 +835,15 @@ public sealed partial class Painter
 
         // Paint them again over their old slots.
         DamageRegion damage = retained.Damage;
-        SnapshotRows(retained);
+        _snapActive = false;
+        if (_unitCount == 0)
+        {
+            SnapshotRows(retained);
+        }
+
         for (int k = 0; k < _rCount; k++)
         {
-            if (!Rewrite(_rList[k], damage))
+            if (!InUnit(_rList[k]) && !Rewrite(_rList[k], damage) && !RepaintContextOf(_rList[k]))
             {
                 LastReclassifyFragment = _rList[k];
                 _snapActive = false;
@@ -822,7 +857,16 @@ public sealed partial class Painter
             return Fail();
         }
 
-        DetectRowMove(retained);
+        if (_unitCount == 0)
+        {
+            DetectRowMove(retained);
+        }
+        else if (!PaintUnits(damage))
+        {
+            // Stretches may have moved under the records.
+            _shiftBroken = true;
+            return false;
+        }
 
         bool stickies = layoutRan && _hasSticky;
         if (stickies && !RemeasureStickies())
@@ -857,8 +901,9 @@ public sealed partial class Painter
     }
 
     // The root's items are the viewport's scroll transform and the body's (when its background went to the canvas) none: neither reads the box's size.
+    // The viewport is no box's clip, so content painted inside clips from further up says nothing about the root's own transform.
     private bool PaintsNothingOfItsOwn(int i) =>
-        _spanCount[i] == 0 || (i == 0 && _spanCount[i] == 1 && _spanStart[i] >= 0 && _list[_spanStart[i]].Kind == ItemKind.PushTransform && (_jflags[i] & ~JUnpatchable) == 0);
+        _spanCount[i] == 0 || (i == 0 && _spanCount[i] == 1 && _spanStart[i] >= 0 && _list[_spanStart[i]].Kind == ItemKind.PushTransform && (_jflags[i] & ~(JUnpatchable | JBelow)) == 0 && (_flags[i] & FlagClips) == 0);
 
     // The ids of a box's fragments carry the number of the fragment among those of its box, in tree order. A fragment that came to stand for another box (a node
     // was replaced or moved) changes the numbers of the fragments its new box already had, which stay where they were in an aligned layout.
@@ -1051,6 +1096,12 @@ public sealed partial class Painter
 
     private bool OutsideWholes(int f)
     {
+        // A context painted as a whole takes what it holds with it.
+        if (InUnit(f))
+        {
+            return true;
+        }
+
         // A stamp is left on the way up only when the whole walk ends well: the first walk that does not ends the patch.
         for (int a = f; a >= 0 && _wholeSeen[a] != _rStamp; a = _tree.ParentOf(a))
         {
@@ -1134,6 +1185,10 @@ public sealed partial class Painter
 
         return true;
     }
+
+    // A picture or other replaced content that was painted as a unit with no scope of its own and nothing inside: its items can be painted again alone.
+    private bool IsUnscopedLeaf(int f) => (_jflags[f] & ~JReported) == 0 && (_flags[f] & FlagStackingContext) == 0 && _tree.FirstChildOf(f) < 0
+        && (FragmentKind)_tree.KindOf(f) == FragmentKind.Box && _boxes.Make(_tree.BoxOf(f)).Kind == BoxKind.Replaced;
 
     // A collapsed table's borders are drawn from the boxes in it, over its blocks: any box painted again in a table has them drawn again.
     private bool RewriteTableBorders(LayoutDelta? delta, DamageRegion damage)
@@ -1243,13 +1298,29 @@ public sealed partial class Painter
     private bool MarkDecoratedText(int x, Box box)
     {
         // Text Decoration 3 section 2: a block inside an inline box splits it, and the block's text, though decorated, is not below the inline's fragments.
+        // That text is found under the block the inline stands in, which is looked through as far as a few hundred fragments.
+        int root = x, left = int.MaxValue;
         if (box.Kind == BoxKind.Inline && !HoldsOnlyInlines(box.Node))
         {
-            return false;
+            for (root = _tree.ParentOf(x); root >= 0 && IsAnonymousOrInline(root); root = _tree.ParentOf(root))
+            {
+            }
+
+            if (root < 0)
+            {
+                return false;
+            }
+
+            left = MaxSplitInlineText;
         }
 
-        for (int f = _tree.FirstChildOf(x); f >= 0;)
+        for (int f = _tree.FirstChildOf(root); f >= 0;)
         {
+            if (--left < 0)
+            {
+                return false;
+            }
+
             if ((_jflags[f] & (JSpecial | JWhole)) != 0)
             {
                 return false;
@@ -1261,7 +1332,7 @@ public sealed partial class Painter
             }
 
             int next = _tree.FirstChildOf(f);
-            while (next < 0 && f != x)
+            while (next < 0 && f != root)
             {
                 next = _tree.NextSiblingOf(f);
                 f = _tree.ParentOf(f);
@@ -1271,6 +1342,19 @@ public sealed partial class Painter
         }
 
         return true;
+    }
+
+    private const int MaxSplitInlineText = 512;
+
+    private bool IsAnonymousOrInline(int f)
+    {
+        if (_tree.BoxOf(f) < 0)
+        {
+            return true;
+        }
+
+        Box b = _boxes.Make(_tree.BoxOf(f));
+        return b.Node.IsNull || b.Kind == BoxKind.Inline;
     }
 
     // Whether every element in this one is inline level or out of flow, looking at no more than a few hundred nodes.

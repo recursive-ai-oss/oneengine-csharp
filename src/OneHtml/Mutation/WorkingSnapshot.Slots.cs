@@ -114,6 +114,7 @@ public sealed partial class MutableDocument
         var document = new Document(a, NamesForSnapshot(), s_emptySource, _mode, isFragment, documentElement, doctype, publicId, systemId, [])
         {
             ScriptingEnabled = _scripting,
+            ContentLanguage = _contentLanguage,
             SlotOrdered = true,
             Recycled = true,
             ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null,
@@ -212,6 +213,11 @@ public sealed partial class MutableDocument
 
     private void Rewrite(SlotColumns c, int slots, int n, bool withFacts, CancellationToken ct)
     {
+        // Arrays that last held a tree of this document written alone are blank but for the places that tree took.
+        bool blankButPlaced = ReferenceEquals(c.Of, this) && c.BlankFrom >= 0;
+        int blankFrom = c.BlankFrom;
+        c.BlankFrom = -1;
+
         // Nothing is to be read from arrays left half written.
         c.Of = null;
         Arena a = c.Arena;
@@ -224,9 +230,35 @@ public sealed partial class MutableDocument
         if (CollectTree(c, slots / SparseShare) is { } tree)
         {
             SparseVersions++;
-            BlankAbove(a, 0, n);
-            c.IndexOfSlot.AsSpan().Fill(-1);
-            c.Keys.AsSpan().Clear();
+            // Blanking what the last version placed costs what that tree did, not what the slots do.
+            if (blankButPlaced)
+            {
+                foreach (int s in c.Placed)
+                {
+                    Blank(c, s);
+                }
+
+                if (n > blankFrom)
+                {
+                    BlankAbove(a, blankFrom, n);
+                    c.IndexOfSlot.AsSpan(blankFrom, n - blankFrom).Fill(-1);
+                    c.Keys.AsSpan(blankFrom, n - blankFrom).Clear();
+                }
+
+                SparseReuses++;
+            }
+            else
+            {
+                BlankAbove(a, 0, n);
+                c.IndexOfSlot.AsSpan().Fill(-1);
+                c.Keys.AsSpan().Clear();
+                blankFrom = n;
+            }
+
+            c.Placed.Clear();
+            c.Placed.AddRange(tree);
+            c.BlankFrom = Math.Max(blankFrom, n);
+
             foreach (int s in tree)
             {
                 CopyNode(a, s);
@@ -259,6 +291,9 @@ public sealed partial class MutableDocument
     private void Patch(SlotColumns c, int slots, CancellationToken ct)
     {
         long since = c.BuiltAt;
+        // Holds again once the patch is whole.
+        int blankFrom = c.BlankFrom;
+        c.BlankFrom = -1;
         c.Of = null;
         Arena a = c.Arena;
         Stack<int> walk = c.Walk;
@@ -360,6 +395,13 @@ public sealed partial class MutableDocument
         }
 
         CopyAttrColumns(c, kept, rows);
+
+        // What the patch placed counts as taken too. The list is dropped once blanking by it would cost as much as blanking everything.
+        if (blankFrom >= 0 && c.Placed.Count + inTree.Count <= blankFrom)
+        {
+            c.Placed.AddRange(inTree);
+            c.BlankFrom = blankFrom;
+        }
     }
 
     // Whether the node is in the document's tree, shadow trees and template contents included.
@@ -437,8 +479,10 @@ public sealed partial class MutableDocument
     // The tree is written alone when it takes no more than one slot in this many.
     private const int SparseShare = 4;
 
-    // For tests: how many versions were written from the tree alone.
+    // For tests: how many versions were written from the tree alone, and how many of those over an earlier one of that kind.
     internal int SparseVersions { get; private set; }
+
+    internal int SparseReuses { get; private set; }
 
     // The document's tree, shadow trees and template contents included; null when it has more than <paramref name="most"/> nodes.
     private List<int>? CollectTree(SlotColumns c, int most)
@@ -736,6 +780,10 @@ internal sealed class SlotColumns
 
     public void See(int slot) => _seen[slot >> 6] |= 1UL << slot;
 
+    // For arrays that hold a tree written alone: the slots it took, and how far the places are blank but for those. -1 otherwise.
+    public readonly List<int> Placed = [];
+    public int BlankFrom = -1;
+
     // Arrays kept at their size for another version.
     public void Reuse() => MapTaken = false;
 
@@ -756,6 +804,7 @@ internal sealed class SlotColumns
         // The maps may be longer than the slots there are: what lies beyond reads as no node.
         if (IndexOfSlot.Length < nodes)
         {
+            BlankFrom = -1;
             IndexOfSlot = new int[nodes + (nodes >> 1) + 16];
             Keys = new ulong[IndexOfSlot.Length];
         }
@@ -767,6 +816,7 @@ internal sealed class SlotColumns
         }
 
         // A document that is loading grows at every version: generous room keeps that from new arrays each time.
+        BlankFrom = -1;
         int room = nodes + (nodes >> 1) + 16;
         a.Kind = new byte[room];
         a.Ns = new byte[room];

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Editing;
 
@@ -52,7 +53,27 @@ public sealed partial class MutableDocument
     }
     private bool _dirty;
 
+    // The last parent a walk below climbed to, and its answer, for the transaction: what a node that has not been touched answers does not
+    // change within one, and the children of one parent are asked about one after the other.
+    private int _walkedFrom;
+    private int _walkedTxn;
+    private bool _walkedAttached;
+
     private bool BaseAttachedWalk(int x)
+    {
+        int from = -1;
+        bool attached = BaseAttachedClimb(x, ref from);
+        if (from >= 0)
+        {
+            _walkedFrom = from;
+            _walkedTxn = _txn;
+            _walkedAttached = attached;
+        }
+
+        return attached;
+    }
+
+    private bool BaseAttachedClimb(int x, ref int from)
     {
         while (true)
         {
@@ -88,6 +109,16 @@ public sealed partial class MutableDocument
                 }
 
                 return false;
+            }
+
+            if (p == _walkedFrom && _walkedTxn == _txn && (uint)p < (uint)_baseAt.Length && _baseAt[p] == NotTouched)
+            {
+                return _walkedAttached;
+            }
+
+            if (from < 0)
+            {
+                from = p;
             }
 
             x = p;
@@ -476,6 +507,37 @@ public sealed partial class MutableDocument
         return false;
     }
 
+    // A meta pragma leaving the document, by itself or with its head, leaves the language it set behind.
+    private void KeepLanguagePragma(int n)
+    {
+        int top = n;
+        while (_parent[top] >= 0)
+        {
+            top = _parent[top];
+        }
+
+        if (top != 0)
+        {
+            return;
+        }
+
+        for (int c = _name[n] == _atomMeta ? n : _first[n]; c >= 0; c = _next[c])
+        {
+            if (_kind[c] == (byte)NodeKind.Element && _ns[c] == (byte)ElementNamespace.Html && _name[c] == _atomMeta
+                && string.Equals(AttrValueOf(c, "http-equiv"), "content-language", StringComparison.OrdinalIgnoreCase)
+                && AttrValueOf(c, "content") is { } value && DocumentIndex.LanguageOfPragma(value) is { } language)
+            {
+                _contentLanguage = language;
+                return;
+            }
+
+            if (c == n)
+            {
+                return;
+            }
+        }
+    }
+
     private void UnlinkFromParent(int n, bool moving = false)
     {
         int p = _parent[n];
@@ -515,6 +577,11 @@ public sealed partial class MutableDocument
         if (_parserForms is { Count: > 0 })
         {
             ResetParserForms(n);
+        }
+
+        if (!moving && _kind[n] == (byte)NodeKind.Element && (_name[n] == _atomMeta || _name[n] == _atomHead))
+        {
+            KeepLanguagePragma(n);
         }
 
         // A node taken out of template content is still a node of the template contents owner document until it is inserted elsewhere.
@@ -571,6 +638,7 @@ public sealed partial class MutableDocument
         _parent[n] = -1;
         _prev[n] = -1;
         _next[n] = -1;
+        _unlinks++;
         _dirty = true;
         if (fromTemplate)
         {
@@ -1125,7 +1193,30 @@ public sealed partial class MutableDocument
         return _next[n];
     }
 
+    // A parent found to be in the document (low half) and the count of unlinks when it was (high half): it stays there until a node is taken
+    // out of a parent. One field, so that threads reading a document side by side see the two together.
+    private long _connected = -1;
+    private int _unlinks;
+
     internal bool IsConnectedSlot(int slot)
+    {
+        int parent = _parent[slot];
+        long known = ((long)_unlinks << 32) | (uint)parent;
+        if (parent >= 0 && Volatile.Read(ref _connected) == known)
+        {
+            return true;
+        }
+
+        bool connected = ClimbsToDocument(slot);
+        if (connected && parent >= 0)
+        {
+            Volatile.Write(ref _connected, known);
+        }
+
+        return connected;
+    }
+
+    private bool ClimbsToDocument(int slot)
     {
         int x = slot;
         int steps = 0;
@@ -1331,6 +1422,26 @@ public sealed partial class MutableDocument
         }
 
         return -1;
+    }
+
+    // For a maker of an element that knows how many attributes it will have: rows for just those. Added one at a time, the first takes
+    // room for four, and rows no element uses are carried into every page version.
+    private void ReserveAttrs(int e, int count)
+    {
+        if (count <= 0 || count > _opt.MaxAttributesPerElement || _attrCap[e] != 0)
+        {
+            return;
+        }
+
+        if (_attrDead > _attrLive + AttrSlack)
+        {
+            CompactAttrs();
+        }
+
+        EnsureAttrs(count);
+        _attrStart[e] = _attrLen;
+        _attrCap[e] = count;
+        _attrLen += count;
     }
 
     private void AddAttrCore(int e, AttributeNamespace ns, int atom, ReadOnlySpan<char> value, int uriIdx = 0, int prefixPlus1 = 0)
@@ -1829,6 +1940,8 @@ public sealed partial class MutableDocument
             _scriptPositions.Remove(s);
         }
 
+        _parserScriptTexts?.Remove(s);
+
         if (_kind[s] == (byte)NodeKind.DocumentType)
         {
             _doctypeIds?.Remove(s);
@@ -1959,7 +2072,7 @@ public sealed partial class MutableDocument
         _liveEpoch++;
         if (_lrOn)
         {
-            LrRelease(order);
+            LrRelease();
         }
 
         // Remember which released nodes had a sheet-relevant node in their subtree, so a commit can still classify the removal after the

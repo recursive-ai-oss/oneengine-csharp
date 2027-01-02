@@ -230,7 +230,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     /// an <c>img</c> with a <c>srcset</c> and no <c>src</c> shows the first candidate of the <c>srcset</c>. The first candidate wins,
     /// whatever the descriptors say; its density descriptor divides the natural size.
     /// </summary>
-    /// <param name="element">The <c>img</c> element.</param>
+    /// <param name="element">The element; only an <c>img</c> has a choice.</param>
     /// <param name="address">The chosen address as written in the document.</param>
     /// <returns>False when the <c>src</c> attribute applies.</returns>
     public bool TryGetElementSource(RecursiveAI.OneHtml.Node element, out string address) => TryChooseSource(element, out address, out _);
@@ -242,6 +242,11 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     {
         address = string.Empty;
         density = 1;
+        if (!element.LocalName.Equals("img", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         RecursiveAI.OneHtml.Node parent = element.Parent;
         if (!parent.IsNull && parent.IsElement && parent.LocalName.Equals("picture", StringComparison.Ordinal))
         {
@@ -362,7 +367,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             }
         }
 
-        if (kind == ReplacedKind.Embedded && (!(width > 0) && !(height > 0) || GetSvg(info.Handle) is { RatioOnly: true }))
+        if (kind == ReplacedKind.Embedded && (!(width > 0) && !(height > 0) && GetSvg(info.Handle) is not { ZeroWidth: true, ZeroHeight: true } || GetSvg(info.Handle) is { RatioOnly: true }))
         {
             // An SVG document with no size of its own is 100% by 100% (SVG 2 §8.2): infinity tells layout to use the available width.
             width = height = double.PositiveInfinity;

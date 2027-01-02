@@ -27,15 +27,21 @@ public sealed partial class MutableDocument
     /// <summary>The document's compatibility mode (what <c>document.compatMode</c> reports): set by the parser from the doctype (or its absence), and by <c>DocumentInput.Open</c> to no-quirks. A document made from a parsed <see cref="Document"/> starts with that document's mode.</summary>
     public QuirksMode Mode => _mode;
 
-    // The parsers that hold handles to nodes of this document, told when one is adopted away. Weak: a dropped parser is not kept alive.
-    private List<WeakReference<TreeBuilder>>? _parsers;
+    // A parser that holds handles to nodes. True when one of the adopted nodes was among them.
+    internal interface IAdoptionListener
+    {
+        bool NodesAdopted(MutableDocument from, MutableDocument to, List<(int Old, int New)> pairs);
+    }
 
-    internal void ParserAttach(TreeBuilder parser)
+    // The parsers that hold handles to nodes of this document, told when one is adopted away. Weak: a dropped parser is not kept alive.
+    private List<WeakReference<IAdoptionListener>>? _parsers;
+
+    internal void ParserAttach(IAdoptionListener parser)
     {
         _parsers ??= [];
         for (int i = _parsers.Count - 1; i >= 0; i--)
         {
-            if (!_parsers[i].TryGetTarget(out TreeBuilder? held))
+            if (!_parsers[i].TryGetTarget(out IAdoptionListener? held))
             {
                 _parsers.RemoveAt(i);
             }
@@ -45,7 +51,7 @@ public sealed partial class MutableDocument
             }
         }
 
-        _parsers.Add(new WeakReference<TreeBuilder>(parser));
+        _parsers.Add(new WeakReference<IAdoptionListener>(parser));
     }
 
     // Called while src still has the originals.
@@ -56,9 +62,9 @@ public sealed partial class MutableDocument
             return;
         }
 
-        foreach (WeakReference<TreeBuilder> held in parsers)
+        foreach (WeakReference<IAdoptionListener> held in parsers)
         {
-            if (held.TryGetTarget(out TreeBuilder? parser) && parser.NodesAdopted(src, this, pairs))
+            if (held.TryGetTarget(out IAdoptionListener? parser) && parser.NodesAdopted(src, this, pairs))
             {
                 ParserAttach(parser);
             }
@@ -146,6 +152,8 @@ public sealed partial class MutableDocument
         return s;
     }
 
+    internal void ParserReserveAttributes(int e, int count) => ReserveAttrs(e, count);
+
     // DOM 4.9 "append an attribute": the element is new, so no observer can see it and nothing is journaled.
     internal void ParserAddAttribute(int e, AttributeNamespace ns, int atom, ReadOnlySpan<char> value)
     {
@@ -171,6 +179,36 @@ public sealed partial class MutableDocument
 
     // Parser-inserted script elements only; scripts are few, so a table rather than a column.
     private Dictionary<int, SourcePosition>? _scriptPositions;
+    private Dictionary<int, string>? _parserScriptTexts;
+
+    internal string? ParserScriptTextOf(int s) => _parserScriptTexts?.GetValueOrDefault(s);
+
+    // Keeps the parser's text of a script only when the element's child text is no longer it.
+    internal void ParserNoteScriptText(int s, ReadOnlySpan<char> parserText)
+    {
+        int at = 0;
+        for (int c = _first[s]; c >= 0; c = _next[c])
+        {
+            if (_kind[c] != (byte)NodeKind.Text)
+            {
+                continue;
+            }
+
+            ReadOnlySpan<char> data = DataSpanOf(c);
+            if (!parserText[at..].StartsWith(data, StringComparison.Ordinal))
+            {
+                at = -1;
+                break;
+            }
+
+            at += data.Length;
+        }
+
+        if (at != parserText.Length)
+        {
+            (_parserScriptTexts ??= [])[s] = parserText.ToString();
+        }
+    }
 
     internal void ParserSetScriptPosition(int s, SourcePosition position) => (_scriptPositions ??= [])[s] = position;
 
@@ -180,6 +218,14 @@ public sealed partial class MutableDocument
     // Adoption copies the node into another document's store; the position goes with it (cloning and importing do not).
     private void TakeScriptPositions(MutableDocument src, List<(int Old, int New)> pairs)
     {
+        foreach ((int old, int nw) in pairs)
+        {
+            if (src.ParserScriptTextOf(old) is { } text)
+            {
+                (_parserScriptTexts ??= [])[nw] = text;
+            }
+        }
+
         if (src._scriptPositions is null)
         {
             return;
