@@ -174,8 +174,20 @@ public sealed partial class InteractivePage
         StartWaitingAnimations();
         if (_page.Motion is { HasPendingWork: true } motion)
         {
+            // What starts here takes its start from a progress timeline, which the frame may have read before the page last scrolled.
+            if (TimelinesStale)
+            {
+                RefreshTimelineKeys();
+                motion.UpdateTimelines();
+            }
+
             motion.RunPendingTasks();
             motion.RunMicrotasks();
+            // Such an animation starts part of the way along, so its effect shows from now on.
+            if (motion.ProgressCount > 0)
+            {
+                ShowMotion(motion);
+            }
         }
 
         if (_page.Styled.Frames is { } frames)

@@ -245,7 +245,8 @@ internal sealed partial class AnimationController
     {
         double length = Math.Max(binding.RangeEnd - binding.RangeStart, 0);
         double iterations = a.Iterations;
-        if (binding.DurationAuto)
+        // An endless iteration has no proportion to the others, so it fills the range as an automatic one does.
+        if (binding.DurationAuto || double.IsPositiveInfinity(binding.Duration))
         {
             a.Delay = 0;
             a.EndDelay = 0;

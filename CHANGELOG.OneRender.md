@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (scroll-driven animations)
+
+- A view timeline effect that ends where the scroll range starts, part of the way through the timeline, is over there.
+- An infinite iteration duration on a progress timeline fills the timeline like an automatic one.
+- An animation that becomes ready at the end of a frame reads its progress timeline as the page is scrolled then, and shows from there.
+- Reversing at a playback rate of 0 on a progress timeline holds no time.
+- A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
+- Setting the target of a script animation makes no style change event.
+- A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
 ### Fixed (top scrollbar gutter of a vertical root)
 
 - Content that scrolls into the gutter a vertical root keeps at the top of the viewport is no longer painted there (CSS Overflow 4 section 4).

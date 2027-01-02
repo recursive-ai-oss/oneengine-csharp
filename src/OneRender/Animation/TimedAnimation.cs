@@ -195,10 +195,10 @@ internal abstract class TimedAnimation
     public double CurrentTime => CurrentTimeAt(Owner.Clock);
 
     /// <summary>
-    /// Web Animations 2, "at timeline boundary": the scroll position is at an end of its range and the current time is what the timeline
+    /// Web Animations 2, "at timeline boundary": the scroll position is at the end of its range the animation plays towards and the current time is what the timeline
     /// gives there, not a time held short of it.
     /// </summary>
-    public bool AtTimelineBoundary => Progress is { AtLimit: true } p
+    public bool AtTimelineBoundary => Progress is { } p && p.AtLimit(Rate)
         && (double.IsNaN(StartTime) || Math.Abs(((p.Time - StartTime) * Rate) - CurrentTime) < 1e-5);
 
     /// <summary>The play state (§4.4.17).</summary>
@@ -658,11 +658,9 @@ internal abstract class TimedAnimation
         if (Progress is { AutoAlign: true } aligned && (kind == PendingKind.Play || double.IsNaN(HoldTime)))
         {
             double rate = EffectiveRate;
+            // Scroll Animations 1, "calculating an auto-aligned start time": nothing is held, also at a playback rate of 0.
             StartTime = rate >= 0 ? aligned.RangeStart : aligned.RangeEnd;
-            if (rate != 0)
-            {
-                HoldTime = double.NaN;
-            }
+            HoldTime = double.NaN;
         }
 
         if (kind == PendingKind.Play && Progress is { AutoAlign: true })
