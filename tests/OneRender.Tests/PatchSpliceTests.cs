@@ -1,5 +1,9 @@
+using System;
 using System.Globalization;
 using System.Linq;
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Painting;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -117,6 +121,63 @@ public sealed class PatchSpliceTests
         popup.SetAttribute("style", "opacity:.5");
         view.Check(null, "removed inside");
         TouchTheRest(view, "after", 3);
+    }
+
+    // The visited colors are put on for the paint of a patch as for a full one, and taken off again after it.
+    [Fact]
+    public void AVisitedLinkInAContextThatComesAndGoesShowsItsVisitedColor()
+    {
+        const string Link = "<style>a{display:block;height:12px;background:#ff0000;text-decoration:none}a:visited{background-color:#00ff00}</style>";
+        var view = new PatchReachTests.View(Style + Link + "<p id=head style='background:#eee'>head</p>" + Filler + Article + "<div id=into></div>", visited: true);
+        foreach (string style in new[] { "opacity:.5", "" })
+        {
+            MutableNode popup = view.Document.CreateElement("div"), link = view.Document.CreateElement("a"), plain = view.Document.CreateElement("a");
+            popup.SetAttribute("class", "pop");
+            popup.SetAttribute("style", style);
+            link.SetAttribute("href", "one");
+            link.AppendChild(view.Document.CreateTextNode("visited"));
+            popup.AppendChild(link);
+            int units = view.Painter.SplicedUnits;
+            view.Element("body").AppendChild(popup);
+            view.Check(true, "added " + style);
+            popup.SetAttribute("style", "opacity:1");
+            view.Check(true, "opaque");
+            Assert.True(style.Length == 0 || view.Painter.SplicedUnits > units, "the popup was not painted as a whole");
+
+            // A link outside any popup is added by the other path.
+            plain.SetAttribute("href", "two");
+            view.Element("#into").AppendChild(plain);
+            view.Check(true, "added beside");
+            AssertColors(view, visited: true);
+            popup.Remove();
+            view.Check(true, "removed");
+            plain.Remove();
+            view.Check(true, "removed beside");
+        }
+    }
+
+    // The list holds the visited color, and a paint that puts none on finds the unvisited one on the boxes.
+    private static void AssertColors(PatchReachTests.View view, bool visited)
+    {
+        Assert.Equal(visited, Shows(view.List.Current, 0, 255));
+        Assert.False(Shows(view.List.Current, 255, 0), "a link was painted unvisited");
+        var unswapped = new DisplayList();
+        new Painter { UnvisitedOnly = true }.Paint(view.Page.Page.Fragments, unswapped, new PaintOptions(400, 300) { Fonts = FontProviders.CreateDefault(), Scroll = view.Page.Page.Scroll });
+        Assert.False(Shows(unswapped, 0, 255), "the visited colors were left on the boxes");
+    }
+
+    private static bool Shows(DisplayList list, byte red, byte green)
+    {
+        byte[] pixels = DisplayListRasterizer.Render(list, 400, 300, new RasterOptions()).Pixels;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i] == red && pixels[i + 1] == green && pixels[i + 2] == 0 && pixels[i + 3] == 255)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [Fact]

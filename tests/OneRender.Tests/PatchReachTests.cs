@@ -26,11 +26,11 @@ public sealed class PatchReachTests
 
         public RetainedDisplayList List { get; } = new();
 
-        public View(string html)
+        public View(string html, bool visited = false)
         {
             var fonts = FontProviders.CreateDefault();
             Document = MutableDocument.Parse("<!DOCTYPE html>" + html);
-            Page = InteractivePage.Create(Document, new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H, Scrollbars = Layout.ScrollbarMode.Hidden }, null);
+            Page = InteractivePage.Create(Document, new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H, Scrollbars = Layout.ScrollbarMode.Hidden, VisitedLinks = visited ? _ => true : null }, null);
             _options = new PaintOptions(W, H) { Fonts = fonts, Scroll = Page.Page.Scroll };
             Page.Repaint(Painter, List, in _options);
         }
