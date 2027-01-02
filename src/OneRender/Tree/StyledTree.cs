@@ -179,6 +179,9 @@ public sealed partial class StyledTree : IStyleHolder
     /// <summary>Reads the definitions of an SVG file that a url() with a fragment names (see <c>HtmlFrontEnd.ReferencedSvg</c>).</summary>
     internal Func<string, SvgReferenceFile?>? ReferencedSvg { get; set; }
 
+    // The address of the SVG file a url(file.svg#id) names while the host is still loading it; null otherwise.
+    internal Func<string, string?>? PendingSvgFile { get; set; }
+
     /// <summary>Shapes of the document's inline svgs by id, as path data, for <c>offset-path: url(#id)</c>.</summary>
     internal Dictionary<string, string> OffsetShapes { get; } = new(StringComparer.Ordinal);
 
@@ -1447,12 +1450,12 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalH[idx] /= by;
     }
 
-    internal void SetNatural(int idx, double w, double h)
+    internal void SetNatural(int idx, double w, double h, byte statedZero = 0)
     {
         _naturalW[idx] = w;
         _naturalH[idx] = h;
         _naturalDefault[idx] = false;
-        _naturalZero[idx] = 0;
+        _naturalZero[idx] = statedZero;
     }
 
     /// <summary>Gives replaced content its natural size: the host's answer, else the HTML defaults.</summary>

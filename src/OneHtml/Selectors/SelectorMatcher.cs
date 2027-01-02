@@ -2394,7 +2394,7 @@ internal static class SelectorMatcher
                     return true;
                 }
 
-                if (topLayerStops && IsTopLayer(ref c, i))
+                if (topLayerStops && (IsTopLayer(ref c, i) || IsPickerContent(ref c, i)))
                 {
                     return false;
                 }
@@ -2410,7 +2410,7 @@ internal static class SelectorMatcher
                 return true;
             }
 
-            if (topLayerStops && IsTopLayer(ref c, i))
+            if (topLayerStops && (IsTopLayer(ref c, i) || IsPickerContent(ref c, i)))
             {
                 return false;
             }
@@ -2422,6 +2422,33 @@ internal static class SelectorMatcher
     /// <summary>Whether the element is in the top layer: a popover that is showing, a modal dialog or a fullscreen element (CSS Positioned Layout 4 section 5.2).</summary>
     private static bool IsTopLayer(ref MatchCtx c, int index) =>
         c.State?.FormState is { HasTopLayer: true } f && c.A.Kind[index] == (byte)NodeKind.Element && FormStateOverrides.InTopLayer(f.Get(index));
+
+    /// <summary>
+    /// Whether the element is what an open select shows in its picker: a child of the select that is not its button. The picker is a popover,
+    /// so pointing at what is in it does not point at the select.
+    /// </summary>
+    private static bool IsPickerContent(ref MatchCtx c, int index)
+    {
+        int parent = c.A.Parent[index];
+        if (parent < 0 || c.State?.FormState is not { } form || c.A.Kind[parent] != (byte)NodeKind.Element || c.A.Kind[index] != (byte)NodeKind.Element)
+        {
+            return false;
+        }
+
+        Node select = c.Doc.GetNode(parent);
+        if (select.Namespace != ElementNamespace.Html || select.LocalName != "select" || FormStateOverrides.OpenOf(form.Get(parent)) is not true)
+        {
+            return false;
+        }
+
+        Node first = select.FirstChild;
+        while (!first.IsNull && !first.IsElement)
+        {
+            first = first.NextSibling;
+        }
+
+        return first.Index != index || first.LocalName != "button";
+    }
 
     /// <summary>
     /// A shadow host matches <c>:focus</c> while an element of its shadow tree, at any depth of nested shadow trees, holds focus (Selectors 4 on

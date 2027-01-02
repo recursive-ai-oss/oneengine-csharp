@@ -45,7 +45,7 @@ internal static partial class PropertyAnimator
         for (int i = 0; i < n; i++)
         {
             PositionAxis x = a[i % a.Length], y = b[i % b.Length];
-            if (x.FromEnd != y.FromEnd || !LengthLike(x.Offset, false) || !LengthLike(y.Offset, false))
+            if (!LengthLike(x.Offset, false) || !LengthLike(y.Offset, false))
             {
                 return false;
             }
@@ -70,8 +70,10 @@ internal static partial class PropertyAnimator
         for (int i = 0; i < n; i++)
         {
             BackgroundSizeSpec x = a[i % a.Length], y = b[i % b.Length];
-            if (x.Kind != BackgroundSizeKind.Explicit || y.Kind != BackgroundSizeKind.Explicit
-                || !SizeSideInterpolable(x.Width, y.Width) || !SizeSideInterpolable(x.Height, y.Height))
+
+            // A cover or contain item stays as it is beside the same keyword, and the other items of the list still interpolate.
+            if (x.Kind != y.Kind
+                || (x.Kind == BackgroundSizeKind.Explicit && (!SizeSideInterpolable(x.Width, y.Width) || !SizeSideInterpolable(x.Height, y.Height))))
             {
                 return false;
             }
@@ -93,11 +95,39 @@ internal static partial class PropertyAnimator
         for (int i = 0; i < n; i++)
         {
             PositionAxis x = a[i % a.Length], y = b[i % b.Length];
+            if (x.FromEnd != y.FromEnd)
+            {
+                (x, y) = (AxisFromStart(x), AxisFromStart(y));
+            }
+
             r[i] = new PositionAxis(LerpOffset(x.Offset, y.Offset, t), x.FromEnd);
         }
 
         return r;
     }
+
+    // An offset from the right or bottom edge written from the left or top one, so that offsets from opposite edges can be combined
+    // (CSS Backgrounds 3 section 3.6: right 20px is calc(100% - 20px)).
+    private static PositionAxis AxisFromStart(PositionAxis axis)
+    {
+        if (!axis.FromEnd)
+        {
+            return axis;
+        }
+
+        Length offset = axis.Offset;
+        if (offset.Kind == LengthKind.Percent)
+        {
+            return new PositionAxis(new Length(LengthKind.Percent, 100 - offset.Value), false);
+        }
+
+        return ParseOffset("calc(100% - " + UnzoomedCss(offset) + ")") is { } from ? new PositionAxis(from, false) : axis;
+    }
+
+    private static Length? ParseOffset(string text) =>
+        CssQuantity.TryParse(CssTree.ParseComponentValueList(text).Values, QuantityKinds.LengthPercentage, out CssQuantity q)
+            ? new Length(LengthKind.Calc, 0, new CalcValue(q, LengthContext.Default, AnimZoom))
+            : null;
 
     // A position keeps its percentage term when it is zero, calc(0% + 5px): the two refer to different boxes.
     private static Length LerpOffset(Length a, Length b, double t)
@@ -114,10 +144,9 @@ internal static partial class PropertyAnimator
             return a;
         }
 
-        string text = "calc(" + UnzoomedCss(a) + " * " + CssText.Number(1 - t) + " + " + UnzoomedCss(b) + " * " + CssText.Number(t) + ")";
-        return CssQuantity.TryParse(CssTree.ParseComponentValueList(text).Values, QuantityKinds.LengthPercentage, out CssQuantity q)
-            ? new Length(LengthKind.Calc, 0, new CalcValue(q, LengthContext.Default, AnimZoom))
-            : LerpLength(a, b, t, false);
+        // The zero percentage is written as 0% whatever its weight is (a weight below zero would write -0%).
+        (Length px, double weight) = a.Kind == LengthKind.Px ? (a, 1 - t) : (b, t);
+        return ParseOffset("calc(0% + " + UnzoomedCss(px) + " * " + CssText.Number(weight) + ")") ?? LerpLength(a, b, t, false);
     }
 
     private static BackgroundSizeSpec[] LerpSizes(BackgroundSizeSpec[] a, BackgroundSizeSpec[] b, double t)
@@ -127,7 +156,7 @@ internal static partial class PropertyAnimator
         for (int i = 0; i < n; i++)
         {
             BackgroundSizeSpec x = a[i % a.Length], y = b[i % b.Length];
-            r[i] = new BackgroundSizeSpec(BackgroundSizeKind.Explicit, LerpSizeSide(x.Width, y.Width, t), LerpSizeSide(x.Height, y.Height, t));
+            r[i] = x.Kind != BackgroundSizeKind.Explicit ? x : new BackgroundSizeSpec(BackgroundSizeKind.Explicit, LerpSizeSide(x.Width, y.Width, t), LerpSizeSide(x.Height, y.Height, t));
         }
 
         return r;
@@ -141,7 +170,13 @@ internal static partial class PropertyAnimator
             var r = new PositionAxis[CommonLength(a.Length, b.Length)];
             for (int i = 0; i < r.Length; i++)
             {
-                r[i] = new PositionAxis(AddLengths(a[i % a.Length].Offset, b[i % b.Length].Offset, false), a[i % a.Length].FromEnd);
+                PositionAxis x = a[i % a.Length], y = b[i % b.Length];
+                if (x.FromEnd != y.FromEnd)
+                {
+                    (x, y) = (AxisFromStart(x), AxisFromStart(y));
+                }
+
+                r[i] = new PositionAxis(AddLengths(x.Offset, y.Offset, false), x.FromEnd);
             }
 
             return r;
@@ -153,7 +188,7 @@ internal static partial class PropertyAnimator
             for (int i = 0; i < r.Length; i++)
             {
                 BackgroundSizeSpec x = a[i % a.Length], y = b[i % b.Length];
-                r[i] = new BackgroundSizeSpec(BackgroundSizeKind.Explicit,
+                r[i] = x.Kind != BackgroundSizeKind.Explicit ? x : new BackgroundSizeSpec(BackgroundSizeKind.Explicit,
                     x.Width.Kind == LengthKind.Auto ? x.Width : AddLengths(x.Width, y.Width, true),
                     x.Height.Kind == LengthKind.Auto ? x.Height : AddLengths(x.Height, y.Height, true));
             }

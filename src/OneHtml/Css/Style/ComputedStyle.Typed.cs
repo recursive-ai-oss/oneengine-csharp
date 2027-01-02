@@ -642,7 +642,7 @@ public sealed partial class ComputedStyle
             "dynamic-range-limit" => DynamicRangeLimit.TryParse(text, out DynamicRangeLimit range) ? range.ToString() : text,
             "text-decoration-line" => DecorationLineText(text),
             // CSS Values 4 section 10.9: a math function for an integer rounds to the nearest one, halves towards positive infinity.
-            "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
+            "z-index" or "order" or "column-count" or "orphans" or "widows" or "reading-order" when text.Contains('.', StringComparison.Ordinal)
                 && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
             // Flexbox 2 section 6.1: <integer [1,∞]>; a calculation is clamped into the range.
             "flex-line-count" when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double lines) => Math.Max(1, Math.Floor(lines + 0.5)).ToString("0", CultureInfo.InvariantCulture),
@@ -836,12 +836,13 @@ public sealed partial class ComputedStyle
                 {
                     // A list of animation or transition values is written with a comma and a space between the items, whatever the author wrote, a duration
                     // or delay in the canonical unit of times, seconds (CSS Values 4 section 7.2), and a timing function in its canonical form. An `auto`
-                    // animation duration reads 0s, as in Chrome (CSS Animations 1 section 3.8).
+                    // animation duration reads 0s while the only timeline is the document's, as in Chrome (CSS Animations 2 section 3.2).
                     bool times = name is "animation-delay" or "animation-duration" or "transition-delay" or "transition-duration";
                     bool timing = name.EndsWith("-timing-function", StringComparison.Ordinal);
                     if ((times && text != "0s") || timing || text.IndexOf(',', StringComparison.Ordinal) > 0)
                     {
-                        text = string.Join(", ", SplitLayers(text).Select(item => times ? (item == "auto" ? "0s" : InSeconds(item)) : timing ? CanonicalTiming(item) : item));
+                        bool keepAuto = name == "animation-duration" && text.Contains("auto", StringComparison.Ordinal) && GetComputedValue("animation-timeline") != "auto";
+                        text = string.Join(", ", SplitLayers(text).Select(item => times ? (item == "auto" ? (keepAuto ? item : "0s") : InSeconds(item)) : timing ? CanonicalTiming(item) : item));
                     }
                 }
 

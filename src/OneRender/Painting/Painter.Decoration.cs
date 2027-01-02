@@ -2023,7 +2023,7 @@ public sealed partial class Painter
         zoom == 1 ? info : info with { Width = info.Width * zoom, Height = info.Height * zoom };
 
     // CSS Viewport 1 §4: the natural size of an image is multiplied by the used zoom of the element that draws it.
-    private bool TryImage(string address, out ImageInfo info, bool storedOrientation = false, double zoom = 1, bool ownPicture = false, bool awaited = false)
+    private bool TryImage(string address, out ImageInfo info, bool storedOrientation = false, double zoom = 1, bool ownPicture = false, bool awaited = false, bool styleImage = false)
     {
         info = default;
         bool supplied = _images is not null && _images.TryGetImage(address, storedOrientation, out info);
@@ -2034,7 +2034,8 @@ public sealed partial class Painter
             return true;
         }
 
-        if (!awaited)
+        // An img element says through its own members that it is loading; any other picture is a style's.
+        if (!awaited && !((styleImage || !ownPicture) && NotePendingImage(address)))
         {
             Diagnostics.Add(DiagnosticKind.MissingResource, "an image was not supplied by the host");
         }
@@ -2371,7 +2372,10 @@ public sealed partial class Painter
             }
 
             pos[m] = p;
-            _stopColor[m] = s.Color;
+
+            // A color-mix() or relative color over currentcolor is computed here, so that it chooses the interpolation space below like the
+            // same color written out (CSS Color 4 section 12.1).
+            _stopColor[m] = s.Color.IsFunctionOfCurrentColor ? s.Color.Resolve(new ColorValue(cur.R, cur.G, cur.B, cur.A)) : s.Color;
             m++;
         }
 

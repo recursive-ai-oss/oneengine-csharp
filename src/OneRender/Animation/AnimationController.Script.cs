@@ -483,6 +483,12 @@ internal sealed partial class AnimationController
                 RebuildTouched(ce);
             }
 
+            // A finished animation given a later end is sampled by the frames again, which report its new phase (CSS Animations 1 section 4.2).
+            if (t is AnimationInstance revived)
+            {
+                revived.Finished = false;
+            }
+
             SampleElement(ce, Clock, true);
             AddChanged(ce.NodeIndex);
             _opsLevel = MotionLevel.Layout;

@@ -16,6 +16,16 @@ public sealed partial class HtmlFrontEnd
     // Made once: a delegate made at every build would be an allocation on the rebuild path.
     private Func<string, SvgReferenceFile?>? _referencedSvg;
 
+    private Func<string, string?>? _pendingSvgFile;
+
+    // The address of the file url names, when ReferencedSvg found none and the host says it is still on its way.
+    private string? PendingSvgFile(string url)
+    {
+        int hash = url.IndexOf('#', StringComparison.Ordinal);
+        return hash > 0 && _tree.Lookups is { } resolver && SpriteAddress(url[..hash]) is { } address && _spriteMissing.Contains(address)
+            && resolver.IsSvgPending(address) ? address : null;
+    }
+
     /// <summary>The definitions of the file that <paramref name="url"/> names before its <c>#</c>, or null when there is no such file.</summary>
     internal SvgReferenceFile? ReferencedSvg(string url)
     {

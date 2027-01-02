@@ -122,8 +122,7 @@ internal sealed partial class StyleEngine
             return;
         }
 
-        bool listBox = el.HasAttribute("multiple")
-            || (el.GetAttribute("size") is { } size && int.TryParse(size, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) && rows > 1);
+        bool listBox = IsListBox(el);
         sources.Add((InlineRule(listBox ? BaseSelectListBox : BaseSelectDropDown, DeclarationKind.Sheet)!, BaseSelectSpecificity));
         if (ElementState.IsDisabled(el, options?.State?.FormState))
         {
@@ -143,7 +142,8 @@ internal sealed partial class StyleEngine
     // Whether the node is the element or inside it, as :hover and :active count it.
     private static bool Holds(Node el, Node inner)
     {
-        for (Node n = inner; !n.IsNull; n = n.Parent)
+        // Pointing into the picker of an open select does not point at the select.
+        for (Node n = inner; !n.IsNull && !IsShownInPicker(n, el); n = n.Parent)
         {
             if (n.Index == el.Index && n.Equals(el))
             {
@@ -153,4 +153,7 @@ internal sealed partial class StyleEngine
 
         return false;
     }
+
+    private static bool IsShownInPicker(Node n, Node select) =>
+        n.IsElement && n.Parent.Equals(select) && n.LocalName != "button";
 }

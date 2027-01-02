@@ -599,7 +599,20 @@ public sealed partial class BlockLayoutEngine
     private int PopoverInvokerOf(RecursiveAI.OneHtml.Document doc, StyledNode node, int query)
     {
         RecursiveAI.OneHtml.Node el = doc.GetNode(node.SourceIndex);
-        if (el.IsNull || !el.IsElement || !FocusRules.TryGetAttribute(el, "popover", out _) || !FocusRules.TryGetAttribute(el, "id", out ReadOnlySpan<char> id) || id.IsEmpty)
+        if (el.IsNull || !el.IsElement || !FocusRules.TryGetAttribute(el, "popover", out _))
+        {
+            return -1;
+        }
+
+        // HTML: the source a popover was shown with is its implicit anchor. A host that keeps them says what it was.
+        if (RecursiveAI.OneHtml.Events.ShadowDom.TryGetKeptPopoverInvoker(el, out RecursiveAI.OneHtml.Node kept))
+        {
+            StyledNode source = kept.IsNull ? default : _boxes.Styled.FindBySource(kept.Index);
+            Box anchor = source.IsNull ? default : _boxes.PrincipalBox(source);
+            return !anchor.IsNull && AcceptableAnchor(anchor.Index, query, null) ? anchor.Index : -1;
+        }
+
+        if (!FocusRules.TryGetAttribute(el, "id", out ReadOnlySpan<char> id) || id.IsEmpty)
         {
             return -1;
         }

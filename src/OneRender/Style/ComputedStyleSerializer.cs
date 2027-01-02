@@ -522,6 +522,12 @@ public static class ComputedStyleSerializer
 
                 break;
             case "line-height":
+                // A native drop-down or button input keeps a normal line whatever was declared (observed in Chrome).
+                if (node.Values.Control is Forms.ControlKind.SelectMenu or Forms.ControlKind.ButtonInput && node.Values.LineHeight.Equals(Length.Normal))
+                {
+                    return "normal";
+                }
+
                 if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double factor))
                 {
                     return Px(factor * node.Values.FontSize);
@@ -717,14 +723,6 @@ public static class ComputedStyleSerializer
             case "letter-spacing":
                 // CSS Text 4: a percentage stays a percentage in the computed value (of the font size of the element it is read on); layout uses the px.
                 return source.GetPropertyValue(property) is { Length: > 1 } ls && ls[^1] == '%' && !ls.Contains('(', StringComparison.Ordinal) ? ls : engine;
-            case "animation-duration":
-                // Animations 2 §3.2: an auto duration only shows while a scroll or view timeline drives the animation; Chrome reads 0s otherwise.
-                if (engine.Contains("auto", StringComparison.Ordinal) && source.GetPropertyValue("animation-timeline") == "auto")
-                {
-                    return engine.Replace("auto", "0s", StringComparison.Ordinal);
-                }
-
-                return engine == "0s" && source.GetPropertyValue(property) == "auto" && source.GetPropertyValue("animation-timeline") is { Length: > 0 } tl && tl != "auto" ? "auto" : engine;
             case "font-kerning":
                 return source.GetPropertyValue(property) is "auto" or "normal" or "none" ? source.GetPropertyValue(property) : engine;
             case "font-family":

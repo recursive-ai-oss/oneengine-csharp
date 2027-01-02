@@ -29,6 +29,11 @@ internal static class PseudoNames
         PseudoElementKind.DetailsContentAfter => "details-content::after",
         PseudoElementKind.DetailsContentFirstLetter => "details-content::first-letter",
         PseudoElementKind.DetailsContentFirstLine => "details-content::first-line",
+        PseudoElementKind.PickerBefore => "picker::before",
+        PseudoElementKind.PickerAfter => "picker::after",
+        PseudoElementKind.PickerFirstLetter => "picker::first-letter",
+        PseudoElementKind.PickerFirstLine => "picker::first-line",
+        PseudoElementKind.PickerBackdrop => "picker::backdrop",
         PseudoElementKind.WebkitColorSwatchWrapper => "-webkit-color-swatch-wrapper",
         PseudoElementKind.WebkitColorSwatch => "-webkit-color-swatch",
         PseudoElementKind.WebkitInnerSpinButton => "-webkit-inner-spin-button",
@@ -126,10 +131,17 @@ internal static class PseudoNames
             return parts[^1].Name is "before" or "after" or "first-letter" or "first-line" ? ["details-content::" + parts[^1].Name] : [];
         }
 
-        // A pseudo-element of a picker has no box of its own.
+        // A custom highlight of a picker's own text, looked up under a name no style sheet can write.
+        if (parts.Length >= 2 && parts[^1] is { Kind: SimpleKind.PseudoElement, Name: "highlight", Strings: { Length: 1 } highlighted }
+            && parts[^2] is { Kind: SimpleKind.PseudoElement, Name: "picker" })
+        {
+            return [HighlightIndexName("picker::" + highlighted[0])];
+        }
+
+        // The generated boxes, first letter and first line of a picker are styles of their own; nothing else after ::picker() is served.
         if (parts.Length >= 2 && parts[^1].Kind == SimpleKind.PseudoElement && parts[^2] is { Kind: SimpleKind.PseudoElement, Name: "picker" })
         {
-            return [];
+            return parts[^1].Name is "before" or "after" or "first-letter" or "first-line" or "backdrop" ? ["picker::" + parts[^1].Name] : [];
         }
 
         // ::before::marker and ::after::marker are the markers of generated boxes, a style of their own (CSS Pseudo-Elements 4 section 4.2).
@@ -259,7 +271,7 @@ internal static class PseudoNames
         PseudoElementKind.WebkitColorSwatchWrapper or PseudoElementKind.WebkitColorSwatch => ElementState.GetInputType(element) != InputType.Color,
         PseudoElementKind.WebkitInnerSpinButton => ElementState.GetInputType(element) != InputType.Number,
         PseudoElementKind.WebkitSearchCancelButton => ElementState.GetInputType(element) != InputType.Search,
-        PseudoElementKind.Picker or PseudoElementKind.PickerIcon => !IsHtmlElement(element, "select"),
+        PseudoElementKind.Picker or PseudoElementKind.PickerIcon or (>= PseudoElementKind.PickerBefore and <= PseudoElementKind.PickerBackdrop) => !IsHtmlElement(element, "select"),
         PseudoElementKind.Checkmark => !IsHtmlElement(element, "option"),
         _ => false,
     };

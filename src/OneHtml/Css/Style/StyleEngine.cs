@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using RecursiveAI.OneHtml.Dom;
@@ -61,6 +62,9 @@ internal struct Cand
 /// <summary>Per-thread working storage for one element's cascade.</summary>
 internal sealed class CascadeScratch
 {
+    /// <summary>Whether a value offered holds a substitution, and whether one is or became a rollback keyword: else neither pass has work.</summary>
+    public bool MaySubstitute, MayRollBack;
+
     public readonly Cand[] Best = new Cand[PropertyIds.Count];
     public readonly int[] Stamp = new int[PropertyIds.Count];
     public int Epoch;
@@ -1284,7 +1288,7 @@ internal sealed partial class StyleEngine
 
     private const int MaxContext = (1 << 20) - 1;
 
-    private Cand MakeCand(CascadeScratch s, StyleRule rule, long spec, ParsedDeclaration d, StyleValue v) => new()
+    private Cand MakeCand(CascadeScratch s, StyleRule rule, long spec, ParsedDeclaration d, StyleValue? v) => new()
     {
         V = v,
         Rule = rule,
@@ -1878,6 +1882,7 @@ internal sealed partial class StyleEngine
         }
 
         s.Touched.Clear();
+        s.MaySubstitute = s.MayRollBack = false;
         s.ClearCustom();
         s.Sources.Clear();
         s.AttrHost.Clear();
@@ -1973,11 +1978,14 @@ internal sealed partial class StyleEngine
 
             foreach (ParsedDeclaration d in rule.Parsed)
             {
+                // One place in the cascade for the whole declaration: a shorthand has many values.
+                Cand cand = MakeCand(s, rule, spec, d, null);
                 foreach (StyleValue v in d.Values)
                 {
                     if (!known || v.CustomName is null)
                     {
-                        Offer(s, MakeCand(s, rule, spec, d, v));
+                        cand.V = v;
+                        Offer(s, cand);
                     }
                 }
             }
@@ -2096,10 +2104,10 @@ internal sealed partial class StyleEngine
     // that is completely gathered, and nothing writes PseudoIndex or ScopedPseudoRules afterwards, so the table is built once.
     private sealed class KindRules
     {
-        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.DetailsContentFirstLine + 1];
+        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.PickerBackdrop + 1];
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
-        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.DetailsContentFirstLine + 1];
+        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.PickerBackdrop + 1];
 
         /// <summary>Whether any rule can give an element a <c>::scroll-button()</c> box.</summary>
         public bool ScrollButtonBoxes;
@@ -2382,6 +2390,7 @@ internal sealed partial class StyleEngine
         }
 
         s.Touched.Clear();
+        s.MaySubstitute = s.MayRollBack = false;
         s.ClearCustom();
         s.Sources.Clear();
         s.BucketMode = -1;
@@ -2464,11 +2473,13 @@ internal sealed partial class StyleEngine
 
             foreach (ParsedDeclaration d in rule.Parsed)
             {
+                Cand cand = MakeCand(s, rule, spec, d, null);
                 foreach (StyleValue v in d.Values)
                 {
                     if ((!known || v.CustomName is null) && (!highlight || HighlightProperties.Applies(v)) && (formatted == 0 || FormattedPartProperties.Applies(v, formatted == 2)))
                     {
-                        Offer(s, MakeCand(s, rule, spec, d, v));
+                        cand.V = v;
+                        Offer(s, cand);
                     }
                 }
             }
@@ -2714,14 +2725,17 @@ internal sealed partial class StyleEngine
         StyleValue v = c.V!;
         if (v.CustomName is { } name)
         {
-            if (!s.Custom.TryGetValue(name, out Cand cur) || Cand.Compare(c, cur) > 0)
+            ref Cand cur = ref CollectionsMarshal.GetValueRefOrAddDefault(s.Custom, name, out bool held);
+            if (!held || Cand.Compare(c, cur) > 0)
             {
-                s.Custom[name] = c;
+                cur = c;
             }
 
             return;
         }
 
+        s.MaySubstitute |= v.Pending || v.NeedsAttrs;
+        s.MayRollBack |= IsRollback(v.Keyword);
         int id = v.PropertyId;
         if (s.Stamp[id] != s.Epoch)
         {
@@ -2878,12 +2892,12 @@ internal sealed partial class StyleEngine
 
     private void ResolveRollbacks(Node el, CascadeScratch s, ComputedStyle? parent, int mode)
     {
-        for (int i = 0; i < s.Touched.Count; i++)
+        for (int i = 0; s.MayRollBack && i < s.Touched.Count; i++)
         {
             int id = s.Touched[i];
-            Cand c = s.Best[id];
-            if (IsRollback(c.V!.Keyword))
+            if (IsRollback(s.Best[id].V!.Keyword))
             {
+                Cand c = s.Best[id];
                 Cand? r = Rescan(el, s, parent, id, null, mode, c);
                 if (r is { } rc)
                 {
@@ -2997,7 +3011,8 @@ internal sealed partial class StyleEngine
                 Cand c = bucket[pos++];
                 if (!ex.Excludes(c))
                 {
-                    best = Keyworded(el, s, parent, c);
+                    Keyworded(el, s, parent, ref c);
+                    best = c;
                     found = true;
                     break;
                 }
@@ -3530,10 +3545,11 @@ internal sealed partial class StyleEngine
 
     private static int KeyHash(ComputedStyle? parent, ReadOnlySpan<int> ids, ReadOnlySpan<StyleValue> vals, int customHash)
     {
+        // Mixed cheaply here and scrambled once at the end: this runs for every property of every element, and a hit is compared in full.
         int hash = parent?.Id ?? 0;
         for (int i = 0; i < ids.Length; i++)
         {
-            hash = HashCode.Combine(hash, ids[i], RuntimeHelpers.GetHashCode(vals[i]));
+            hash = unchecked((((hash * -1521134295) + ids[i]) * -1521134295) + RuntimeHelpers.GetHashCode(vals[i]));
         }
 
         return HashCode.Combine(hash, customHash);
