@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (zoom of zero)
+
+- The computed value of `zoom: 0` and `zoom: 0%` is `1`.
+
 ### Fixed (flex with tree-counting functions)
 
 - The `flex` shorthand with `sibling-index()` or `sibling-count()` as a factor splits into its longhands as written.
