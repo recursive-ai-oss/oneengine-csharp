@@ -20,6 +20,9 @@ internal interface ITimelineGeometry
     /// </summary>
     int ScrollerOf(int node, TimelineAxisKind axis);
 
+    /// <summary>Whether the host runs scripts: a timeline a style sheet declares then reads nothing before a frame has sampled it.</summary>
+    bool SamplesAtFrames { get; }
+
     /// <summary>Starts a frame's reading: what was remembered of the boxes is read again.</summary>
     void BeginPass();
 

@@ -19,6 +19,8 @@ public sealed partial class HtmlPage : ITimelineGeometry
 
     private TimelineWalk Walk => Scroll.TimelineWalk ??= new TimelineWalk();
 
+    bool ITimelineGeometry.SamplesAtFrames => Options.HostRunsScripts;
+
     void ITimelineGeometry.BeginPass() => Walk.Restart();
 
     // The key a display list commit gives the scroller of a styled node; null when the node does not scroll.

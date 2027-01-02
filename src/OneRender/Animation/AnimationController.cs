@@ -225,7 +225,7 @@ internal sealed partial class AnimationController : IStyleHolder
     public ReadOnlySpan<int> CompositorNodes => new(_compositorNodes, 0, _compositorCount);
 
     /// <summary>The earliest time, in the host's units, at which a live element next needs a tick; the host may sleep until then. NaN when nothing is live.</summary>
-    public bool HasLiveEffects => _active.Count > 0 && (ProgressCount == 0 || !OnlyProgressLive());
+    public bool HasLiveEffects => _active.Count > 0 && (ProgressCount == 0 || TimelinesUnread || !OnlyProgressLive());
 
     // ------------------------------------------------------------------------------------------------------------ identity change
 

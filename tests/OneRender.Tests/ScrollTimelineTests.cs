@@ -735,6 +735,21 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal(0, held.CurrentTime);
     }
 
+    // HTML's event loop samples the timelines in a frame (Scroll-driven Animations 1 section 5.1): a script sees them inactive until then.
+    [Fact]
+    public void AScriptHostsTimelinesAreSampledByItsFrames()
+    {
+        using var page = InteractivePage.Create("<!DOCTYPE html>" + Head + "#t{animation:grow linear;animation-timeline:scroll()}</style><div id=s><div id=t></div><div style='height:190px'></div></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0, HostRunsScripts = true });
+        Assert.Equal("50px", Width(page));
+        PageTimeline timeline = page.GetAnimations()[0].Timeline!;
+        Assert.Equal(double.NaN, timeline.CurrentTime);
+        Assert.True(page.NextAnimationFrameTime <= page.AnimationTime);
+        page.Advance(16);
+        Assert.Equal(0, timeline.CurrentTime);
+        Assert.Equal("100px", Width(page));
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();
