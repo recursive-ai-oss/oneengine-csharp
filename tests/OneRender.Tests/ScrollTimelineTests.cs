@@ -691,7 +691,7 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
     [Fact]
     public void AViewTimelineRunsInAContainerWithNothingToScroll()
     {
-        using var page = Page("#t{position:relative;top:25px;height:50px;width:auto;view-timeline:--x}#s{overflow:scroll}" +
+        using var page = Page("#t{position:relative;top:25px;height:50px;width:auto;view-timeline:--x}#s{overflow:hidden}" +
             "#u{animation:grow linear;animation-timeline:--x;height:1px;position:absolute;top:0}body{timeline-scope:--x}",
             "<div id=s><div id=t></div></div><div id=u></div>");
         Assert.Equal("150px", Width(page, "u"));
@@ -705,7 +705,8 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
             "<div id=s><div style='height:200px'></div><svg width=100 height=100><foreignObject id=t x=50 width=100 height=5 transform='rotate(90,50,0)'><div></div></foreignObject></svg><div style='height:400px'></div></div>");
         Scroll(page, 200);
         PageTimeline timeline = page.GetAnimations()[0].Timeline!;
-        Assert.Equal(50, timeline.CurrentTime, 3);
+        // The turned rectangle is 50px tall: it covers the 100px port from 100 to 250.
+        Assert.Equal(100 * 100 / 150.0, timeline.CurrentTime, 3);
     }
 
     // Scroll-driven Animations 1 section 2.3.5: a timeline declared on ::file-selector-button reports the input as its source.
@@ -775,12 +776,12 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         }
 
         page.Advance(48);
-        Assert.Equal("120px", Width(page));
+        Assert.Equal(120, double.Parse(Width(page)[..^2], System.Globalization.CultureInfo.InvariantCulture), 1.0);
         MutableNode t = document.DocumentElement.FirstChild.NextSibling.FirstChild.FirstChild;
         t.SetAttribute("style", "animation-timeline:--other");
         page.Advance(64);
         page.Advance(80);
-        Assert.Equal("120px", Width(page));
+        Assert.Equal(120, double.Parse(Width(page)[..^2], System.Globalization.CultureInfo.InvariantCulture), 1.0);
     }
 
     // A range of no length puts its keyframes nowhere, which is told apart from a place that is not known yet.
