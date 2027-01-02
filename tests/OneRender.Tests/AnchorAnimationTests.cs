@@ -27,6 +27,16 @@ public class AnchorAnimationTests
         Assert.Equal("100px", p.GetResolvedValue(Ix.Id(p, "kid"), "top"));
     }
 
+    [Theory]
+    [InlineData("anchor-size(--a2 width)", "150px")]
+    [InlineData("300px", "200px")]
+    public void AnAnimationFromAnAnchorSizeIsInterpolated(string to, string expected)
+    {
+        InteractivePage p = Page("#a2{width:200px}#kid{animation:m 100s steps(2,start)}@keyframes m{from{width:anchor-size(--a1 width)}to{width:" + to + "}}");
+        p.Advance(0);
+        Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "kid"), "width"));
+    }
+
     [Fact]
     public void ATransitionFromOneAnchorToAnotherRunsBetweenThem()
     {

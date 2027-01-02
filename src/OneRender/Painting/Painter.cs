@@ -983,8 +983,10 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         FragmentKind kind = (FragmentKind)_tree.KindOf(i);
-        int owner = parent < 0 ? i : _ownerFor[parent];
-        int context = parent < 0 ? i : _contextFor[parent];
+        // Where the fragment paints from, which is its parent except for a box held by a sticky inline box.
+        int paintParent = PaintParentOf(i);
+        int owner = parent < 0 ? i : _ownerFor[paintParent];
+        int context = parent < 0 ? i : _contextFor[paintParent];
         _ownerFor[i] = owner;
         _contextFor[i] = context;
         _baseY[i] = parent < 0 ? _absY[i] : _baseY[parent];
@@ -995,9 +997,9 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         _scrollerFor[i] = parent < 0 ? -1 : ((_flags[parent] & FlagScroller) != 0 ? parent : _scrollerFor[parent]);
-        _stickyAbove[i] = parent < 0 || (_flags[parent] & FlagScroller) != 0
+        _stickyAbove[i] = parent < 0 || (_flags[paintParent] & FlagScroller) != 0
             ? -1
-            : ((_flags[parent] & FlagSticky) != 0 ? parent : _stickyAbove[parent]);
+            : ((_flags[paintParent] & FlagSticky) != 0 ? paintParent : _stickyAbove[paintParent]);
 
         // CSS Anchor Positioning 1 §6.6: a box hidden by position-visibility, and everything in it, takes no part in painting.
         _hid[i] = (byte)((parent >= 0 && _hid[parent] != 0) || (_tree.AnyHidden && (_tree.TraitsOf(i) & (byte)FragmentTraits.Hidden) != 0) ? 1 : 0);
@@ -1560,8 +1562,14 @@ public sealed partial class Painter : IBoxMatrixSource
     // The stacking context a deferred fragment paints in: its parent's context.
     private int ContextOf(int f)
     {
-        int p = _tree.ParentOf(f);
+        int p = PaintParentOf(f);
         return p < 0 ? f : _contextFor[p];
+    }
+
+    private int PaintParentOf(int f)
+    {
+        int p = _tree.ParentOf(f);
+        return p >= 0 && StickyPositioning.InlineHolderOf(_tree, f) is var holder and >= 0 ? holder : p;
     }
 
     // ------------------------------------------------------------------ canvas
@@ -2144,7 +2152,8 @@ public sealed partial class Painter : IBoxMatrixSource
             PaintCanvas(_journalOptions);
         }
 
-        if (_stack[top].HeldClip != 0)
+        bool ownClipHeld = _stack[top].HeldClip - 1 == f;
+        if (_stack[top].HeldClip != 0 && !ownClipHeld)
         {
             _stack[top].HeldScroll = PushHeldClip(f, _stack[top].HeldClip - 1);
             _noPatch = true;
@@ -2153,7 +2162,13 @@ public sealed partial class Painter : IBoxMatrixSource
         // The root's background went to the canvas (Backgrounds 3 §2.11.2); its border is its own.
         PaintBoxDecoration(f);
 
-        if ((_flags[f] & FlagClips) != 0 && ScopeRoom())
+        if (ownClipHeld)
+        {
+            // The box's own clip, popped before its positioned descendants; its background and border are outside it.
+            _stack[top].HeldScroll = PushHeldClip(f, f);
+            _noPatch = true;
+        }
+        else if ((_flags[f] & FlagClips) != 0 && ScopeRoom())
         {
             PushOverflowClip(f, in v, Id(f, 5));
             _scopes++;
@@ -2201,9 +2216,11 @@ public sealed partial class Painter : IBoxMatrixSource
     {
         int frag = _stack[top].Fragment;
         int heldClip = _stack[top].HeldClip - 1;
-        bool heldScroll = heldClip >= 0 && PushHeldClip(frag, heldClip);
+        // A box's own overflow clip never cuts its outline.
+        bool aroundOutlines = heldClip >= 0 && heldClip != frag;
+        bool heldScroll = aroundOutlines && PushHeldClip(frag, heldClip);
         PaintOutlines(frag, false);
-        if (heldClip >= 0)
+        if (aroundOutlines)
         {
             PopHeldClip(heldScroll);
         }
@@ -3208,7 +3225,9 @@ public sealed partial class Painter : IBoxMatrixSource
         for (int steps = 0; steps < MaxClipSteps && count < MaxDeferredClips; steps++)
         {
             int cb = ContainingBlockOf(cur);
-            if (cb < 0 || cb == context)
+            // A containing block above the context (a stacking context that does not hold this box's position) already clips and
+            // scrolls around the whole context.
+            if (cb < 0 || IsSelfOrAncestor(cb, context))
             {
                 break;
             }
@@ -3283,12 +3302,12 @@ public sealed partial class Painter : IBoxMatrixSource
 
     // CSS2 §11.1.1 and CSS Color 4 §3.3: an overflow clip between an opacity box and the containing block of its positioned descendants
     // clips the box's own content and not those descendants, while all of them fade as one group. The clip then goes inside the group,
-    // around what is in flow. Returns the clipping fragment, or -1 where the clip stays around the whole unit: this covers a box that does
-    // not clip or scroll itself, whose positioned descendants all escape that clip.
+    // around what is in flow. The box may be the clipping one itself. Returns the clipping fragment, or -1 where the clip stays around the
+    // whole unit: this covers a box that does not scroll, whose positioned descendants all escape that clip.
     private int HeldClipOf(int entry, int context)
     {
         if ((FragmentKind)_tree.KindOf(entry) != FragmentKind.Box || (_flags[entry] & FlagStackingContext) == 0
-            || (_flags[entry] & (FlagClips | FlagScrollable)) != 0 || _scopes >= MaxScopes - 8 || FirstEntry(entry, PhaseNegative) >= 0
+            || (_flags[entry] & FlagScrollable) != 0 || _scopes >= MaxScopes - 8 || FirstEntry(entry, PhaseNegative) >= 0
             || (FirstEntry(entry, PhaseZero) < 0 && FirstEntry(entry, PhasePositive) < 0))
         {
             return -1;
@@ -3300,7 +3319,18 @@ public sealed partial class Painter : IBoxMatrixSource
             return -1;
         }
 
-        int clip = ContainingBlockOf(entry);
+        bool own = (_flags[entry] & FlagClips) != 0;
+        if (own && ScrollbarBits.Applies(in v))
+        {
+            // Scrollbars that take room add a second clip inside this one.
+            ScrollbarBits.PhysicalGuttersOf(_boxes, _tree.BoxOf(entry), in v, out double left, out double right, out double bottom);
+            if (left != 0 || right != 0 || bottom != 0)
+            {
+                return -1;
+            }
+        }
+
+        int clip = own ? entry : ContainingBlockOf(entry);
         for (int steps = 0; clip >= 0 && clip != context && (_flags[clip] & FlagClips) == 0 && steps < MaxClipSteps; steps++)
         {
             clip = ContainingBlockOf(clip);

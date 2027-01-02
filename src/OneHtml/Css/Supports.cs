@@ -211,7 +211,8 @@ public sealed class SupportsCondition
                 return new MqNode { Kind = MqKind.Feature, Text = raw, Leaf = () => ok };
             }
 
-            // CSS Conditional 5: a feature no property or selector shows. The one known: anchored boxes follow their anchor's transforms.
+            // CSS Conditional 5: features no property or selector shows: anchored boxes follow their anchor's transforms, and a box clipping one axis does
+            // not hold sticky boxes on it.
             case "named-feature":
             {
                 bool ok = OneIdentIn(inner, NamedFeatures);
@@ -223,7 +224,7 @@ public sealed class SupportsCondition
         }
     }
 
-    private static readonly FrozenSet<string> NamedFeatures = ValueKinds.Set("anchor-position-follows-transforms");
+    private static readonly FrozenSet<string> NamedFeatures = ValueKinds.Set("anchor-position-follows-transforms", "single-axis-scroll-container");
 
     // The font formats and technologies this library reports as supported: those a user agent that renders web fonts handles.
     private static readonly FrozenSet<string> FontFormats = ValueKinds.Set("collection", "opentype", "truetype", "woff", "woff2");

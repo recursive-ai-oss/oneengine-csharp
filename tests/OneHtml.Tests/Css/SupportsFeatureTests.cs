@@ -9,6 +9,7 @@ public class SupportsFeatureTests
     [Theory]
     [InlineData("named-feature(anchor-position-follows-transforms)", "1")]
     [InlineData("named-feature( anchor-position-follows-transforms )", "1")]
+    [InlineData("named-feature(single-axis-scroll-container)", "1")]
     [InlineData("named-feature(unknown-feature)", "auto")]
     [InlineData("named-feature(anchor-position-follows-transforms bar)", "auto")]
     [InlineData("at-rule(@swash)", "1")]

@@ -4,6 +4,34 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (animating anchor sizes)
+
+- Animations and transitions of a width or height written with `anchor-size()` interpolate instead of switching.
+
+### Fixed (anchors in vertical scroll containers)
+
+- In `vertical-rl` and `sideways-lr`, a box positioned outside a scroll container measures an anchor inside it beside the scrollbar, where it shows.
+
+### Fixed (math functions in grid values)
+
+- A math function works as the count of `repeat()`, and a span it gives for a grid line is at least 1.
+
+### Fixed (sticky boxes in single-axis scrollers)
+
+- The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (hover during boundary events)
+
+- The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.
+
+### Fixed (positioned boxes under an opacity group)
+
+- An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
+- A box positioned by a scroller above an opacity group is no longer scrolled twice.
+- An absolutely positioned box inside a sticky inline box moves and stacks with it, in painting, hit testing and the geometry APIs.
+
+### Fixed (container conditions on resize)
+
+- Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
 ### Fixed (page backgrounds and page-margin boxes)
 
 - A quoted `url()` in a page background reaches the resolver intact, and quoted values the root's text properties hold apply to margin boxes.
@@ -26,9 +54,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Columns that hold only a table's captions keep no room for its repeated header or footer, and a column that starts with the table's own header gets no copy of it.
 - A first row taller than the column stays below the repeated header and overflows.
 - A table in a multi-column container that is itself in columns repeats its header and footer; the first row of inner columns decides whether they are small enough.
-### Fixed (container conditions on resize)
-
-- Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
 ### Fixed (flex and grid items in nested columns and across breaks)
 
 - In a column container nested in columns, a flex line that has to stay with the next one, and an unbreakable item, leave a short first column empty and go to a taller one (CSS Fragmentation 3 section 4.4).
