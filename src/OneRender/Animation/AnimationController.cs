@@ -712,6 +712,11 @@ internal sealed partial class AnimationController : IStyleHolder
             RecalcNode(tree, node, null, true, tree.OldStyleOf(node), now);
         }
 
+        if (ContainerPass)
+        {
+            RecalcAppeared(tree, now);
+        }
+
         RecountSiblings(tree, now);
         RecalcContextBound(tree, now);
         RecalcSvg(tree, now, true);
@@ -905,7 +910,7 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
         bool wantsTransitions = HasTransitionsConfigured(in after);
         bool wantsAnimations = after.HasAnimations;
-        if (wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle))
+        if (wantsTransitions && (kept is { } change ? change.Appeared : Appears(tree, i, previous, useOld, oldStyle)))
         {
             RecalcAppearing(tree, i, key, e, previous, useOld, oldStyle, shownRow, wantsAnimations, now);
             return;

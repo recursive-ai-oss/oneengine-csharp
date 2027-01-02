@@ -55,11 +55,30 @@ internal sealed partial class AnimationController
         }
 
         int parent = tree.ParentOf(i);
+        StyleId inherited = parent >= 0 ? AfterChangeStyleOf(tree, parent) : default;
         OneHtmlSource declared = _startingSource ??= new OneHtmlSource();
         declared.Reset(starting);
-        StyleId id = tree.Styles.Compute(starting, 0, declared, parent >= 0 ? tree.StyleOf(parent) : default, parent >= 0, parent < 0, weak: true);
+        StyleId id = tree.Styles.Compute(starting, 0, declared, inherited, parent >= 0, parent < 0, weak: true);
         declared.Reset(null);
         values = tree.Styles[id];
+
+        // A legend's display is blockified, in the starting style as in the style it appears with (HTML section 15.3.13, and Chrome for
+        // every legend): the two differing would start a transition of `display`.
+        if (tree.Styles[tree.StyleOf(i)].Display == values.Display.Blockified() && pseudo is null && element.Namespace == ElementNamespace.Html && element.LocalName.Equals("legend", StringComparison.Ordinal))
+        {
+            values.Display = values.Display.Blockified();
+        }
+
         return true;
+    }
+
+    // CSS Transitions 2 section 3.2: a starting style inherits from the parent's after-change style, which is not what a parent with
+    // running animations or transitions shows.
+    private StyleId AfterChangeStyleOf(StyledTree tree, int node)
+    {
+        StyleId shown = tree.StyleOf(node);
+        return _effects.TryGetValue(KeyOf(tree, node), out ElementEffects? e) && e.HasRow && shown.Equals(e.Row)
+            ? tree.Styles.Derive(shown, in e.Cascaded)
+            : shown;
     }
 }
