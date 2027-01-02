@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`scroll-state(scrolled)` on two axes)
+
+- A relative scroll along one axis no longer forgets the last direction of the other.
+
 ### Fixed (positioned boxes inside inline blocks of vertical-lr text)
 
 - A fixed or absolute box inside an inline-level box in `vertical-lr` lines is placed and sized in the page's axes, not with them swapped.
