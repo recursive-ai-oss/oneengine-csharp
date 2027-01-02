@@ -708,6 +708,15 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal(50, timeline.CurrentTime, 3);
     }
 
+    // Scroll-driven Animations 1 section 2.3.5: a timeline declared on ::file-selector-button reports the input as its source.
+    [Fact]
+    public void ATimelineOfTheFileButtonHasTheInputAsItsSource()
+    {
+        using var page = Page("input::file-selector-button{scroll-timeline:--x}body{timeline-scope:--x}#t{animation:grow linear;animation-timeline:--x}",
+            "<div id=t></div><input id=f type=file>");
+        Assert.Equal("input", page.GetAnimations()[0].Timeline!.Source.LocalName);
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();
