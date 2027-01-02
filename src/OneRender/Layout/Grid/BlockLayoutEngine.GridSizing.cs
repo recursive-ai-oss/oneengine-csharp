@@ -152,6 +152,12 @@ public sealed partial class BlockLayoutEngine
 
         double min = cx.MinCH > 0 ? cx.MinCH : double.NaN;
         double max = double.IsPositiveInfinity(cx.MaxCH) ? double.NaN : cx.MaxCH;
+        if (max < min)
+        {
+            // CSS 2 §10.7: a minimum above the maximum wins, for the flexible rows as for the box.
+            max = min;
+        }
+
         double avail = cx.CH;
         bool hasPercent = false;
         GridTrackList list = LogicalAxis(in cx, 1) == 0 ? v.GridTemplateColumns : v.GridTemplateRows;
@@ -1744,6 +1750,13 @@ public sealed partial class BlockLayoutEngine
         double extra = it.ES0 + it.EE0 + it.ShimX;
         // Percent margins and paddings count as zero while the column is unsized (the same simplification as for block children).
         double edges = FixedPadding(b.Index, in v) + v.MarginLeft.Resolve(0) + v.MarginRight.Resolve(0);
+        if (maxC >= FixedPercentTableMaxContent)
+        {
+            // A table whose percentage columns ask for all the room there is has no max-content width a track could be sized to;
+            // browsers size the track to its min-content width then.
+            maxC = minC;
+        }
+
         si.MinContent = minC + extra;
         si.MaxContent = maxC + extra;
         _ = basis;
