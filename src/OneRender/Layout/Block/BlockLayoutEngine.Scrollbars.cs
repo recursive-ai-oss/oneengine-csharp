@@ -278,9 +278,9 @@ public sealed partial class BlockLayoutEngine
             Rect rootBox = output.BorderBoxOf(0);
             Rect ov = output.OverflowOf(0);
             ov = new Rect(ov.X + rootBox.X, ov.Y + rootBox.Y, ov.Width, ov.Height);
-            ScrollbarBits.ViewportGutters(boxes, used, out double vgl, out double vgr, out double vgb);
+            ScrollbarBits.ViewportGutters(boxes, used, out double vgl, out double vgt, out double vgr, out double vgb);
             double clientW = input.AvailableWidth - vgl - vgr;
-            double clientH = input.AvailableHeight - vgb;
+            double clientH = input.AvailableHeight - vgt - vgb;
             // A page that starts at the right edge (a right-to-left direction) can only be scrolled toward the left.
             bool exceedsX = ViewportOverflow.StartsAtRight(boxes)
                 ? ScrollRange.Overflows(vgl + clientW - ov.X, clientW)
@@ -290,7 +290,7 @@ public sealed partial class BlockLayoutEngine
                 && !ScrollRange.Overflows(ov.Right, input.AvailableWidth) && !ScrollRange.Overflows(ov.Bottom, input.AvailableHeight);
             bool exceedsY = ViewportOverflow.StartsAtBottom(boxes)
                 ? ScrollRange.Overflows(clientH - ov.Y, clientH)
-                : ScrollRange.Overflows(ov.Bottom, clientH);
+                : ScrollRange.Overflows(ov.Bottom, vgt + clientH);
             boxes.ViewportBars = fits ? (byte)0 : ScrollbarBits.Desired(vox, voy, barWidth, barHeight, exceedsY, exceedsX);
         }
         else
@@ -341,22 +341,23 @@ public sealed partial class BlockLayoutEngine
     // The initial containing block without the viewport's scrollbars.
     private LayoutInput ViewportAdjusted(BoxTree boxes, in LayoutInput input)
     {
-        boxes.ViewportGutterLeft = boxes.ViewportGutterRight = 0;
+        boxes.ViewportGutterLeft = boxes.ViewportGutterTop = boxes.ViewportGutterRight = 0;
         if (!_sbOn)
         {
             return input;
         }
 
-        ScrollbarBits.ViewportGutters(boxes, boxes.ViewportBars, out double gl, out double gr, out double gb);
+        ScrollbarBits.ViewportGutters(boxes, boxes.ViewportBars, out double gl, out double gt, out double gr, out double gb);
         boxes.ViewportGutterLeft = gl;
+        boxes.ViewportGutterTop = gt;
         boxes.ViewportGutterRight = gr;
-        if (gl == 0 && gr == 0 && gb == 0)
+        if (gl == 0 && gt == 0 && gr == 0 && gb == 0)
         {
             return input;
         }
 
         double w = input.AvailableWidth - gl - gr;
-        double h = input.AvailableHeight - gb;
+        double h = input.AvailableHeight - gt - gb;
         return new LayoutInput(Math.Max(0, w), double.IsNaN(h) ? h : Math.Max(0, h), input.Fonts) { Reuse = input.Reuse, Scrollbars = input.Scrollbars, LockedIcb = input.LockedIcb };
     }
 

@@ -373,6 +373,19 @@ public static class DeclarationSupport
         return supported;
     }
 
+    private static bool HasPartialBraceBlock(TokenRange r)
+    {
+        for (int i = r.From; i < r.To; i = r.Next(i))
+        {
+            if (r.Kind(i) == CssTokenKind.LeftBrace && (i != r.From || r.Next(i) < r.To))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private const int MaxRememberedValue = 32;
 
     private static readonly BoundedCache<(string Property, string Value, bool Strict), bool> s_checked = new(4096);
@@ -389,6 +402,12 @@ public static class DeclarationSupport
         bool draws = RandomFunction.Contains(value);
         bool hasVar = draws || VarSubstitution.ContainsVar(value) || DashedFunction.Contains(value);
         if (!SyntacticallyAcceptable(r, allowBlocks: hasVar))
+        {
+            return false;
+        }
+
+        // CSS Values 5, "arbitrary substitution functions": a {}-block beside such a function is valid only as the whole value.
+        if (hasVar && HasPartialBraceBlock(r))
         {
             return false;
         }
@@ -469,7 +488,7 @@ public static class DeclarationSupport
         // depth, so such a value is supported when it is otherwise well formed. (The cascade check below keeps its own behaviour.)
         if (strict && ValueGrammar.HasArbitrarySubstitution(r))
         {
-            return true;
+            return VarSubstitution.IsValidSyntax(value);
         }
 
         // Value definitions written out where the table's entry cannot be matched as it stands decide the value when they can; the older

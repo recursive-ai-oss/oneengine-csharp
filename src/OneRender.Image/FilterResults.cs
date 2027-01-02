@@ -6,7 +6,8 @@ using Rgba32 = OneImage.Rgba32;
 namespace OneRender.Image;
 
 // A filter is run again with every drawing that meets its layer, though the layer mostly holds what it held: the last few results are
-// kept with their inputs and used when the input is the same pixel for pixel. Comparing costs far less than filtering. The arrays
+// kept with their inputs and used when the input is the same pixel for pixel. Comparing costs far less than filtering. One no drawing
+// has used for a while is let go (IdleMemory). The arrays
 // come from EffectArrays and go back when their entry is dropped for a newer one, so they are only read under the lock.
 internal static class FilterResults
 {
@@ -15,7 +16,7 @@ internal static class FilterResults
     private const long MaxBytes = 16L << 20;
 
     // The first Width * Height pixels of the two arrays are the layer's.
-    private readonly record struct Entry(FilterOp[] Ops, float Scale, int Width, int Height, Rgba32[] Pixels, Rgba32[] Result)
+    private readonly record struct Entry(FilterOp[] Ops, float Scale, int Width, int Height, Rgba32[] Pixels, Rgba32[] Result, long Used)
     {
         // Counted by the layer's size, not the arrays' rounded one, which is at most a quarter more for the 1024 pixels and up that
         // an array has at least: so the limit holds as many results as layers of exact size would.
@@ -36,6 +37,22 @@ internal static class FilterResults
         {
             s_kept.Clear();
             s_bytes = 0;
+        }
+    }
+
+    // Drops the results not used since <before>. Their arrays are left to the collector: kept arrays would only be dropped later.
+    public static void Drop(long before)
+    {
+        lock (s_gate)
+        {
+            // The longest unused is first.
+            int count = 0;
+            while (count < s_kept.Count && s_kept[count].Used <= before)
+            {
+                s_bytes -= s_kept[count++].Bytes;
+            }
+
+            s_kept.RemoveRange(0, count);
         }
     }
 
@@ -71,7 +88,7 @@ internal static class FilterResults
                     && kept.Pixels.AsSpan(0, count).SequenceEqual(input.AsSpan(0, count)))
                 {
                     s_kept.RemoveAt(i);
-                    s_kept.Add(kept);
+                    s_kept.Add(kept with { Used = Environment.TickCount64 });
                     layer.CopyFrom<Rgba32>(kept.Result.AsSpan(0, count), area);
                     t_hits++;
                     return true;
@@ -91,9 +108,10 @@ internal static class FilterResults
             ops[i] = push.GetFilterOp(i);
         }
 
-        var entry = new Entry(ops, scale, area.Width, area.Height, input, result);
+        var entry = new Entry(ops, scale, area.Width, area.Height, input, result, Environment.TickCount64);
         lock (s_gate)
         {
+            IdleMemory.Watch();
             s_kept.Add(entry);
             s_bytes += entry.Bytes;
             while (s_bytes > MaxBytes)

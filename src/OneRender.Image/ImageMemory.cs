@@ -6,7 +6,8 @@ namespace OneRender.Image;
 /// <summary>
 /// The memory this package keeps for the whole process so that later drawings are faster: working arrays of the effects (filters,
 /// masks, shadows, projections), built glyph outlines, parsed fonts, the font provider each thread shares, and hyphenation patterns.
-/// All of it can be made again. See <c>docs/memory.md</c>.
+/// All of it can be made again. Working arrays, filter results, shadow masks and glyph coverage that no drawing has used for ten
+/// seconds also go by themselves, after a full garbage collection. See <c>docs/memory.md</c>.
 /// </summary>
 /// <remarks>Every member is safe to use from any thread, also while other threads draw.</remarks>
 public static class ImageMemory

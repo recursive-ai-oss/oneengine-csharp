@@ -145,9 +145,9 @@ internal static class ScrollbarBits
     /// The viewport's gutters: its classic scrollbars plus what the root's <c>scrollbar-gutter</c> keeps (CSS Overflow 4 §3: the root's value
     /// applies to the viewport). The bar is always taken at the right edge, which is where the viewport's bar is laid out and painted.
     /// </summary>
-    public static void ViewportGutters(Tree.BoxTree boxes, byte bars, out double left, out double right, out double bottom)
+    public static void ViewportGutters(Tree.BoxTree boxes, byte bars, out double left, out double top, out double right, out double bottom)
     {
-        left = right = bottom = 0;
+        left = top = right = bottom = 0;
         ref readonly ComputedValues rv = ref boxes.Root.Values;
         (double t, double bt) = ViewportSize(boxes);
         if (!(t > 0 || bt > 0))
@@ -171,6 +171,12 @@ internal static class ScrollbarBits
         if ((bars & Horizontal) != 0 || (stable && vertical))
         {
             bottom = bt;
+        }
+
+        // In a vertical writing mode the inline edges are the top and bottom ones, so both-edges mirrors the bottom gutter at the top.
+        if (stable && vertical && rv.ScrollbarGutter == ScrollbarGutterKind.StableBothEdges)
+        {
+            top = bottom = bt;
         }
     }
 

@@ -73,6 +73,9 @@ internal struct SliceResult
 {
     public int Count;
     public int MaxLevel;
+
+    /// <summary>The worst rule broken by the cut that ends the first fragmentainer.</summary>
+    public int FirstColumnLevel;
     public bool Overflow;
     public bool Truncated;
     public double MaxExtent;
