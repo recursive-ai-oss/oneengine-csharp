@@ -45,7 +45,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
     {
         int source = tree.SourceIndexOf(node);
         if (source < 0 || Quirky || tree.ComputedSourceOf(node) is null
-            || tree.TryGetUnvisitedStyle(node, out _) || HasTableHints(tree.TagNameOf(node)))
+            || tree.TryGetVisitedPaint(node, out _) || HasTableHints(tree.TagNameOf(node)))
         {
             return false;
         }
@@ -105,6 +105,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         StyleId resolved = WithScrollbar(WithRelevance(WithOwnContainer(WithPermissionBounds(Resolve(cascaded, parentStyle, parent >= 0, parent < 0, previous: new StyleId(tree.StyleOf(node).Index)), source), source), source), source);
         resolved = HideNoscript(element, resolved);
         bool wasSplit = FieldsetOrig.TryGetValue(node, out int splitFrom);
+        _visitedParent = VisitedAbove(parent);
         resolved = AdjustControlStyle(element, SplitFieldset(element, node, resolved), parent < 0 ? default : tree.StyleOf(parent));
         NoteFieldsetSplit(tree, node, wasSplit, splitFrom);
         // A select that takes or leaves its base appearance holds other boxes.
@@ -114,7 +115,10 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         // A legend may have left these display: contents elements for the fieldset, out of reach of a restyle from here.
         _generatedStale |= parent >= 0 && tree.Styles[resolved].Display.IsContents && tree.Styles[tree.StyleOf(parent)].IsFieldsetContent
             && resolved.Index != tree.StyleOf(node).Index;
-        tree.SetUnvisitedStyle(node, _unvisitedStyle);
+        if (tree.SetVisitedPaint(node, _visitedPaint))
+        {
+            tree.NoteRepaint(node);
+        }
         if (tree.Styles[resolved].Control == Forms.ControlKind.Range)
         {
             // The cascade for the parts may have moved without the input's own style moving (a ::slider-thumb rule behind a class).

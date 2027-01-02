@@ -392,6 +392,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _list = list;
         _boxes = fragments.Boxes;
         _lastTree = fragments;
+        using VisitedPaintScope visited = _boxes.BeginVisitedPaint();
         ShareSystemFonts(list, options.Fonts, options.Images);
         bool remapped = list.RemapClashes;
         list.RemapClashes = true;
@@ -3107,6 +3108,7 @@ public sealed partial class Painter : IBoxMatrixSource
         // The matrices are computed from the trees of the last paint, which were released when that paint ended.
         _tree = _lastTree;
         _boxes = _lastTree.Boxes;
+        using VisitedPaintScope visited = _boxes.BeginVisitedPaint();
         try
         {
             return PatchAnimatedCore(retained, boxes, quiet);

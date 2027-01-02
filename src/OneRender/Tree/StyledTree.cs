@@ -627,32 +627,6 @@ public sealed partial class StyledTree : IStyleHolder
         Note(i, (byte)NodeChanges.Style);
     }
 
-    private Dictionary<int, StyleId>? _unvisited;
-
-    /// <summary>The style a node had before its visited-link colors were put on it; queries answer from it so the history cannot be read back.</summary>
-    internal bool TryGetUnvisitedStyle(int i, out StyleId style)
-    {
-        if (_unvisited is not null && _unvisited.TryGetValue(i, out style))
-        {
-            return true;
-        }
-
-        style = default;
-        return false;
-    }
-
-    internal void SetUnvisitedStyle(int i, StyleId style)
-    {
-        if (style.IsNone)
-        {
-            _unvisited?.Remove(i);
-        }
-        else
-        {
-            (_unvisited ??= new())[i] = style;
-        }
-    }
-
     internal int ColumnSpanOf(int i) => _span[i] & 0x7FF;
 
     internal int RowSpanOf(int i) => _span[i] >> 11;
