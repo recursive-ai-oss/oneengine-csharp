@@ -17,6 +17,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A conic gradient stop position written as math on percentages, such as `calc(100% / 2)`, computes to a percentage, not to degrees.
 
+### Fixed (shape-outside)
+
+- The edge of a float shape is taken to a sixteenth of a pixel, so a shape drawn with curves or chords places text where the same basic shape does.
+
 ### Fixed (subgrids across a column or page break)
 
 - A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
