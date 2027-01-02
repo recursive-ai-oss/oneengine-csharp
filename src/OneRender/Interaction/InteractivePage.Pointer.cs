@@ -658,6 +658,11 @@ public sealed partial class InteractivePage
         if (which != HoverEvents.Mouse)
         {
             _hovered = next;
+            // HTML 4.16.3: queries on the live tree answer :hover as the styles do, from before the first boundary listener runs.
+            if (_mutable is not null)
+            {
+                _bridge.Doc.HoverElement = _bridge.ToMutable(next);
+            }
         }
 
         MarkDirty();

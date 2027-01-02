@@ -19,6 +19,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (sticky boxes in single-axis scrollers)
 
 - The resolved `top`, `right`, `bottom` and `left` of a sticky box take a percentage from the scroller of that axis, passing over one that only clips it.
+### Fixed (hover during boundary events)
+
+- The live document answers `:hover` for the new element in every boundary event listener of a pointer move, `pointerout` and `mouseout` included.
+
+### Fixed (positioned boxes under an opacity group)
+
+- An absolutely positioned box whose containing block is outside an `overflow` clip is no longer cut by it when the clipping box has `opacity`.
+- A box positioned by a scroller above an opacity group is no longer scrolled twice.
+- An absolutely positioned box inside a sticky inline box moves and stacks with it, in painting, hit testing and the geometry APIs.
+
 ### Fixed (container conditions on resize)
 
 - Resizing restyles what a container condition in viewport units, or in container units with no container, reaches.
