@@ -300,20 +300,65 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
-    // The ring shows when the keyboard brought the focus. A press shows none; otherwise it follows the rule for focus a script moves. A key
-    // scrolls the option into view no further than it has to.
+    // The ring shows when the keyboard brought the focus. A press shows none; otherwise it follows the rule for focus a script moves. The
+    // option is scrolled into view no further than it has to be.
     private InputOutcome FocusOption(Node option, bool byKey)
     {
         bool? was = _focusVisibleOverride;
         _focusVisibleOverride = byKey ? true : _openingByPress ? false : null;
         InputOutcome outcome = SetFocus(option, byKey ? FocusReason.Keyboard : FocusReason.Script, scroll: false);
         _focusVisibleOverride = was;
-        if (byKey && (option = Renode(option)) is { IsNull: false } && ScrollIntoView(option))
+        if ((option = Renode(option)) is { IsNull: false } && ScrollIntoView(option))
         {
             outcome |= InputOutcome.Scrolled;
         }
 
         return outcome;
+    }
+
+    private int PagedInPicker(Node select, int current, int step)
+    {
+        int edge = LastInSight(select, current, step, out _);
+        if (edge != current)
+        {
+            return edge;
+        }
+
+        LastInSight(select, current, -step, out int page);
+        return PagedOption(select, current, step * Math.Max(1, page));
+    }
+
+    // The farthest option from one of them that is wholly in sight, going one way, and how many options away it is.
+    private int LastInSight(Node select, int from, int step, out int count)
+    {
+        int last = from;
+        count = 0;
+        for (int next = NextShownOption(select, from, step); next >= 0 && IsInSight(OptionAt(select, next)); next = NextShownOption(select, next, step))
+        {
+            last = next;
+            count++;
+        }
+
+        return last;
+    }
+
+    private bool IsInSight(Node option)
+    {
+        Layout.Rect box = _queries.GetBoundingClientRect(option);
+        return HitsInside(option, box.X + 1, box.Y + 1) && HitsInside(option, box.X + 1, box.Y + box.Height - 1);
+    }
+
+    private bool HitsInside(Node element, double x, double y)
+    {
+        for (Node n = ElementFromPoint(x, y); !n.IsNull; n = n.Parent)
+        {
+            if (n.Equals(element))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Tab from the picker closes it, and goes on from the select.
@@ -393,9 +438,11 @@ public sealed partial class InteractivePage
                 break;
             case "PageDown":
             case "PageUp":
-                // In a list box a page is what it shows, keeping one row in sight.
-                int page = list ? Math.Max(1, (int.TryParse(select.GetAttribute("size"), NumberStyles.None, CultureInfo.InvariantCulture, out int rows) && rows > 0 ? rows : 4) - 1) : DropdownPage;
-                next = PagedOption(select, current, key == "PageDown" ? page : -page);
+                // In a list box a page is what it shows, keeping one row in sight. A picker pages by what is in sight: to the last option
+                // shown that way, and from there a page further.
+                next = list
+                    ? PagedOption(select, current, (key == "PageDown" ? 1 : -1) * Math.Max(1, (int.TryParse(select.GetAttribute("size"), NumberStyles.None, CultureInfo.InvariantCulture, out int rows) && rows > 0 ? rows : 4) - 1))
+                    : PagedInPicker(select, current, key == "PageDown" ? 1 : -1);
                 break;
             case "ArrowLeft":
             case "ArrowRight":

@@ -491,4 +491,25 @@ public class SelectPickerTests
         Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
         Assert.Equal(0, p.GetSelectedIndex(Ix.Id(p, "s")));
     }
+
+    [Fact]
+    public void OpeningShowsTheSelectedOptionAndPagingGoesToTheEdgeOfWhatIsInSightFirst()
+    {
+        var options = new System.Text.StringBuilder("<select id=s>");
+        for (int i = 0; i < 60; i++)
+        {
+            options.Append("<option id=o").Append(i).Append(i == 30 ? " selected>" : ">").Append(i).Append("</option>");
+        }
+
+        InteractivePage p = Page(options + "</select>");
+        p.Focus(Ix.Id(p, "s"));
+        p.HandleKey(Ix.Key("ArrowDown"));
+        double top = Box(p, "o30").Y;
+        Assert.InRange(top, 0, 400);
+        p.HandleKey(Ix.Key("PageDown"));
+        string edge = p.FocusedElement.GetAttribute("id")!;
+        p.HandleKey(Ix.Key("PageDown"));
+        Assert.NotEqual(edge, p.FocusedElement.GetAttribute("id"));
+        Assert.NotEqual(top, Box(p, "o30").Y);
+    }
 }
