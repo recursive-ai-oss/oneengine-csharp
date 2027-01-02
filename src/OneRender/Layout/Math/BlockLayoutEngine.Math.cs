@@ -153,11 +153,30 @@ public sealed partial class BlockLayoutEngine
 
         double left = _frames[ni].ContentLeft, top = _frames[ni].ContentTop;
 
-        // A block-level math element centers its content.
+        // A block-level math element centers its content, and a table cell places it as text-align says.
         double offset = left;
-        if (element.LocalName == "math" && c.Values.Display.Outside == OuterDisplay.Block && width > content.W)
+        if (width > content.W)
         {
-            offset += (width - content.W) / 2;
+            ref readonly ComputedValues v = ref c.Values;
+            bool rtl = v.Direction == DirectionKind.Rtl;
+            if (element.LocalName == "math" && v.Display.Outside == OuterDisplay.Block)
+            {
+                offset += (width - content.W) / 2;
+            }
+            else if (c.Context == FormattingContext.TableCell)
+            {
+                // MathPlace puts the content at the start edge, which is the right one in a right-to-left cell.
+                double start = rtl ? width - content.W : 0;
+                double want = v.TextAlign switch
+                {
+                    TextAlignKind.Center => (width - content.W) / 2,
+                    TextAlignKind.Left => 0,
+                    TextAlignKind.Right => width - content.W,
+                    TextAlignKind.End => width - content.W - start,
+                    _ => start,
+                };
+                offset += want - start;
+            }
         }
 
         MathPlace(c, frag, content, offset, top, Math.Max(width, content.W), offset - left);
@@ -420,7 +439,9 @@ public sealed partial class BlockLayoutEngine
             // The token's box is as tall as the ink of its text (section 3.2.1.1): its line moves so that the baseline stays.
             double pt = v.BorderTopWidth + v.PaddingTop.Resolve(0), pb = v.BorderBottomWidth + v.PaddingBottom.Resolve(0);
             double inkAsc = Math.Max(0, -top), inkDesc = bottom;
-            double dy = pt + inkAsc - baseline;
+            // Measured from where the line is, not from the fragment: a layout copied from an earlier one has its line moved already.
+            Fragment line = r.FirstChild;
+            double dy = pt + inkAsc - (line.BorderBox.Y + line.Baseline);
             for (Fragment child = r.FirstChild; !child.IsNull; child = child.NextSibling)
             {
                 _out.MoveInPlace(child.Index, 0, dy);
