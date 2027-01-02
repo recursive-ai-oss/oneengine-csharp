@@ -385,9 +385,12 @@ public sealed partial class BlockLayoutEngine
         int minOverlap = math.MinConnectorOverlap;
         long ext = 0, non = 0;
         int extCount = 0, nonCount = 0;
-        foreach (MathGlyphPart p in parts)
+        for (int i = 0; i < parts.Length; i++)
         {
-            if (p.StartConnector < minOverlap || p.EndConnector < minOverlap)
+            MathGlyphPart p = parts[i];
+
+            // Only the ends that meet another part have to overlap it: fonts give the outer ends of the assembly no connector.
+            if (((i != 0 || p.Extender) && p.StartConnector < minOverlap) || ((i != parts.Length - 1 || p.Extender) && p.EndConnector < minOverlap))
             {
                 return null;
             }
