@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (infinite times and scale factors)
+
+- An infinite time or `scale` factor from a math function is clamped to a very large value instead of reading as zero or `infinity`.
+
 ### Fixed (animations on ::marker)
 
 - Animations of a property that does not apply to `::marker`, such as `opacity`, have no effect there.
