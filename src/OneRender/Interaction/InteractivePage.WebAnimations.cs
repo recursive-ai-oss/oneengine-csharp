@@ -666,7 +666,7 @@ public sealed partial class InteractivePage
             return;
         }
 
-        PrepareAnimationOperation();
+        PrepareAnimationOperation(a);
         if (_page.Motion is { } motion)
         {
             // Off the old element first, so its style goes back to the cascade, then onto the new one at the animation's current time.
@@ -716,8 +716,14 @@ public sealed partial class InteractivePage
             throw new ArgumentException("The target must be an element of this page.", nameof(target));
         }
 
-        FlushPending();
+        // Web Animations 1: this makes no style change event, so an element the page already has is taken as it stands.
         Node node = target.IsNull ? default : _snap!.ToNode(target);
+        if (!target.IsNull && node.IsNull)
+        {
+            FlushPending();
+            node = _snap!.ToNode(target);
+        }
+
         if (target.IsNull || !node.IsNull)
         {
             SetAnimationTarget(core, node, pseudo);

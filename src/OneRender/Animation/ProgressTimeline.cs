@@ -86,8 +86,11 @@ internal sealed class ProgressTimeline
 
     public double EndOffset = double.NaN;
 
-    /// <summary>Whether the scroll container stands at the start or the end of its scroll range, the ends of what the timeline can read.</summary>
-    public bool AtScrollLimit;
+    /// <summary>Whether the scroll container stands at the start of its scroll range, as far back as the timeline can read.</summary>
+    public bool AtScrollStart;
+
+    /// <summary>Whether the scroll container stands at the end of its scroll range, as far on as the timeline can read.</summary>
+    public bool AtScrollEnd;
 
     /// <summary>The object scripts see it as, once one asked.</summary>
     public Interaction.PageTimeline? Handle;
@@ -106,7 +109,7 @@ internal sealed class ProgressTimeline
         Key = NoKey; // an edit would not move its index, which would come to name another element
         Active = false;
         Current = StartOffset = EndOffset = double.NaN;
-        AtScrollLimit = false;
+        AtScrollStart = AtScrollEnd = false;
     }
 
     public void Measure(ITimelineGeometry geometry, int node, bool hasNode)
@@ -114,7 +117,7 @@ internal sealed class ProgressTimeline
         bool active = false;
         double current = double.NaN;
         StartOffset = EndOffset = double.NaN;
-        AtScrollLimit = false;
+        AtScrollStart = AtScrollEnd = false;
         if (hasNode)
         {
             if (Kind == ProgressTimelineKind.Scroll)
@@ -125,7 +128,7 @@ internal sealed class ProgressTimeline
                     current = Percent(distance, length);
                     StartOffset = 0;
                     EndOffset = length;
-                    AtScrollLimit = IsLimit(distance, length);
+                    (AtScrollStart, AtScrollEnd) = Limits(distance, length);
                 }
             }
             else if (geometry.TryMeasureView(node, Axis, InsetStart, InsetEnd, out ViewMeasure view) && view.CoverEnd > view.CoverStart && double.IsFinite(view.CoverEnd - view.CoverStart))
@@ -134,7 +137,7 @@ internal sealed class ProgressTimeline
                 View = view;
                 StartOffset = view.CoverStart;
                 EndOffset = view.CoverEnd;
-                AtScrollLimit = IsLimit(view.Distance, view.Length);
+                (AtScrollStart, AtScrollEnd) = Limits(view.Distance, view.Length);
                 current = Percent(view.Distance - view.CoverStart, view.CoverEnd - view.CoverStart);
             }
         }
@@ -143,7 +146,7 @@ internal sealed class ProgressTimeline
         Current = current;
     }
 
-    private static bool IsLimit(double distance, double length) => distance <= 1e-6 || distance >= length - 1e-6;
+    private static (bool Start, bool End) Limits(double distance, double length) => (distance <= 1e-6, distance >= length - 1e-6);
 
     // Layout positions carry rounding noise, which must not move a time off the end of its range.
     private static double Percent(double part, double whole) => Math.Round(part / whole * 100, 7);
@@ -232,6 +235,10 @@ internal sealed class ProgressBinding
 
     public double Time => Timeline?.Time ?? double.NaN;
 
-    /// <summary>Whether the timeline can go no further, where the end of an effect still counts as inside it (Web Animations 2).</summary>
-    public bool AtLimit => Timeline is { Active: true, AtScrollLimit: true };
+    /// <summary>
+    /// Whether the scroll position can take an animation of this playback rate no further, where the boundary it reaches there still counts
+    /// as inside the effect (Web Animations 2, "at progress timeline boundary"). The other end of the scroll range does not: an effect
+    /// that ends there is over.
+    /// </summary>
+    public bool AtLimit(double rate) => Timeline is { Active: true } t && (rate > 0 ? t.AtScrollEnd : rate < 0 && t.AtScrollStart);
 }

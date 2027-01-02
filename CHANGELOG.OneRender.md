@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (scroll-driven animations)
+
+- An effect that ends where the scroll range starts is over there; the boundary counts as inside it only at the end the animation plays towards.
+- An infinite iteration duration on a progress timeline fills the timeline like an automatic one.
+- An animation that becomes ready at the end of a frame reads its progress timeline as the page is scrolled then, and shows from there.
+- Reversing at a playback rate of 0 on a progress timeline holds no time.
+- A scroll position is kept while a box is not a scroll container, and comes back when it is one again.
+- Setting the target of a script animation makes no style change event.
+- A background of the same color as its solid borders is not clipped to the padding box, so no seam shows on a box moved by a fraction of a pixel.
+
 ### Fixed (unbreakable boxes and fixed boxes in columns)
 
 - Balanced columns no longer slice a sliver off a box with `break-before: avoid` to avoid growing (CSS Fragmentation 3 section 4.4).

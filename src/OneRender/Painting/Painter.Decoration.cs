@@ -1181,6 +1181,13 @@ public sealed partial class Painter
 
         if (radii.IsZero)
         {
+            // Borders of the background's own color can bleed nothing else into their edges, and the fill stays whole: two halves of one
+            // color that meet on a pixel boundary's inside, as on a box moved by a fraction of a pixel, would not add up to a solid pixel.
+            if (SolidBordersOf(in v, v.BackgroundColor))
+            {
+                return;
+            }
+
             rect = g.Padding;
             return;
         }
@@ -1224,6 +1231,11 @@ public sealed partial class Painter
         static bool OpaqueSolid(BorderStyleKind s, ColorValue c) =>
             s is BorderStyleKind.Solid or BorderStyleKind.Inset or BorderStyleKind.Outset && (c.IsCurrentColor || c.A >= 1f);
     }
+
+    private static bool SolidBordersOf(in ComputedValues v, ColorValue color) =>
+        v.BorderTopStyle == BorderStyleKind.Solid && v.BorderRightStyle == BorderStyleKind.Solid && v.BorderBottomStyle == BorderStyleKind.Solid
+        && v.BorderLeftStyle == BorderStyleKind.Solid && v.BorderTopColor.Equals(color) && v.BorderRightColor.Equals(color)
+        && v.BorderBottomColor.Equals(color) && v.BorderLeftColor.Equals(color);
 
     private static void ClipBoxOf(BackgroundBoxKind k, in BoxGeometry g, out RectF rect, out CornerRadii radii)
     {

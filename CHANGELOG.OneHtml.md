@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline functions)
+
+- `view()` no longer takes an axis between its two insets, and `timeline-trigger-source` checks the arguments of `scroll()` and `view()`.
+
 ### Fixed (unmatched brackets in custom properties)
 
 - A custom property value with a closing bracket that has no opener is invalid at any depth.
