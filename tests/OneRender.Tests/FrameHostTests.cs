@@ -79,6 +79,20 @@ public class FrameHostTests
         Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
     }
 
+    // A preference of the embedding page goes on to the frame where neither the element, the root nor a meta element names a scheme.
+    [Theory]
+    [InlineData("", "", "", true)]
+    [InlineData("color-scheme:light", "", "", false)]
+    [InlineData("", "color-scheme:light", "", false)]
+    [InlineData("", "", "<meta name=color-scheme content=light>", false)]
+    [InlineData("", "", "<meta name=color-scheme content='light dark'>", true)]
+    public void ADarkPreferenceGoesOnToTheFrame(string root, string element, string meta, bool dark)
+    {
+        InteractivePage p = InteractivePage.Create("<!DOCTYPE html>" + meta + "<style>:root{" + root + "}</style><iframe id=f style='" + element + "'></iframe>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, PrefersDarkColorScheme = true });
+        Assert.Equal(dark ? RecursiveAI.OneHtml.Css.PrefersColorScheme.Dark : RecursiveAI.OneHtml.Css.PrefersColorScheme.Light, p.GetFrameColorScheme(Id(p, "f")));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

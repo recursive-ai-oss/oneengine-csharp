@@ -39,6 +39,25 @@ internal sealed class NestedFrames
     private const int MaxHostSizes = 4096;
     private readonly Dictionary<int, (double Width, double Height)> _hostSizes = [];
 
+    // CSS Color Adjust 1 section 2.2: the scheme the element uses, the root's when the element's is normal. Where the root's is normal too
+    // and the page names none in a meta element, the embedding document's own preference goes on to the frame.
+    internal static bool SchemeOfFrame(StyledTree tree, in Style.ComputedValues element, int root, bool preferred)
+    {
+        const ColorSchemes Named = ColorSchemes.Light | ColorSchemes.Dark;
+        if ((element.ColorScheme & Named) != 0)
+        {
+            return element.DarkScheme;
+        }
+
+        if (root < 0)
+        {
+            return preferred;
+        }
+
+        ref readonly Style.ComputedValues of = ref tree.Styles[tree.StyleOf(root)];
+        return (of.ColorScheme & Named) != 0 || (tree.Styles.PageSchemes & Named) != 0 ? of.DarkScheme : preferred;
+    }
+
     internal bool TryGetHostSize(int source, bool width, out double size)
     {
         size = double.NaN;
@@ -394,17 +413,13 @@ internal sealed class NestedFrames
         // An element whose color-scheme is normal has no preference of its own, so the embedding document's root decides.
         StyledTree tree = node.Tree!;
         ref readonly Style.ComputedValues cv = ref tree.Styles[tree.StyleOf(node.Index)];
-        bool dark = cv.DarkScheme;
-        if (cv.ColorScheme == ColorSchemes.Normal)
+        int root = node.Index;
+        for (int p = tree.ParentOf(root); p >= 0; p = tree.ParentOf(p))
         {
-            int root = node.Index;
-            for (int p = tree.ParentOf(root); p >= 0; p = tree.ParentOf(p))
-            {
-                root = p;
-            }
-
-            dark = tree.Styles[tree.StyleOf(root)].DarkScheme;
+            root = p;
         }
+
+        bool dark = SchemeOfFrame(tree, in cv, root, _options().DarkScheme);
 
         if (_depth >= MaxDepth || (srcDoc is null && string.IsNullOrWhiteSpace(src)))
         {
