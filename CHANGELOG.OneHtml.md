@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`reading-order` math)
+
+- The computed value of `reading-order` rounds a math function to an integer.
+
 ### Fixed (computed grid values)
 
 - A grid line number from a math function is rounded, and a span is at least 1.
