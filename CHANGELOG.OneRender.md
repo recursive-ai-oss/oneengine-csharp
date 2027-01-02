@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (line height of native drop-downs and button inputs)
+
+- `getComputedStyle()` reports `normal` for the line height of a drop-down or button input with its native look, whatever was declared.
+
 ### Fixed (`calc-size(auto)` minimum heights)
 
 - A `min-height` calculated on `auto` also raises a given height, as the 24 px minimum of a select with its base appearance does.

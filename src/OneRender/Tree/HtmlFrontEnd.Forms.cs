@@ -1962,6 +1962,12 @@ public sealed partial class HtmlFrontEnd
         double inner = Math.Ceiling(widest);
         // The widget keeps a normal line whatever line-height says; with appearance none line-height applies (observed in Chrome).
         double line = native ? FormMetrics.LineSpacing(fonts, in v, withGap: false) : MenulistLine(fonts, in v);
+        if (native)
+        {
+            // Its computed line height is normal too (observed in Chrome), which the text in it inherits.
+            v.LineHeight = Length.Normal;
+        }
+
         double authorAcross = FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight), authorAlong = FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom);
         if (native && IsVertical(in v))
         {
