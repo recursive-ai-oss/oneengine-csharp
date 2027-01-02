@@ -215,6 +215,7 @@ public sealed partial class MutableDocument
         SetRefTarget(root, value);
         _dirty = true;
         _liveEpoch++; // the live view caches what reference targets resolve to
+        CeRefreshFaces(); // a form attribute that names the host may now reach another form, or none
     }
 
     internal bool RootFlag(int s, int bit) => _kind[s] == (byte)NodeKind.ShadowRoot && (_dataOff[s] & bit) != 0;

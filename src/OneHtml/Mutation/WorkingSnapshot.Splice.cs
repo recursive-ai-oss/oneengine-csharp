@@ -474,6 +474,7 @@ public sealed partial class MutableDocument
         var doc = new Document(a2, NamesForSnapshot(), s_emptySource, _mode, before.IsFragment, After(de), After(dt), before.DoctypePublicId, before.DoctypeSystemId, [])
         {
             ScriptingEnabled = _scripting,
+            ContentLanguage = _contentLanguage,
             IsXmlContent = _xml,
             IsXmlTree = _xml,
             CustomFacts = LiveSerializable() ? null : CustomFactsOf(newKeys, newCount),

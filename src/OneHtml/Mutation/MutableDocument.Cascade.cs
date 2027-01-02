@@ -20,6 +20,7 @@ public sealed partial class MutableDocument
         {
             ScriptingEnabled = _scripting,
             SlotOrdered = true,
+            ContentLanguage = _contentLanguage,
         };
         document.ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null;
         return document;

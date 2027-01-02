@@ -412,7 +412,9 @@ public sealed partial class Painter
             Tags = _tags,
             BaseUrl = child.Options.BaseUrl,
             Frames = child.NestedFrames,
-            EmbedderDarkScheme = child.Options.DarkScheme,
+            // The element's scheme as the document was given it; light where the element only hands a preference on, and where a host gave the
+            // document none.
+            EmbedderDarkScheme = child.Options.DarkScheme && NestedFrames.SchemeOfFrame(box.Node.Tree!, in v, NestedFrames.RootOf(box.Node.Tree!, box.Node.Index), preferred: false),
             SmallResizeHandle = !child.Options.HasFinePointer || child.Options.FormTheme == Forms.FormTheme.Android,
             NoResizeHandle = !child.Options.HandlesResize,
             FormTheme = child.Options.FormTheme,

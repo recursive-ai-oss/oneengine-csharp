@@ -121,6 +121,7 @@ internal sealed partial class AnimationController
         {
             AnimationKeyframe k = ReportedKeyframe(css.RangeKeyframes[i]);
             k.ComputedOffset = ReportedOffset(plan.Offsets[first + i]);
+            k.IsAttachmentRangeEmpty = plan.ZeroLength;
             result.Add(k);
         }
 
@@ -345,6 +346,7 @@ internal sealed partial class AnimationController
 
         bool active = timeline is { Active: true }, moved = false;
         double length = end - start;
+        plan.ZeroLength = active && length <= 0;
         for (int i = 0; i < plan.Offsets.Length; i++)
         {
             (TimelineRangeName range, double percent) = plan.Selectors[i];
@@ -420,4 +422,7 @@ internal sealed class KeyframePlan
     public required AnimationComposite[] Composites;
     public AnimationComposite EdgeComposite;
     public bool Ranged;
+
+    /// <summary>The timeline is active and the attachment range on it has no length.</summary>
+    public bool ZeroLength;
 }

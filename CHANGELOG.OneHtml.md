@@ -34,6 +34,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (justify-items legacy)
 
 - `justify-items: legacy` computes to the parent's value when that holds `legacy` beside `left`, `right` or `center`, and `left legacy` is written back as `legacy left`.
+### Added (timeline shorthands)
+
+- `scroll-timeline` and `view-timeline` expand to their longhands; `view-timeline` includes `view-timeline-inset`.
+### Added (parser script text)
+
+- `MutableNode.ParserScriptText`: what the parser put into a `script` element that something else changed before its end tag, for a host that enforces Trusted Types.
+
+### Fixed (content-language)
+
+- Removing the `content-language` meta keeps the language it set, and a mutable document keeps the transport's `Content-Language`.
+
+### Fixed (declarative shadow root serialization)
+
+- `shadowrootreferencetarget` is written before `shadowrootcustomelementregistry`.
+
+### Fixed (reference targets in activation)
+
+- Reset and submit buttons, labels and form-associated custom elements reach the form or control a shadow host's reference target names.
 
 ### Fixed (computed grid values)
 

@@ -2708,10 +2708,13 @@ public sealed partial class HtmlFrontEnd
         return true;
     }
 
-    // HTML §4.8.4.3: the host may have chosen the image an img shows (srcset, sizes, picture); otherwise the src attribute.
+    // HTML §4.8.4.3: the host may have chosen the image an img shows (srcset, sizes, picture); otherwise the src attribute. An image
+    // button, an object and an embed are asked for too: the host resolves their addresses against the document as it does an img's.
     private ReadOnlySpan<char> ImageSourceOf(LayoutNode element, ReplacedKind kind)
     {
-        if (kind == ReplacedKind.Image && Images is not null && element.LocalName.Equals("img", StringComparison.Ordinal) && Images.TryGetElementSource(element, out string chosen))
+        bool asked = element.Namespace == ElementNamespace.Html && (kind == ReplacedKind.Image ? element.LocalName is "img" or "input"
+            : kind == ReplacedKind.Embedded && element.LocalName is "object" or "embed");
+        if (asked && Images is not null && Images.TryGetElementSource(element, out string chosen))
         {
             return chosen;
         }

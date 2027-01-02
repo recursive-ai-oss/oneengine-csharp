@@ -778,6 +778,8 @@ public sealed partial class HtmlFrontEnd
             // Padding, the right margin and the font of ::file-selector-button, where the author set them (a 10px 20px padding and a bold 18px font measured
             // as a 142 px wide, 41 px high button in Chrome 156).
             ComputedValues pr = table[Resolve(buttonRules, owner, true, false)];
+            // The button is a box of its own, so it can be the scroll container or the subject a timeline names.
+            v.Timelines = pr.Timelines;
             if (AppearanceDisabling.IsAuthorDeclared(buttonRules, "padding-top")) { v.PaddingTop = pr.PaddingTop; }
             if (AppearanceDisabling.IsAuthorDeclared(buttonRules, "padding-bottom")) { v.PaddingBottom = pr.PaddingBottom; }
             if (AppearanceDisabling.IsAuthorDeclared(buttonRules, "padding-left")) { v.PaddingLeft = pr.PaddingLeft; }
@@ -855,7 +857,7 @@ public sealed partial class HtmlFrontEnd
             changed = true;
         }
 
-        ReadOnlySpan<char> src = AttributeSpan(element, "src");
+        ReadOnlySpan<char> src = ImageSourceOf(element, ReplacedKind.Image);
         bool shows = v.ContentImage.Kind != ImageSourceKind.None
             || (!src.IsEmpty && _tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _));
         if (!shows && !v.Display.IsNone)

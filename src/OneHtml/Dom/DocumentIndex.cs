@@ -129,17 +129,22 @@ internal sealed class DocumentIndex
                 continue;
             }
 
-            string v = Selectors.ElementState.AttrString(n, "content");
-            if (v.Contains(',', System.StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            v = v.Trim(' ', '\t', '\n', '\f', '\r');
-            return v.Length == 0 ? null : v;
+            return LanguageOfPragma(Selectors.ElementState.AttrString(n, "content"));
         }
 
         return null;
+    }
+
+    // The language a content-language pragma's value names, or null when it names none or several.
+    internal static string? LanguageOfPragma(string content)
+    {
+        if (content.Contains(',', System.StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        content = content.Trim(' ', '\t', '\n', '\f', '\r');
+        return content.Length == 0 ? null : content;
     }
 
     private Dictionary<int, IdTable>? _scopeIds;
