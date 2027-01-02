@@ -961,6 +961,14 @@ public sealed partial class Painter
             return PushClipViaSvg(f, svgDef, url!, in g, in _boxes.Make(_tree.BoxOf(f)).Values, id);
         }
 
+        // A clip path whose file is still loading is an empty one: nothing of the element shows until it is known.
+        if (clips is null && hash > 0 && NotePendingSvg(tree, url!))
+        {
+            _list.PushClipRect(id, new RectF(g.Border.X, g.Border.Y, 0, 0));
+            _scopes++;
+            return true;
+        }
+
         if (clips is null || key.Length == 0 || !clips.TryGetValue(key, out Tree.ClipPathDef? def))
         {
             Diagnostics.Add(DiagnosticKind.Unsupported, "clip-path: url() must name a <clipPath> in an inline svg of this document; it is ignored");
@@ -1055,6 +1063,14 @@ public sealed partial class Painter
         layerValues.Background = mask.AsBackground;
         _list.PushMask(Id2(f, PartMask, 0));
         _scopes++;
+        if (MaskPending(f, mask, layers, v.ImageOrientationNone))
+        {
+            // An empty layer masks the whole element out.
+            _list.PushMaskLayer(Id2(f, PartMaskLayer, 0), MaskLayerMode.Alpha, MaskCompositeOp.Add);
+            _list.PopMaskLayer();
+            return true;
+        }
+
         for (int i = layers - 1; i >= 0; i--)
         {
             ImageSpec image = mask.Images[i];
@@ -1104,6 +1120,42 @@ public sealed partial class Painter
         }
 
         return true;
+    }
+
+    // Masking 1 §7.1 says what a failed reference is, not a loading one. Showing the element with the layers that happen to be there would
+    // flash content the mask is meant to hide, so one pending layer hides it all, whatever the compositing operators are.
+    private bool MaskPending(int f, MaskSpec mask, int layers, bool storedOrientation)
+    {
+        bool pending = false;
+        for (int i = 0; i < layers; i++)
+        {
+            if (mask.Images[i] is not { Kind: ImageSourceKind.Url, Url: { Length: > 0 } url })
+            {
+                continue;
+            }
+
+            if (url.Contains('#', StringComparison.Ordinal) && !url.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (FindSvgDef(f, url, 2) is not null || url[0] == '#')
+                {
+                    continue;
+                }
+
+                if (NotePendingSvg(_boxes.Make(_tree.BoxOf(f)).Node.Tree, url))
+                {
+                    pending = true;
+                    continue;
+                }
+            }
+
+            // Every layer is asked for, so that a host which loads what it is asked for gets them all.
+            ImageInfo info = default;
+            bool supplied = _images is not null && _images.TryGetImage(url, storedOrientation, out info);
+            NoteAsked(url, storedOrientation, supplied ? info : default, ownPicture: false);
+            pending |= !supplied && NotePendingImage(url);
+        }
+
+        return pending;
     }
 
     // ------------------------------------------------------------------ inline SVG
