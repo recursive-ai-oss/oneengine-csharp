@@ -369,7 +369,7 @@ public class ThemedControlTests
             var list = new DisplayList();
             p.Page.Paint(list);
             Assert.True(HasBorder(list, inner, 2), scheme + " inner ring");
-            Assert.True(HasBorder(list, outer, 1), scheme + " outer ring");
+            Assert.True(HasBorder(list, outer, 2), scheme + " outer ring");
         }
     }
 
