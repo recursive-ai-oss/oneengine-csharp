@@ -613,8 +613,10 @@ public sealed partial class Painter : IBoxMatrixSource
         ResolveSpelling(in options);
         ResolveHighlights(in options);
         PrepareTags(in options);
-        _cullClippedOn = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _hostEdit is null && _highlights is null && !_tree.HasGapRules;
-        _cullOn = _cullClippedOn && !_tree.HasTableBorders;
+        bool cullable = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _highlights is null && !_tree.HasGapRules;
+        _cullClippedOn = cullable && _hostEdit is null;
+        // A host being edited keeps its scrollers' culling: TryCullText and TryCullBox paint what holds the caret or a composition.
+        _cullOn = cullable && !_tree.HasTableBorders;
         _cullUsed = false;
         _cullEditFirst = -2;
         _culledClipped.Clear();

@@ -139,7 +139,7 @@ public sealed partial class Painter
         }
 
         Box box = _boxes.Make(_tree.BoxOf(entry));
-        if (!ShadowsStayNear(box.Values.TextShadow))
+        if (!ShadowsStayNear(box.Values.TextShadow) || (_hostEdit is not null && (entry == _hostCaretFragment || _tree.BoxOf(entry) == _hostCompBox)))
         {
             return false;
         }
@@ -176,7 +176,8 @@ public sealed partial class Painter
         ref readonly ComputedValues v = ref box.Values;
         if (box.Kind is not (BoxKind.Container or BoxKind.Inline) || !ShadowsStayNear(v.BoxShadow) || v.HasOutline || v.Control != ControlKind.None
             || v.TextDecorationLine != TextDecorationLines.None || v.Position == PositionKind.Sticky || v.CreatesEffectContext || v.IsMulticol
-            || box.Context is FormattingContext.Table or FormattingContext.TableCell || _tree.BoxOf(entry) == _editControlBox)
+            || box.Context is FormattingContext.Table or FormattingContext.TableCell || _tree.BoxOf(entry) == _editControlBox
+            || (_hostEdit is not null && _tree.BoxOf(entry) == _hostEmptyBox))
         {
             return false;
         }
@@ -189,7 +190,8 @@ public sealed partial class Painter
     private bool TryCullAtomic(int entry, int top)
     {
         int k = CullFrame(top);
-        if (k < 0 || (_flags[entry] & (FlagStackingContext | FlagAtomic)) != FlagAtomic || !OutsideWithContent(entry, ref _stack[k]))
+        // An atomic box may hold the caret of the host being edited.
+        if (k < 0 || _hostEdit is not null || (_flags[entry] & (FlagStackingContext | FlagAtomic)) != FlagAtomic || !OutsideWithContent(entry, ref _stack[k]))
         {
             return false;
         }
