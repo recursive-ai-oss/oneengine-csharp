@@ -240,4 +240,16 @@ public class MulticolBreakEdgeTests
         Assert.Equal(0, l["b"].Y, 2);
         Assert.Equal(60, l["c"].Y, 2);
     }
+
+    [Fact]
+    public void ContentBelowAFloatPushedToTheNextColumnFollowsItThere()
+    {
+        // Break 3 section 4.1: the block after the float does not fit beside or below it, so it starts the column after the float's.
+        MulticolTests.Lay l = MulticolTests.Run("<div id=m><div style='height:50px'></div><div style='float:left;width:100px;height:100px;break-inside:avoid'></div>"
+            + "<div><div id=a style='display:flow-root;width:100%;height:50px'></div><div id=b style='display:flow-root;width:100%;height:50px'></div></div></div>",
+            "#m{columns:4;column-gap:0;column-fill:auto;height:100px;width:400px;line-height:50px;orphans:1;widows:1}");
+        Assert.Equal(0, l["a"].X, 2);
+        Assert.Equal(200, l["b"].X, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+    }
 }

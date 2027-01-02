@@ -2020,15 +2020,22 @@ internal sealed partial class Fragmenter
 
         // What a break cuts out is empty room. A float that starts in it, below the box the break follows, starts the next fragmentainer,
         // and what comes after keeps its place below the float's top.
+        double after = ys, floatEnd = ye;
         for (int i = _flN - 1; !forced && _kind == FragmentationKind.Column && i >= 0 && i >= _flN - 16; i--)
         {
-            if (_floats[i].Top > ye - Eps && _floats[i].Top < ys - Eps)
+            if (_floats[i].Top > ye - Eps && _floats[i].Top < after - Eps)
             {
-                ys = _floats[i].Top;
+                ys = Math.Min(ys, _floats[i].Top);
+                floatEnd = Math.Max(floatEnd, _floats[i].Bottom);
             }
         }
 
         AddCandidate(ye, ys, in w, level, forced, isLine, bits);
+        if (ys < after - Eps && floatEnd > ys + Eps && floatEnd <= after + Eps)
+        {
+            // The floats lie wholly in that room, so what follows can also start the fragmentainer after theirs.
+            AddCandidate(floatEnd, after, in w, level, false, isLine, BreakBits.None);
+        }
     }
 
     // A breakable float that lies wholly between ye and ys.

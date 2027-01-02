@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (content after a float moved to the next column)
+
+- Lines and blocks below a float that moves to the next column start after it, not in the float's column past its end (CSS Fragmentation 3 section 4.1).
+
 ### Fixed (breaks below floats and before flex lines)
 
 - A column or page can end between a float and the formatting context root the float pushed down (CSS Fragmentation 3 section 4.1).
