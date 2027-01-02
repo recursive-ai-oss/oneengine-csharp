@@ -22,6 +22,10 @@ internal sealed class ScopeBlock
     public SelectorList? End;
 
     public Node Owner;
+
+    /// <summary>The node index of the owner's parent when the rule was gathered: an implicit root.</summary>
+    public int OwnerParent;
+
     public int Depth;
 
     /// <summary>The prelude as written.</summary>
@@ -31,8 +35,8 @@ internal sealed class ScopeBlock
     {
         for (; a is not null && b is not null; a = a.Outer, b = b.Outer)
         {
-            // An implicit root moves with its owner node.
-            if (!string.Equals(a.Text, b.Text, StringComparison.Ordinal) || a.Start is null && a.Owner.Index != b.Owner.Index)
+            // An implicit root moves with its owner node, which can keep its index while it moves to another parent.
+            if (!string.Equals(a.Text, b.Text, StringComparison.Ordinal) || a.Start is null && (a.Owner.Index != b.Owner.Index || a.OwnerParent != b.OwnerParent))
             {
                 return false;
             }
@@ -65,7 +69,7 @@ internal sealed partial class RuleGatherer
             return;
         }
 
-        var block = new ScopeBlock { Outer = f.Scope, Owner = f.Sheet.Owner, Depth = f.Scope is { } outer ? outer.Depth + 1 : 1, Text = text };
+        var block = new ScopeBlock { Outer = f.Scope, Owner = f.Sheet.Owner, OwnerParent = f.Sheet.Owner.Parent.Index, Depth = f.Scope is { } outer ? outer.Depth + 1 : 1, Text = text };
         if (block.Depth > MaxScopeNesting)
         {
             Report(StyleDiagnosticKind.UnsupportedRule, "@scope rules nested too deeply are skipped.");

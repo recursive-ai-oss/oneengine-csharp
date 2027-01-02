@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (implicit scopes)
+
+- Moving a `style` element with an `@scope` that has no scope-start to another parent moves the scope with it in the restyled styles.
+
 ### Fixed (rollback cycles)
 
 - `revert-layer` that falls back to an `!important` `revert-rule` of an earlier layer, which rolled back to it, leaves the property unset (CSS Cascade 5 section 7.3).
