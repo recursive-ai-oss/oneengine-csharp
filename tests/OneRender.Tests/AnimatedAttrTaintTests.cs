@@ -124,9 +124,13 @@ public class AnimatedAttrTaintTests
     [InlineData("border-image-source", "image-set(var(--s))")]
     [InlineData("cursor", "image-set(var(--s)), auto")]
     [InlineData("content", "image-set(var(--s))")]
+    [InlineData("background-image", "image-set(var(--none, attr(href)))")]
+    [InlineData("background-image", "image-set(var(--none, var(--s)))")]
+    [InlineData("background-image", "image-set(var(--none, 'a.png') 1x, attr(href) 2x)")]
+    [InlineData("background-image", "VAR(--s-in-url)")]
     public void AScriptKeyframeOfAStandardPropertyCannotPutTaintedTextInAUrl(string property, string keyframe)
     {
-        InteractivePage p = Page("#box{--s:attr(href)}");
+        InteractivePage p = Page("#box{--s:attr(href);--s-in-url:image-set(var(--s))}");
         p.Advance(0);
         PageAnimation a = p.Animate(Ix.Id(p, "box"), [new AnimationKeyframe().Set(property, keyframe), new AnimationKeyframe().Set(property, keyframe)],
             new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
@@ -137,10 +141,9 @@ public class AnimatedAttrTaintTests
         Assert.DoesNotContain("example.test", p.GetAnimatedValue(Ix.Id(p, "box"), longhand) ?? "", StringComparison.Ordinal);
     }
 
-    // Why nothing gets through above: a script keyframe of a standard property has no var() substituted, whoever wrote the text.
-    // Substituting it would need the URL rule applied there too.
+    // What is refused above is the taint, not var(): text that did not come from attr() is substituted (CSS Variables 1 section 3).
     [Fact]
-    public void AScriptKeyframeOfAStandardPropertySubstitutesNoVar()
+    public void AScriptKeyframeOfAStandardPropertySubstitutesUntaintedVar()
     {
         InteractivePage p = Page("#box{--s:'https://example.test/a.png'}");
         p.Advance(0);
@@ -148,7 +151,25 @@ public class AnimatedAttrTaintTests
             new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
         a.Pause();
         a.CurrentTime = 500;
-        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"));
+        Assert.Contains("https://example.test/a.png", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"), StringComparison.Ordinal);
+    }
+
+    // An animated custom property may hold tainted text; a standard keyframe reads the cascaded value, not that one.
+    [Fact]
+    public void AScriptKeyframeOfAStandardPropertyDoesNotReadAnAnimatedTaintedValue()
+    {
+        InteractivePage p = Page("#box{--from:attr(href)}");
+        p.Advance(0);
+        var custom = p.Animate(Ix.Id(p, "box"), [new AnimationKeyframe().Set("--a", "var(--from)"), new AnimationKeyframe().Set("--a", "var(--from)")],
+            new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+        custom.Pause();
+        custom.CurrentTime = 500;
+        PageAnimation a = p.Animate(Ix.Id(p, "box"), [new AnimationKeyframe().Set("background-image", "image-set(var(--a))"), new AnimationKeyframe().Set("background-image", "image-set(var(--a))")],
+            new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+        a.Pause();
+        a.CurrentTime = 500;
+        Assert.DoesNotContain("example.test", p.GetResolvedValue(Ix.Id(p, "box"), "background-image"), StringComparison.Ordinal);
+        Assert.DoesNotContain("example.test", p.GetAnimatedValue(Ix.Id(p, "box"), "background-image") ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
