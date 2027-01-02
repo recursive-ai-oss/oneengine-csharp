@@ -127,6 +127,7 @@ public class SelectPickerTests
         doc.SetFormState(s, FormStateKind.Open, true);
         p.Flush();
         s.SetAttribute("class", "c");
+        p.Flush(); // a change of appearance closes an open picker
         doc.SetFormState(s, FormStateKind.Open, true);
         p.Flush();
         Assert.Equal(24, Box(p, "a").Height);
