@@ -3,6 +3,12 @@
 `RecursiveAI.OneRender.Image` keeps some things for the whole process so that later drawings are faster. A host that is short of memory
 can let them go or keep less of them.
 
+## What goes by itself
+
+After a full garbage collection, working arrays, filtered layers, shadow masks and glyph coverage that no drawing has used for ten
+seconds are let go (glyph coverage after ten to twenty). Nothing is timed: a process that allocates nothing runs no collection and keeps
+what it has, and one that keeps drawing the same things keeps them.
+
 ## Letting it go
 
 ```csharp

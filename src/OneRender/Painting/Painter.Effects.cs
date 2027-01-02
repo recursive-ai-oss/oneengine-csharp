@@ -17,6 +17,7 @@ public sealed partial class Painter
     private const byte FxClip = 4;
     private const byte FxFilter = 8;
     private const byte FxHidden = 16;
+    private const byte FxClipGroup = 64;
 
     private const int PartTransform = 20;
     private const int PartMask = 21;
@@ -253,6 +254,18 @@ public sealed partial class Painter
             if (PushClipPathScope(f, in v, in g))
             {
                 fx |= _clipViaMask ? FxClipMask : FxClip;
+
+                // Masking 1 §5.1: the clip applies to what the element renders as a whole. Where it cuts the border off (the padding or content
+                // box), clipping each drawing on its own lets the border under a child show through the antialiased edge, so they are grouped
+                // first. The choice follows the element's own style alone: a patch of its content must not change it. A filter already makes a layer.
+                if (!_clipViaMask && v.Filter.IsNone && v.ClipPath.Kind == ClipPathKind.Box
+                    && v.ClipPath.Box is GeometryBox.PaddingBox or GeometryBox.ContentBox or GeometryBox.FillBox
+                    && g.Border != g.Padding && _list[_list.Count - 1].Kind != ItemKind.PushClipRect && ScopeRoom(1))
+                {
+                    _list.PushGroup(Id2(f, PartClipPath, 1), 1f);
+                    _scopes++;
+                    fx |= FxClipGroup;
+                }
             }
         }
 
@@ -275,6 +288,12 @@ public sealed partial class Painter
         if ((fx & FxFilter) != 0)
         {
             _list.PopFilter();
+            _scopes--;
+        }
+
+        if ((fx & FxClipGroup) != 0)
+        {
+            _list.PopGroup();
             _scopes--;
         }
 

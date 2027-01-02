@@ -1462,6 +1462,14 @@ public sealed partial class Painter
             AvoidBleed(clipKind, f, in v, in g, ref clipRect, ref clipRadii);
         }
 
+        // Glyphs may reach a little past their advance (a side bearing below zero, an antialiased edge). Browsers keep that of a background
+        // clipped to the text, so the painting area is a device pixel wider than the box; only the text shows of it.
+        if (clipKind == BackgroundBoxKind.BorderBox && textClip && !borderText && clipRadii.IsZero && !clipRect.IsEmpty)
+        {
+            float px = (float)(1 / _dpr);
+            clipRect = new RectF(clipRect.X - px, clipRect.Y, clipRect.Width + (2 * px), clipRect.Height);
+        }
+
         // A border shape may draw its border outside the border box, and the border area is wherever the border is.
         if (ringClip && g.Shape == 2)
         {

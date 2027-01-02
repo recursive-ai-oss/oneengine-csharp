@@ -36,6 +36,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `slot` with no box takes no focus and no tab stop, also when it has a `tabindex`.
 - `insertHTML` in a text field inserts the text of the markup.
 - A number field no longer takes a sign typed right before another sign.
+### Changed (memory kept between drawings)
+
+- Effect working arrays, kept filter results, shadow masks and glyph coverage that no drawing has used for ten seconds are let go after
+  a full garbage collection, so what one page filled them with does not stay under the pages after it.
 
 ### Fixed (keyword cross sizes)
 
