@@ -1612,6 +1612,8 @@ public sealed partial class BlockLayoutEngine
             {
                 // CSS2 §10.3.3: when the width is over-constrained the margin at the end of the line is dropped, so it does not count.
                 fits = borderW + (rtl ? mrFixed + Math.Min(0, mlFixed) : mlFixed + Math.Min(0, mrFixed)) <= fill + FitEpsilon;
+                // stretch fills the room as auto does, so negative margins set its least width the same way (below).
+                fits &= replaced || v.Width.Kind != LengthKind.Stretch || -(Math.Min(0, mlv) + Math.Min(0, mrv)) <= fill + FitEpsilon;
             }
             else if (c.Context == FormattingContext.Table)
             {

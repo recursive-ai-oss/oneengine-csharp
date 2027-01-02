@@ -78,11 +78,12 @@ public class FloatLayoutTests
     [Theory]
     [InlineData(-20, 0)]
     [InlineData(-30, 40)]
-    public void AContextRootWhoseNegativeMarginsExceedTheRoomBesideAFloatGoesBelowIt(int margin, int top)
+    [InlineData(-30, 40, "width:stretch;")]
+    public void AContextRootWhoseNegativeMarginsExceedTheRoomBesideAFloatGoesBelowIt(int margin, int top, string width = "")
     {
         // 25px are free beside the float. An auto width is at least what the negative margins add (CSS2 §10.3.3).
         Lay l = Run(
-            "<div style='width:50px'>" + Fl("f", "right", 25, 40) + "<div id=b style='display:flow-root;height:10px;margin-left:" + margin + "px'></div></div>");
+            "<div style='width:50px'>" + Fl("f", "right", 25, 40) + "<div id=b style='" + width + "display:flow-root;height:10px;margin-left:" + margin + "px'></div></div>");
         Assert.Equal(top, l["b"].Y, 3);
     }
 
